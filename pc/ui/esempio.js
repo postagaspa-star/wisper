@@ -2170,7 +2170,9 @@
   const AZIONI_FATTURE = ['daFatturare', 'fatture', 'fattura', 'preparaFattura', 'nuovaFattura', 'salvaFattura', 'pacchetto', 'passaAlProgramma', 'tornaInBozza', 'scartaFattura', 'segnaEmessa',
     'inviaAvviso', 'leggiXml', 'confermaXml', 'preparaNotaCredito', 'segnaFatturataFuori', 'ricevute', 'ricevuta', 'salvaRicevuta', 'annullaRicevuta', 'scadenzePagamento', 'fatturazioneCommessa', 'riepilogoFatturato'];
   const AZIONI_BANCHE = ['conti', 'salvaConto', 'aggiornaSaldo', 'movimenti', 'salvaMovimento', 'segnaIncasso', 'segnaPagamento', 'verificaMovimenti', 'annullaMovimento', 'scadenziario', 'situazione',
-    'impegni', 'salvaImpegno', 'confermaImpegno', 'togliImpegno'];
+    'impegni', 'salvaImpegno', 'confermaImpegno', 'togliImpegno',
+    // 29/11/2026 (scadenziario.md): nella visita lo scadenziario si guarda e basta (le voci sono gli impegni di qui).
+    'scadenzeSoldi', 'voce', 'dichiarazioni', 'dichiarazione'];
   const FASE4 = new Set(AZIONI_FATTURE.concat(AZIONI_BANCHE, ['confermaRegoleFiscali']));
   const SCRIVONO4 = new Set(['preparaFattura', 'nuovaFattura', 'salvaFattura', 'passaAlProgramma', 'tornaInBozza', 'scartaFattura', 'segnaEmessa', 'inviaAvviso', 'leggiXml', 'confermaXml', 'preparaNotaCredito',
     'segnaFatturataFuori', 'salvaRicevuta', 'annullaRicevuta', 'salvaConto', 'aggiornaSaldo', 'salvaMovimento', 'segnaIncasso', 'segnaPagamento', 'verificaMovimenti', 'annullaMovimento', 'salvaImpegno', 'confermaImpegno', 'togliImpegno']);
@@ -2501,6 +2503,25 @@
           scadutoDaPagare: 0, previsto: { 30: saldoA(30), 60: saldoA(60), 90: saldoA(90) }, primoSottoSoglia: s.primoSottoSoglia, settimane, fatturatoAnno: rie.fatturato, incassatoAnno: rie.incassato, collegamento: 'non_collegato' };
       }
       case 'impegni': return { ok: true, impegni: copia(F.impegni.filter(i => b.stato === 'tutti' || i.stato === 'aperto')) };
+      // 29/11/2026: lo scadenziario coi campi delle voci (categoria, documenti, promemoria), senza documenti ne' dichiarazioni.
+      case 'scadenzeSoldi': {
+        const oggi = dati.oggi;
+        const g = n => RA.piuGiorni(oggi, n);
+        const voci = F.impegni.map(i => Object.assign({ categoria: i.tipo === 'rata' ? 'affitto' : 'imposta', categoriaNome: i.tipo === 'rata' ? 'Affitto' : 'Imposta', dettagli: '', soggetto: '', idSoggetto: '',
+          quietanza: '', allegati: { iniziale: 0, disposizione: 0, quietanza: 0, altro: 0 }, quantiAllegati: 0, documentiMancanti: [], statoDocumenti: 'nessuno', statoDocumentiVisto: 'Nessun documento',
+          promemoriaAttivi: 0, prossimoPromemoria: '', dichiarazioni: [], beneficiario: '', iban: '', causale: '', avvisoPagopa: '', linkPagamento: '' }, i));
+        const aperta = x => x.stato === 'aperto' || x.stato === 'in_parte';
+        const conteggi = { inArrivo: voci.filter(x => aperta(x) && x.scadenza <= g(30)).length, daPagare: voci.filter(x => aperta(x) && x.verso === 'uscita').length, daIncassare: 0, scadute: 0, quietanze: 0, dichiarazione: 0 };
+        const seg = b.segmento || 'tutte';
+        const filtro = { tutte: () => true, inArrivo: x => aperta(x) && x.scadenza <= g(30), daPagare: x => aperta(x) && x.verso === 'uscita' }[seg] || (() => false);
+        return { ok: true, oggi, segmento: seg, conteggi, voci: copia(voci.filter(filtro)), importi: { daPagare: voci.filter(aperta).reduce((x, v) => x + v.daPagare, 0), daIncassare: 0 },
+          categorie: ['affitto', 'imposta'], soggetti: [], dichiarazioni: [] };
+      }
+      case 'voce': {
+        const v = fase4(dati, 'scadenzeSoldi', {}).voci.find(x => String(x.id) === String(b.id));
+        return v ? { ok: true, impegno: v, pagamenti: [], allegati: [], promemoria: [], dichiarazioni: [], serie: [], proposte: { categorie: ['affitto', 'imposta'], modalita: [], ruoli: [] } } : { ok: false, errore: 'Voce non trovata' };
+      }
+      case 'dichiarazioni': return { ok: true, dichiarazioni: [] };
       case 'segnaIncasso': {
         const f = trovaF(b.idFattura);
         if (!f) return { ok: false, errore: 'Fattura non trovata' };

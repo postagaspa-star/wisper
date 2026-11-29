@@ -613,6 +613,9 @@
       case 'scadenziario': return { hash: '#banche', filtro: c.filtro || null };
       case 'movimenti': return { hash: '#banche/movimenti', filtro: c.filtro || null };
       case 'impegni': return { hash: '#banche/tributi', filtro: Object.assign(c.id ? { id: c.id } : {}, c.filtro || {}) };
+      // 29/11/2026 (scadenziario.md): una voce dello scadenziario (si apre la sua scheda) e una raccolta per la dichiarazione.
+      case 'voce': return { hash: '#banche/voci', filtro: { voce: c.id } };
+      case 'dichiarazione': return { hash: '#banche/dichiarazioni', filtro: { id: c.id } };
       case 'conti': return { hash: '#banche/conti', filtro: c.id ? { id: c.id } : (c.filtro || null) };
       case 'situazione': return { hash: '#banche/situazione', filtro: null };
       // Fase 5: ticket, contratti di assistenza, documenti, scadenze, impianti (architettura.md §16.18).

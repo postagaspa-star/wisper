@@ -49,7 +49,7 @@
     }
     const serveAperte = () => (M.aperte ? Promise.resolve() : leggiAperte());
     /** Dopo un cambio che tocca più righe (una ricorrenza, gli allegati): si rilegge tutto alla prossima pagina. */
-    function daRileggere() { M.aperte = null; M.periodo = null; M.scadenze = null; M.assenze = null; }
+    function daRileggere() { M.aperte = null; M.periodo = null; M.scadenze = null; M.assenze = null; M.voci = null; }
     /** Fase 5: le scadenze (verifiche, documenti, visite) si vedono nel loro giorno, lette da scadenze {da, a}: non sono attività. */
     async function serveScadenze(da, a) {
       if (!(puo('documenti') || puo('ticket'))) { M.scadenze = []; return; }
@@ -57,6 +57,16 @@
       try { const r = await Rete.get('/server/scadenze?da=' + da + '&a=' + a); M.scadenze = (r.scadenze || []).filter(x => x.stato === 'aperta'); M.scDa = da; M.scA = a; } catch (e) { M.scadenze = []; }
     }
     const scadenzeDel = g => (M.scadenze || []).filter(x => x.data === g);
+    /**
+     * 29/11/2026 (scadenziario.md): le voci dello scadenziario (spese ed entrate da pagare o incassare) nel loro giorno, per chi
+     * vede Banche e i soldi. Un clic apre la scheda della voce (documenti, pagamento, promemoria). Si rileggono a ogni pagina:
+     * se la scadenza cambia, il calendario la mostra nel giorno nuovo, una volta sola.
+     */
+    async function serveVoci(da, a) {
+      if (!(puo('banche') && W.soldi() && W.Banche)) { M.voci = []; return; }
+      try { const r = await Rete.get('/server/scadenzeSoldi?segmento=tutte&da=' + da + '&a=' + a); M.voci = (r.voci || []).filter(x => !x.annullato); } catch (e) { M.voci = []; }
+    }
+    const vociDel = g => (M.voci || []).filter(x => x.scadenza === g);
     /**
      * Fase 6 (§6.5): le assenze approvate (e quelle da approvare, tratteggiate) e le chiusure dello studio si vedono
      * come fasce nel calendario e nella pianificazione; si leggono da assenze {da, a}. Il tipo è quello che il server
@@ -115,7 +125,7 @@
       if (a1 === 'calendario') {
         const g = M.giorno || oggi();
         const [da, a] = periodoCalendario(g);
-        return conDati(pagina, () => Promise.all([servePeriodo(da, a), serveScadenze(da, a), serveAssenze(da, a)]), () => calendario(pagina));
+        return conDati(pagina, () => Promise.all([servePeriodo(da, a), serveScadenze(da, a), serveAssenze(da, a), serveVoci(da, a)]), () => calendario(pagina));
       }
       if (a1 === 'pianificazione') {
         const giorni = RA.settimanaDi(M.settimanaPian || oggi());
@@ -545,7 +555,7 @@
         giorni.map(gi => h('button', { type: 'button', class: 'cal-giorno' + (gi === oggi() ? ' oggi' : ''), onclick: () => { M.giorno = gi; M.vistaCal = 'giorno'; W.disegnaPagina(); } }, RA.nomeGiorno(gi, true))));
       const blocchi = giorni.map(gi => RA.blocchiDelGiorno(lista, gi));
       const tuttoIlGiorno = h('div', { class: 'cal-tutto', style: { gridTemplateColumns: col } }, h('span', { class: 'piccolo' }, 'giorno'),
-        blocchi.map((b, i) => h('div', { class: 'cal-cella-tutto', 'data-giorno': giorni[i] }, chiusureDel(giorni[i]).map(fasciaChiusura), assenzeDel(giorni[i]).map(x => fasciaAssenza(x, true)), scadenzeDel(giorni[i]).map(chipScadenza), b.tuttoIlGiorno.map(a => chip(a)))));
+        blocchi.map((b, i) => h('div', { class: 'cal-cella-tutto', 'data-giorno': giorni[i] }, chiusureDel(giorni[i]).map(fasciaChiusura), assenzeDel(giorni[i]).map(x => fasciaAssenza(x, true)), scadenzeDel(giorni[i]).map(chipScadenza), vociDel(giorni[i]).map(x => W.Banche.chipVoce(x)), b.tuttoIlGiorno.map(a => chip(a)))));
       const corpo = h('div', { class: 'cal-corpo', style: { gridTemplateColumns: col } });
       aggiungi(corpo, [h('div', { class: 'cal-ore' }, ore.map(o => h('div', { class: 'cal-ora', style: { height: ORE.alta + 'px' } }, o + ':00')))]);
       giorni.forEach((gi, i) => {
@@ -588,6 +598,7 @@
           h('span', { class: 'num-giorno' }, String(Number(gi.slice(8)))),
           chiusureDel(gi).slice(0, 1).map(fasciaChiusura), assenzeDel(gi).slice(0, 2).map(x => fasciaAssenza(x, true)),
           scadenzeDel(gi).slice(0, 2).map(x => h('span', { class: 'cal-chip c-scadenza' }, icona('bandiera', 12, 2.6), x.titolo)),
+          vociDel(gi).slice(0, 2).map(x => W.Banche.chipVoce(x)),
           del.slice(0, 3).map(a => h('span', { class: 'cal-chip ' + colorePersona(a.assegnataA) + (a.stato === 'fatta' ? ' fatta' : '') }, (RA.conOrario(a) && a.inizio && !a.tuttoIlGiorno ? RA.ora(a.inizio) + ' ' : '') + a.titolo)),
           del.length > 3 ? h('span', { class: 'piccolo' }, 'e altre ' + (del.length - 3)) : null);
         }))))]);

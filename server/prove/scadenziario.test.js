@@ -76,7 +76,7 @@ test('2. il promemoria 15 giorni prima: una notifica sola sulla campanella, anch
   assert.equal(n.length, prima + 1);
   assert.equal(n[0].titolo, 'Scade fra 15 giorni: Assicurazione auto');
   assert.match(n[0].dettaglio, /importo da scrivere/);
-  assert.deepEqual(n[0].collegamento, { pagina: 'banche', filtro: { voce: voce.id } });
+  assert.deepEqual(n[0].collegamento, { pagina: 'voce', id: voce.id });
 });
 
 test('3. la voce nel calendario e nel riepilogo (in arrivo, da pagare)', async () => {

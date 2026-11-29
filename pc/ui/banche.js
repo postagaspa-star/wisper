@@ -29,10 +29,10 @@
 
     const M = {
       periodo: 60, idConto: '', scad: null, sit: null, conti: null, mov: null, filtroMov: { pill: 'tutti', testo: '', idConto: '' }, sceltiMov: new Set(),
-      impegni: null, giorno: '', proposte: false, apriImpegno: null, apriConto: null,
+      impegni: null, giorno: '', apriConto: null,
     };
 
-    function daRileggere() { M.scad = null; M.sit = null; M.conti = null; M.mov = null; M.impegni = null; }
+    function daRileggere() { M.scad = null; M.sit = null; M.conti = null; M.mov = null; M.impegni = null; if (SC) SC.daRileggere(); }
 
     function conDati(contenitore, prepara, disegna) {
       const zona = h('div', { class: 'sezione' }, segnaposto(4, 64));
@@ -62,7 +62,8 @@
     }
 
     function segmentiBanche(seg) {
-      return segmenti([['scadenziario', 'Scadenziario'], ['movimenti', 'Movimenti'], ['tributi', 'Tributi e F24'], ['conti', 'Conti'], ['situazione', 'Situazione']], seg,
+      // 29/11/2026 (scadenziario.md): "Tributi e F24" diventa "Spese ed entrate" (tutte le voci, tributi compresi) e arrivano le Dichiarazioni.
+      return segmenti([['scadenziario', 'Scadenziario'], ['voci', 'Spese ed entrate'], ['dichiarazioni', 'Dichiarazioni'], ['movimenti', 'Movimenti'], ['conti', 'Conti'], ['situazione', 'Situazione']], seg,
         x => W.vai(x === 'scadenziario' ? '#banche' : '#banche/' + x), 'segmenti-fatt');
     }
 
@@ -74,11 +75,12 @@
         const fra = Math.round((new Date(f.giorno + 'T12:00:00') - new Date(oggi() + 'T12:00:00')) / 86400000);
         if (fra > M.periodo) { M.periodo = fra > 60 ? 90 : 60; M.scad = null; }
       }
-      if (f.proposte) M.proposte = true;
-      if (f.id && a1 === 'tributi') M.apriImpegno = f.id;
       if (f.id && a1 === 'conti') M.apriConto = f.id;
+      // Una voce chiesta da fuori (notifica, calendario, Dashboard) si apre sulla pagina delle voci.
+      if (f.voce && a1 !== 'voci' && a1 !== 'tributi') { SC.M.apriVoce = f.voce; a1 = 'voci'; }
       if (a1 === 'movimenti') paginaMovimenti(pagina);
-      else if (a1 === 'tributi') paginaTributi(pagina);
+      else if (a1 === 'tributi' || a1 === 'voci') SC.paginaVoci(pagina, f);
+      else if (a1 === 'dichiarazioni') SC.paginaDichiarazioni(pagina, f);
       else if (a1 === 'conti') paginaConti(pagina);
       else if (a1 === 'situazione') paginaSituazione(pagina);
       else paginaScadenziario(pagina);
@@ -172,9 +174,8 @@
         const x = await lavora('Apro la ricevuta', () => Rete.get('/server/ricevuta?id=' + r.id));
         if (x && x.ricevuta) segnaPagamento({ ricevuta: x.ricevuta }, aggiorna);
       } else if (r.tipo === 'impegno') {
-        const x = await lavora('Apro', () => Rete.get('/server/impegni?stato=tutti&da=' + piuGiorni(r.data, -1) + '&a=' + piuGiorni(r.data, 1)));
-        const imp = x && (x.impegni || []).find(i => String(i.id) === String(r.id));
-        if (imp) moduloImpegno(imp, aggiorna);
+        // 29/11/2026: la scheda della voce (pagare, documenti, promemoria, dichiarazione) in scadenziario.js.
+        SC.apriVoce(r.id);
       }
     }
 
@@ -450,124 +451,13 @@
 
     // ===================================================================== TRIBUTI E F24
 
-    function paginaTributi(pagina) {
-      aggiungi(pagina, [testataBanche('Tributi, F24 e rate', scrive() ? h('button', { type: 'button', class: 'btn giallo', onclick: () => moduloImpegno(null, aggiorna) }, icona('piu', 18, 2.6), 'Nuovo tributo') : null),
-        segmentiBanche('tributi')]);
-      conDati(pagina, async () => { await leggiConti().catch(() => null); M.impegni = await Rete.get('/server/impegni?stato=tutti&da=' + piuGiorni(oggi(), -60)); }, () => {
-        const tutti = (M.impegni && M.impegni.impegni) || [];
-        const aperti = tutti.filter(i => i.stato === 'aperto' || i.stato === 'in_parte').sort((a, b) => a.scadenza.localeCompare(b.scadenza));
-        const pagati = tutti.filter(i => i.stato === 'pagato').sort((a, b) => b.scadenza.localeCompare(a.scadenza)).slice(0, 8);
-        const proposte = aperti.filter(i => i.proposta);
-        if (proposte.length) {
-          aggiungi(pagina, [h('div', { class: 'filtri' }, h('div', { class: 'pillole' }, [['tutti', 'Tutti'], ['proposte', 'Proposte di Wisper · ' + proposte.length]].map(p =>
-            h('button', { type: 'button', class: 'pillola' + ((M.proposte ? 'proposte' : 'tutti') === p[0] ? ' scelta' : ''), onclick: () => { M.proposte = p[0] === 'proposte'; W.disegnaPagina(); } }, p[1]))))]);
-        }
-        const lista = (M.proposte ? proposte : aperti).concat(M.proposte ? [] : pagati);
-        const colonne = '70px minmax(0, 1.8fr) 80px 120px 110px 220px';
-        const tab = h('div', { class: 'tab' }, h('div', { class: 'r testa', style: { gridTemplateColumns: colonne } },
-          h('span', null, 'Scadenza'), h('span', null, 'Descrizione'), h('span', null, 'Codice'), h('span', { class: 'n' }, 'Importo'), h('span', null, 'Ripete'), h('span', null, 'Stato')));
-        lista.forEach(i => {
-          const pagato = i.stato === 'pagato';
-          const parola = i.proposta ? 'Proposta' : i.statoVisto;
-          aggiungi(tab, [h('div', { class: 'r cliccabile' + (pagato ? ' spento' : ''), style: { gridTemplateColumns: colonne }, role: 'button', tabindex: '0',
-            onclick: () => moduloImpegno(i, aggiorna), onkeydown: e => { if (e.key === 'Enter') moduloImpegno(i, aggiorna); } },
-          h('span', { class: i.scaduto ? 'rosso-testo forte' : '' }, giornoBreve(i.scadenza)),
-          h('span', { class: 'doppia' }, h('span', null, i.descrizione), h('span', null, [i.soggetto, i.conto && contiAttivi().length > 1 ? i.conto : '', i.note].filter(Boolean).join(' · '))),
-          h('span', { class: 't2' }, i.codice || '—'),
-          h('span', { class: 'n forte' }, i.importoDaScrivere ? h('span', { class: 'tenue' }, 'da scrivere') : euro(i.importo)),
-          h('span', { class: 't2' }, i.ripete || '—'),
-          h('span', { class: 'stato-impegno' }, pillola(parola, i.proposta ? 'giallo' : RF.coloreStato(parola)),
-            i.proposta && scrive() ? h('button', { type: 'button', class: 'btn piccolo', onclick: e => { e.stopPropagation(); confermaProposta(i); } }, 'Conferma') : null))]);
-        });
-        if (!lista.length) aggiungi(tab, [h('p', { class: 'vuoto' }, 'Nessun tributo o rata da pagare.')]);
-        aggiungi(pagina, [tab]);
-        if (M.apriImpegno) { const x = tutti.find(i => String(i.id) === String(M.apriImpegno)); M.apriImpegno = null; if (x) moduloImpegno(x, aggiorna); }
-      });
-    }
-
+    /** Una proposta di Wisper (F24 delle ritenute, bollo) diventa una voce vera. */
     async function confermaProposta(i) {
       const ris = await lavora('Confermo', () => Rete.post('/server/confermaImpegno', { id: i.id }));
-      if (!ris) return;
+      if (!ris) return null;
       avviso('Proposta confermata: ' + i.descrizione);
       aggiorna();
-    }
-
-    /**
-     * Un tributo, un F24 o una rata (fase4.md §10.5): tipo, descrizione, codice, scadenza,
-     * importo (anche "da scrivere"), conto, ripeti (mai, ogni mese, ogni 3 mesi, ogni anno),
-     * note. Su una ricorrente si chiede "solo questa · da questa in poi · tutte".
-     */
-    function moduloImpegno(x0, dopo) {
-      const nuovo = !x0;
-      const sola = !scrive() || (x0 && (x0.annullato || x0.stato === 'pagato'));
-      const x = x0 ? JSON.parse(JSON.stringify(x0)) : { tipo: 'f24', descrizione: '', codice: '', scadenza: oggi(), importo: null, idConto: null, note: '', ricorrenza: null };
-      const RIPETI = [['mai', 'Mai', null], ['mese', 'Ogni mese', { regola: 'mesi', ogni: 1 }], ['tremesi', 'Ogni 3 mesi', { regola: 'mesi', ogni: 3 }], ['anno', 'Ogni anno', { regola: 'anni', ogni: 1 }]];
-      const ripetiDi = r => !r ? 'mai' : r.regola === 'anni' ? 'anno' : Number(r.ogni) === 3 ? 'tremesi' : 'mese';
-      let ripeti = ripetiDi(x.ricorrenza);
-      const v = {
-        descrizione: h('input', { type: 'text', value: x.descrizione || '', disabled: sola }),
-        codice: h('input', { type: 'text', value: x.codice || '', disabled: sola, placeholder: '1040, 6033…' }),
-        scadenza: h('input', { type: 'date', value: x.scadenza || oggi(), disabled: sola }),
-        importo: h('input', { type: 'text', inputmode: 'decimal', value: x.importo === null || x.importo === undefined ? '' : C.numero(x.importo), placeholder: 'da scrivere', disabled: sola }),
-        fine: h('input', { type: 'date', value: (x.ricorrenza && x.ricorrenza.fine) || '', disabled: sola }),
-        note: h('textarea', { rows: 2, disabled: sola }),
-      };
-      v.note.value = x.note || '';
-      const zona = h('div', { class: 'fila' });
-      let chiudi;
-      const disegna = () => {
-        svuota(zona);
-        aggiungi(zona, [
-          x.proposta ? h('div', { class: 'banda giallina' }, icona('avviso', 20), h('span', { class: 'spazio' }, 'Proposta di Wisper: controlla l\'importo, poi confermala. Cambiarla la conferma.')) : null,
-          h('div', { class: 'campo' }, h('label', null, 'Che cos\'è'), segmenti([['f24', 'F24'], ['tributo', 'Tributo'], ['rata', 'Rata'], ['altro', 'Altro']], x.tipo, t => { if (sola) return; x.tipo = t; disegna(); })),
-          campo('Descrizione', v.descrizione),
-          h('div', { class: 'riga-campi' }, campo('Codice', v.codice), campo('Scadenza', v.scadenza), campo('Importo', B.conSuffisso(v.importo, '€'))),
-          contiAttivi().length > 1 ? campo('Conto', selezione([['', 'Il conto predefinito']].concat(contiAttivi().map(c => [c.id, nomeConto(c)])), x.idConto || '', t => { x.idConto = t ? Number(t) : null; }, { disabled: sola })) : null,
-          h('div', { class: 'campo' }, h('label', null, 'Ripeti'), segmenti(RIPETI.map(r => [r[0], r[1]]), ripeti, t => { if (sola) return; ripeti = t; disegna(); })),
-          ripeti !== 'mai' ? campo('Ripeti fino al', v.fine) : null,
-          campo('Note', v.note),
-          x0 && (x0.pagamenti || []).length ? h('div', { class: 'tenue' }, 'Pagato ' + euro(x0.pagato) + (C.num(x0.daPagare) ? ', restano ' + euro(x0.daPagare) : '')) : null]);
-      };
-      disegna();
-      const corpoImpegno = () => {
-        const imp = v.importo.value.trim() ? RF.leggiImporto(v.importo.value) : null;
-        const r = RIPETI.find(y => y[0] === ripeti)[2];
-        const o = { tipo: x.tipo, descrizione: v.descrizione.value.trim(), codice: v.codice.value.trim(), scadenza: v.scadenza.value, importo: imp, idConto: x.idConto || null, note: v.note.value,
-          ricorrenza: r ? Object.assign({}, r, v.fine.value ? { fine: v.fine.value } : {}) : null };
-        if (x0) o.id = x0.id;
-        return o;
-      };
-      const salva = async () => {
-        const impegno = corpoImpegno();
-        let perRicorrenza;
-        if (x0 && x0.idRicorrenza) {
-          perRicorrenza = await sceltaRicorrenza('Cambiare solo questa scadenza?');
-          if (!perRicorrenza) return;
-        }
-        const ris = await lavora('Salvo', () => Rete.post('/server/salvaImpegno', perRicorrenza ? { impegno, perRicorrenza } : { impegno }));
-        if (!ris) return;
-        chiudi();
-        avviso(nuovo ? (ris.occorrenze ? 'Fatto: ' + ris.occorrenze + ' scadenze nei prossimi 12 mesi' : 'Tributo aggiunto') : 'Salvato');
-        if (dopo) dopo(ris);
-      };
-      const togli = async () => {
-        let perRicorrenza;
-        if (x0.idRicorrenza) { perRicorrenza = await sceltaRicorrenza('Togliere solo questa scadenza?'); if (!perRicorrenza) return; }
-        else if (!(await conferma('Togliere?', x0.descrizione + ': non si cancella, resta segnato come tolto.', 'Togli', true))) return;
-        const ris = await lavora('Tolgo', () => Rete.post('/server/togliImpegno', Object.assign({ id: x0.id, motivo: 'tolto a mano' }, perRicorrenza ? { perRicorrenza } : {})));
-        if (!ris) return;
-        chiudi();
-        avviso(ris.tolti > 1 ? ris.tolti + ' scadenze tolte' : 'Tolto');
-        if (dopo) dopo(ris);
-      };
-      const pagabile = x0 && !sola && scrive() && !x0.annullato && x0.stato !== 'pagato';
-      const altro = x0 && !sola ? h('button', { type: 'button', class: 'tondo piccolo', 'aria-label': 'Altre azioni', title: 'Altre azioni' }, icona('altro', 18)) : null;
-      if (altro) altro.addEventListener('click', () => apriMenu(altro, [x0.proposta ? { testo: 'Conferma la proposta', fn: () => { chiudi(); confermaProposta(x0); } } : null, { testo: 'Togli', pericolo: true, fn: togli }]));
-      chiudi = finestra({ titolo: nuovo ? 'Nuovo tributo' : x.descrizione, testaExtra: altro, corpo: [zona],
-        pulsanti: sola ? ['spazio', h('button', { type: 'button', class: 'btn grande', onclick: () => chiudi() }, 'Chiudi')] : ['spazio',
-          h('button', { type: 'button', class: 'btn testo grande', onclick: () => chiudi() }, 'Annulla'),
-          h('button', { type: 'button', class: 'btn grande' + (pagabile ? '' : ' giallo'), onclick: salva }, 'Salva'),
-          pagabile ? h('button', { type: 'button', class: 'btn grande giallo', onclick: () => { chiudi(); segnaPagamento({ impegno: x0 }, dopo); } }, 'Segna pagato') : null] });
+      return ris;
     }
 
     function sceltaRicorrenza(titolo) {
@@ -714,6 +604,13 @@
       });
     }
 
-    return { vista, M, daRileggere, segnaIncasso, segnaPagamento };
+    // 29/11/2026: lo scadenziario di spese ed entrate coi documenti e le dichiarazioni (scadenziario.js), coi pezzi di qui.
+    const SC = radice.WisperScadenziario(W, {
+      testataBanche, segmentiBanche, conDati, leggiConti, contiAttivi, nomeConto, predefinito, sceltaRicorrenza,
+      confermaProposta,
+      daRileggere: () => { M.scad = null; M.sit = null; M.impegni = null; },
+    });
+
+    return { vista, M, daRileggere, segnaIncasso, segnaPagamento, apriVoce: SC.apriVoce, chipVoce: SC.chipVoce };
   };
 })(window);

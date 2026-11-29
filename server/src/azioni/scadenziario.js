@@ -30,6 +30,8 @@ const CATEGORIE = ['assicurazione', 'utenza', 'imposta', 'abbonamento', 'compens
 const MODALITA = ['bonifico', 'pagoPA', 'carta', 'addebito', 'contanti', 'F24', 'assegno', 'altro'];
 const SEGMENTI = ['tutte', 'inArrivo', 'daPagare', 'daIncassare', 'scadute', 'quietanze', 'dichiarazione'];
 const GIORNI_IN_ARRIVO = 30;
+/** Da pagare e da incassare: le scadute e quelle dei prossimi 3 mesi (le serie arrivano a 12 mesi: tutte insieme sarebbero rumore). */
+const GIORNI_DA_PAGARE = 90;
 /** Il pacchetto della dichiarazione torna come base64 nella risposta: oltre questo si dice di scaricare i file uno per uno. */
 const PACCHETTO_MAX_BYTE = 60 * 1048576;
 
@@ -441,7 +443,7 @@ module.exports = {
 
   /**
    * scadenzeSoldi {segmento?, da?, a?, verso?, categoria?, idSoggetto?, idDichiarazione?, testo?}: le voci e i conteggi di
-   * quello che chiede attenzione (in arrivo nei prossimi 30 giorni, spese da pagare, entrate da incassare, scadute,
+   * quello che chiede attenzione (in arrivo nei prossimi 30 giorni, spese da pagare e entrate da incassare entro 3 mesi, scadute,
    * quietanze da caricare, documenti da preparare per la dichiarazione). Da / a valgono per "tutte" (e il calendario).
    */
   scadenzeSoldi(d) {
@@ -455,8 +457,8 @@ module.exports = {
     const prova = {
       tutte: () => true,
       inArrivo: x => aperta(x) && x.scadenza >= t && x.scadenza <= piuGiorni(t, GIORNI_IN_ARRIVO),
-      daPagare: x => aperta(x) && x.verso === 'uscita',
-      daIncassare: x => aperta(x) && x.verso === 'entrata',
+      daPagare: x => aperta(x) && x.verso === 'uscita' && x.scadenza <= piuGiorni(t, GIORNI_DA_PAGARE),
+      daIncassare: x => aperta(x) && x.verso === 'entrata' && x.scadenza <= piuGiorni(t, GIORNI_DA_PAGARE),
       scadute: x => aperta(x) && x.scadenza < t,
       quietanze: x => x.quietanza === 'attesa',
       dichiarazione: x => daPreparare.has(x.id),
@@ -751,7 +753,7 @@ module.exports = {
         const titolo = (g > 1 ? 'Scade fra ' + g + ' giorni' : g === 1 ? 'Scade domani' : g === 0 ? 'Scade oggi' : 'Scaduta da ' + (-g === 1 ? '1 giorno' : -g + ' giorni')) + ': ' + i.descrizione;
         const dettaglio = [dataBreve(i.scadenza), i.importo === null ? 'importo da scrivere' : C.euroIt(i.daPagare === null ? i.importo : i.daPagare) + ' ' + cosa, i.soggetto,
           i.documentiMancanti.length ? 'manca ' + i.documentiMancanti.join(', ').toLowerCase() : ''].filter(Boolean).join(' · ');
-        manda(destinatari(scad), true, 'promemoria_scadenza', titolo, dettaglio, { pagina: 'banche', filtro: { voce: i.id } });
+        manda(destinatari(scad), true, 'promemoria_scadenza', titolo, dettaglio, { pagina: 'voce', id: i.id });
       }
       for (const p of scad) segna(p, riga);
       const quiet = dovuti.filter(p => p.tipo === 'quietanza');
@@ -759,7 +761,7 @@ module.exports = {
         const pag = this.db.riga('SELECT MAX(m.data) d FROM movimenti m JOIN movimento_abbinamenti a ON a.movimento_id = m.id WHERE a.impegno_id = ? AND m.annullato = 0', i.id);
         manda(destinatari(quiet), true, 'promemoria_quietanza', 'Carica la quietanza: ' + i.descrizione,
           [pag && pag.d ? (i.verso === 'entrata' ? 'Incassata il ' : 'Pagata il ') + dataBreve(pag.d) : '', i.soggetto, 'la voce resta tra i documenti mancanti'].filter(Boolean).join(' · '),
-          { pagina: 'banche', filtro: { voce: i.id } });
+          { pagina: 'voce', id: i.id });
         for (const p of quiet) segna(p, null);
       }
     }
@@ -771,7 +773,7 @@ module.exports = {
       const x = this.dichiarazioneDaRiga(dr);
       manda(destinatari([p]), true, 'promemoria_dichiarazione', 'Prepara i documenti: ' + x.nome,
         [x.voci === 1 ? '1 voce' : x.voci + ' voci', x.mancano ? (x.mancano === 1 ? '1 con documenti mancanti' : x.mancano + ' con documenti mancanti') : 'tutte complete', p.nota].filter(Boolean).join(' · '),
-        { pagina: 'banche', filtro: { segmento: 'dichiarazioni', id: x.id } });
+        { pagina: 'dichiarazione', id: x.id });
       segna(p, null);
     }
     this.ultimeNotifichePromemoria = notifiche;

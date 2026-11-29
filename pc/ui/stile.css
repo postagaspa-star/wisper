@@ -2484,3 +2484,75 @@ button.casa-riga:hover { background: var(--carta-sopra); }
 .scheda-modello p { margin: 0; font-size: 15px; color: var(--testo2); }
 @media (max-width: 900px) { .corpo-modello { grid-template-columns: 1fr; } }
 @media (prefers-reduced-motion: reduce) { .mod-carta { transition: none; } .mod-carta:active { transform: none; } }
+
+/* ===================================================================== lo scadenziario di spese ed entrate (29/11/2026, scadenziario.md) */
+.riquadri-voci { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; }
+.riquadri-voci .riquadro { padding: 14px 16px; }
+.riquadri-voci .riquadro .quanto { font-size: 26px; }
+.riquadri-voci .riquadro .che { font-size: 13px; }
+.riquadro.cliccabile { cursor: pointer; text-align: left; }
+.riquadro.cliccabile:hover { background: var(--carta-sopra); }
+.riquadro.cliccabile.scelto { outline: 2px solid var(--testo); outline-offset: -2px; }
+.filtri-voci select, .filtri-voci input[type=date] { height: 40px; }
+.tab-voci .r { align-items: center; }
+.icone-voce { display: flex; align-items: center; gap: 8px; justify-content: flex-end; }
+.verde-testo { color: var(--verde-t); }
+.testa-mese-voci { display: flex; align-items: center; gap: 10px; font-size: 18px; }
+.cal-chip.c-voce { display: flex; align-items: center; gap: 4px; border: none; font: inherit; font-size: 12px; font-weight: 700; text-align: left; cursor: pointer; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; max-width: 100%; }
+.cal-chip.c-voce svg { flex: none; }
+.cal-chip.c-uscita { background: var(--blu-f); color: var(--blu-t); }
+.cal-chip.c-entrata { background: var(--verde-f); color: var(--verde-t); }
+.cal-chip.c-scaduta { background: var(--rosso-fondo); color: var(--rosso-testo); }
+.scheda-voce { display: flex; flex-direction: column; gap: 18px; }
+.testa-voce { display: flex; flex-direction: column; gap: 10px; }
+.cifre-voce { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.cifre-voce > div { background: var(--carta); border-radius: 16px; padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.cifre-voce .etichetta { font-size: 13px; font-weight: 700; color: var(--tenue); }
+.importo-voce { font-size: 24px; font-variant-numeric: tabular-nums; }
+.sotto-voce, .dettagli-voce { margin: 0; }
+.dettagli-voce { white-space: pre-wrap; }
+.azioni-voce { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.colonne-voce { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 18px; align-items: start; }
+.colonne-voce > div { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+.sezione-voce { display: flex; flex-direction: column; gap: 10px; }
+.testa-sezione-voce { display: flex; align-items: center; gap: 10px; justify-content: space-between; flex-wrap: wrap; }
+.testa-sezione-voce h3 { margin: 0; font-size: 16px; }
+.sezione-voce p { margin: 0; }
+.lista-voce { display: flex; flex-direction: column; gap: 6px; }
+.riga-voce { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; background: var(--carta); border-radius: 14px; padding: 10px 12px; min-width: 0; }
+.riga-voce.cliccabile { cursor: pointer; }
+.riga-voce.cliccabile:hover { background: var(--carta-sopra); }
+.riga-voce.questa { outline: 2px solid var(--bordo-campo); outline-offset: -2px; }
+.riga-voce .tondo { margin-left: auto; }
+.nome-allegato { flex: 1 1 160px; min-width: 0; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.griglia-dati { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 8px 14px; align-items: center; background: var(--carta); border-radius: 14px; padding: 12px 14px; }
+.copiabile { display: flex; align-items: center; gap: 8px; font-weight: 700; word-break: break-all; }
+.scelte-ruolo { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.scelta-ruolo { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; text-align: left; background: var(--carta); border: 2px solid transparent; border-radius: 16px; padding: 14px 16px; font: inherit; color: inherit; cursor: pointer; }
+.scelta-ruolo:hover { background: var(--carta-sopra); }
+.scelta-ruolo.scelta { border-color: var(--testo); }
+.riga-promemoria { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; background: var(--carta); border-radius: 14px; padding: 8px 10px; }
+.riga-promemoria select { height: 38px; }
+.riga-promemoria .tondo { margin-left: auto; }
+input.corto { width: 84px; }
+.spunta-piccola { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 700; cursor: pointer; }
+.spunta-piccola input { width: 18px; height: 18px; accent-color: var(--testo); margin: 0; }
+.gruppo-campi { background: var(--superficie-tenue); border-radius: 16px; padding: 10px 14px; }
+.gruppo-campi > summary { cursor: pointer; font-weight: 800; padding: 4px 0; }
+.gruppo-campi[open] > summary { margin-bottom: 10px; }
+.rientro { padding-left: 32px; }
+.scheda-dich { display: flex; align-items: center; gap: 14px; text-align: left; font: inherit; color: inherit; cursor: pointer; width: 100%; margin-bottom: 10px; }
+.scheda-dich .corpo { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
+.scheda-dich:hover { border-color: var(--bordo-campo); background: var(--carta-sopra); }
+.testa-dich { display: flex; flex-direction: column; gap: 14px; align-items: flex-start; }
+.testa-dich h2 { margin: 0; }
+.testa-dich .quattro-riquadri { width: 100%; }
+.riga-dich { display: grid; grid-template-columns: minmax(0, 2fr) 110px minmax(0, 1.6fr) 260px 44px; gap: 12px; align-items: center; }
+.riga-dich > span:nth-child(4) { display: flex; gap: 6px; flex-wrap: wrap; }
+@media (max-width: 1200px) {
+  .riquadri-voci { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .colonne-voce { grid-template-columns: minmax(0, 1fr); }
+  .cifre-voce { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.banda-quietanza { flex-wrap: wrap; }
+.banda-quietanza .spazio { flex: 1 1 260px; }
