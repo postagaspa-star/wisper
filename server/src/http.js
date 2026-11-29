@@ -431,14 +431,16 @@ async function carica(w, req, res, url) {
   const chi = { utente: s.utente, permessi, sessione: s.sessione, azione: 'carica', disp: testo(perRegistro.disp), dispNome: testo(perRegistro.dispNome), app: testo(perRegistro.app) };
   const per = testo(q.per) || 'documento';
   // Fase 6: per=persona (documenti personali e riservati), mezzo, attrezzatura (certificati di taratura), collaboratore.
-  const MODULI_PER = { ticket: 'ticket', documento: 'documenti', persona: 'persone', mezzo: 'mezzi', attrezzatura: 'mezzi', collaboratore: 'collaboratori' };
+  // 29/11/2026: per=impegno, gli allegati delle voci dello scadenziario (Banche 2 e il permesso dei soldi).
+  const MODULI_PER = { ticket: 'ticket', documento: 'documenti', persona: 'persone', mezzo: 'mezzi', attrezzatura: 'mezzi', collaboratore: 'collaboratori', impegno: 'banche' };
   const COSA_PER = { ticket: 'caricare le foto dei ticket', documento: 'caricare documenti', persona: 'caricare i documenti delle persone', mezzo: 'caricare i documenti dei mezzi',
-    attrezzatura: 'caricare i certificati degli strumenti', collaboratore: 'caricare i documenti dei collaboratori' };
+    attrezzatura: 'caricare i certificati degli strumenti', collaboratore: 'caricare i documenti dei collaboratori', impegno: 'caricare i documenti delle scadenze' };
   const modulo = MODULI_PER[per] || '';
-  if (!modulo) return rifiuta({ ok: false, errore: 'Per: documento, ticket, persona, mezzo, attrezzatura o collaboratore' }, 'errore', s.utente);
+  if (!modulo) return rifiuta({ ok: false, errore: 'Per: documento, ticket, persona, mezzo, attrezzatura, collaboratore o impegno' }, 'errore', s.utente);
   // L'esterno carica solo i suoi documenti (per=collaboratore, anche con collaboratori 1) e le foto dei suoi ticket.
   const esterno = s.utente.ruolo === 'esterno';
-  const puo = esterno ? (per === 'collaboratore' || (per === 'ticket' && (permessi.ticket || 0) >= 2)) : (permessi[modulo] || 0) >= 2;
+  const puo = esterno ? (per === 'collaboratore' || (per === 'ticket' && (permessi.ticket || 0) >= 2))
+    : (permessi[modulo] || 0) >= 2 && (per !== 'impegno' || (permessi.costi || 0) > 0);
   if (!puo) {
     return rifiuta({ ok: false, errore: 'Non hai il permesso per ' + COSA_PER[per] + ': chiedi al titolare', permesso: false }, 'permesso negato', s.utente);
   }

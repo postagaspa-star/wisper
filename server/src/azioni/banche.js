@@ -33,6 +33,9 @@ const dataBreve = iso => (iso ? iso.slice(8, 10) + '/' + iso.slice(5, 7) : '');
 const giorniTra = (da, a) => Math.round((Date.parse(a + 'T12:00:00') - Date.parse(da + 'T12:00:00')) / 86400000);
 /** Il motivo con cui Wisper toglie una sua proposta che non serve piu' (una tolta dalla persona ha il suo). */
 const MOTIVO_AUTO = 'proposta di Wisper che non serve più';
+/** 29/11/2026 (scadenziario.md): i campi della voce uguali in ogni periodo di una serie, e quelli di un periodo solo. */
+const CAMPI_SERIE = ['categoria', 'dettagli', 'commessa_id', 'beneficiario', 'iban', 'causale', 'link_pagamento'];
+const SOLO_PERIODO = ['avviso_pagopa', 'fattura_id', 'ricevuta_id'];
 const ultime = iban => (testo(iban) ? testo(iban).replace(/\s/g, '').slice(-4) : '');
 
 /** "ogni mese", "ogni 3 mesi", "ogni anno". */
@@ -199,6 +202,8 @@ module.exports = {
     return {
       id: m.id, idConto: m.conto_id, conto: nomi.conti[m.conto_id] || '', data: m.data, verso: m.verso, importo: m.importo, descrizione: m.descrizione,
       idSoggetto: m.soggetto_id, soggetto: m.soggetto_id ? nomi.soggetti[m.soggetto_id] || '' : '', categoria: m.categoria,
+      // 29/11/2026 (scadenziario.md): come si e' pagato o incassato.
+      modalita: m.modalita || '',
       verificato: m.verificato === 1, verificatoIl: dataOraIso(m.verificato_il), livello: m.verificato === 1 ? 'verificato' : 'registrato',
       abbinamenti: this.db.righe('SELECT * FROM movimento_abbinamenti WHERE movimento_id = ? ORDER BY id', m.id).map(a => this.abbinamentoDaRiga(a)),
       annullato: m.annullato === 1, motivo: m.motivo, puoScrivere: this.livello('banche') >= 2 && m.annullato !== 1,
@@ -332,6 +337,7 @@ module.exports = {
     const v = {
       conto_id: conto.id, data: x.data !== undefined ? dataDaIso(x.data) : prima ? prima.data : oggi(), verso, importo, categoria, soggetto_id: idSoggetto,
       descrizione: x.descrizione !== undefined ? testo(x.descrizione) : prima ? prima.descrizione : '',
+      modalita: x.modalita !== undefined ? testo(x.modalita).slice(0, 40) : prima ? prima.modalita || '' : '',
     };
     if (x.verificato !== undefined) {
       const ver = si(x.verificato);
@@ -382,7 +388,11 @@ module.exports = {
     return { ok: true, movimento: m.movimento, fattura: this.fatturaCompleta(this.db.riga('SELECT * FROM fatture WHERE id = ?', f.id)) };
   },
 
-  /** segnaPagamento {idRicevuta?|idImpegno?, importo?, data?, idConto?, verificato?}. */
+  /**
+   * segnaPagamento {idRicevuta?|idImpegno?, importo?, data?, idConto?, verificato?, modalita?, quietanza?}.
+   * 29/11/2026 (scadenziario.md §4): su una voce, quietanza {attesa: true, fraGiorni?, ripetiGiorni?, email?} dice che
+   * manca la quietanza e mette il promemoria. Vale anche per gli incassi delle voci in entrata.
+   */
   segnaPagamento(d) {
     const tipo = testo(d.idRicevuta) ? 'ricevuta' : testo(d.idImpegno) ? 'impegno' : '';
     if (!tipo) throw new Rifiuto('Scegli cosa hai pagato: una fattura ricevuta o un impegno');
@@ -401,9 +411,11 @@ module.exports = {
       idConto: conto.id, data: d.data || oggi(), verso: tipo === 'impegno' ? riga.verso : 'uscita', importo,
       categoria: tipo === 'ricevuta' ? 'pagamento' : (riga.tipo === 'f24' || riga.tipo === 'tributo' ? 'tributo' : 'pagamento'),
       idSoggetto: tipo === 'ricevuta' ? riga.fornitore_id : riga.soggetto_id, descrizione, verificato: si(d.verificato),
-      abbinamenti: [{ tipo, id, importo }],
+      abbinamenti: [{ tipo, id, importo }], modalita: d.modalita,
     } });
     const out = { ok: true, movimento: m.movimento };
+    if (tipo === 'impegno' && d.quietanza && si(d.quietanza.attesa)) this.chiediQuietanza(id, Object.assign({}, d.quietanza, { dal: m.movimento.data }));
+    if (tipo === 'impegno' && this.pagatoImpegno(id) > 0 && this.residuoDi('impegno', id).residuo === 0) this.assicuraProssima(id);
     if (tipo === 'ricevuta') out.ricevuta = this.ricevutaCompleta(this.rigaRicevuta(id));
     else out.impegno = this.impegnoDaRiga(this.db.riga('SELECT * FROM impegni WHERE id = ?', id));
     return out;
@@ -460,8 +472,10 @@ module.exports = {
     const pagatoTutto = i.importo !== null && numero(i.importo) > 0 && daPagare <= 0;
     const stato = i.annullato === 1 ? 'annullato' : pagatoTutto ? 'pagato' : pagato > 0 ? 'in_parte' : 'aperto';
     const scaduto = stato !== 'annullato' && stato !== 'pagato' && i.scadenza < oggi();
-    const statoVisto = stato === 'annullato' ? 'Annullato' : stato === 'pagato' ? 'Pagato' : i.confermato !== 1 ? 'Proposta' : scaduto ? 'Scaduto'
-      : stato === 'in_parte' ? 'Pagato in parte' : 'Da pagare';
+    // 29/11/2026: le voci in entrata si incassano (le parole), lo stato resta lo stesso (pagato = incassato).
+    const entra = i.verso === 'entrata';
+    const statoVisto = stato === 'annullato' ? 'Annullato' : stato === 'pagato' ? (entra ? 'Incassato' : 'Pagato') : i.confermato !== 1 ? 'Proposta' : scaduto ? 'Scaduto'
+      : stato === 'in_parte' ? (entra ? 'Incassato in parte' : 'Pagato in parte') : (entra ? 'Da incassare' : 'Da pagare');
     return {
       id: i.id, tipo: i.tipo, verso: i.verso, descrizione: i.descrizione, codice: i.codice, scadenza: i.scadenza, importo: i.importo,
       importoDaScrivere: i.importo === null, idConto: i.conto_id === null ? null : i.conto_id, conto: this.nomeConto(conto),
@@ -470,6 +484,8 @@ module.exports = {
       origine: i.origine, periodo: i.periodo, confermato: i.confermato === 1, proposta: i.confermato !== 1, pagato, daPagare, stato, statoVisto,
       scaduto, giorniScaduto: scaduto ? giorniTra(i.scadenza, oggi()) : 0, annullato: i.annullato === 1, motivo: i.motivo, note: i.note,
       puoScrivere: this.livello('banche') >= 2 && i.annullato !== 1, creato: dataOraIso(i.creato), modificato: dataOraIso(i.modificato),
+      // 29/11/2026: lo scadenziario (azioni/scadenziario.js): categoria, collegamenti, dati per pagare, documenti, promemoria.
+      ...this.extraImpegno(i, stato),
     };
   },
 
@@ -520,6 +536,8 @@ module.exports = {
       if (v.soggetto_id && !this.db.riga('SELECT id FROM soggetti WHERE id = ?', v.soggetto_id)) throw new Rifiuto('Soggetto ' + v.soggetto_id + ' non trovato');
     } else v.soggetto_id = prima ? p.soggetto_id : '';
     v.note = x.note !== undefined ? testo(x.note) : p.note || '';
+    // 29/11/2026: i campi dello scadenziario (azioni/scadenziario.js).
+    Object.assign(v, this.valoriVoceScadenza(x, prima, v));
     return v;
   },
 
@@ -529,25 +547,46 @@ module.exports = {
     return { regola, ogni: Math.max(1, Math.round(numero(r.ogni)) || 1), fine: r.fine ? dataDaIso(r.fine) : '' };
   },
 
-  /** Le occorrenze di una serie di impegni che mancano, per i prossimi 12 mesi (o fino alla fine della serie). */
-  generaImpegni(ricId) {
+  /**
+   * Le occorrenze di una serie di impegni che mancano, per i prossimi 12 mesi (o fino alla fine della serie).
+   * 29/11/2026: finoA (facoltativo) allunga fin li' (assicuraProssima: il periodo dopo quello appena pagato).
+   */
+  generaImpegni(ricId, finoA) {
     const ric = this.db.riga("SELECT * FROM ricorrenze WHERE id = ? AND per = 'impegno'", ricId);
     if (!ric) return 0;
     const m = JSON.parse(ric.modello || '{}');
-    const fino = C.giorniDopo(oggi(), 366);
+    const fino = finoA || C.giorniDopo(oggi(), 366);
     const esistenti = new Set(this.db.righe('SELECT occorrenza FROM impegni WHERE ricorrenza_id = ?', ric.id).map(r => r.occorrenza));
     let n = 0;
-    for (const g of giorniSerie(ric, fino).filter(x => x <= giornoDelMese(Number(oggi().slice(0, 4)), Number(oggi().slice(5, 7)) - 1 + MESI_AVANTI, Number(oggi().slice(8, 10))))) {
+    for (const g of giorniSerie(ric, fino).filter(x => finoA || x <= giornoDelMese(Number(oggi().slice(0, 4)), Number(oggi().slice(5, 7)) - 1 + MESI_AVANTI, Number(oggi().slice(8, 10))))) {
       if (esistenti.has(g)) continue;
       const ora = adesso();
-      this.inserisci('impegni', {
+      const extra = {};
+      for (const k of CAMPI_SERIE) if (m[k] !== undefined) extra[k] = m[k];
+      const nuovo = this.inserisci('impegni', Object.assign({
         tipo: m.tipo || 'tributo', verso: m.verso || 'uscita', descrizione: m.descrizione || '', codice: m.codice || '', scadenza: g,
         importo: m.importo === undefined ? null : m.importo, conto_id: m.conto_id || null, soggetto_id: m.soggetto_id || '', ricorrenza_id: ric.id,
         occorrenza: g, origine: 'mano', confermato: 1, note: m.note || '', utente_id: ric.creata_da, creato: ora, modificato: ora,
-      });
+      }, extra));
+      // 29/11/2026: ogni periodo ha i suoi promemoria, gli stessi della serie.
+      if (Array.isArray(m.promemoria) && m.promemoria.length) this.promemoriaDaModello(nuovo, m.promemoria, ric.creata_da);
       n++;
     }
     return n;
+  },
+
+  /**
+   * 29/11/2026 (scadenziario.md, l'esempio dell'assicurazione): pagato un periodo di una serie, il periodo dopo c'e'
+   * subito (con importo, pagamenti e allegati da compilare), anche se e' oltre i 12 mesi. Torna quanti ne nascono.
+   */
+  assicuraProssima(id) {
+    const i = this.rigaImpegno(id);
+    if (!i.ricorrenza_id) return 0;
+    const ric = this.db.riga("SELECT * FROM ricorrenze WHERE id = ? AND per = 'impegno'", i.ricorrenza_id);
+    if (!ric || (ric.fine && ric.fine <= i.occorrenza)) return 0;
+    if (this.db.riga('SELECT id FROM impegni WHERE ricorrenza_id = ? AND occorrenza > ? LIMIT 1', ric.id, i.occorrenza)) return 0;
+    const dopo = giorniSerie(ric, C.giorniDopo(i.occorrenza, 3700)).find(g => g > i.occorrenza);
+    return dopo ? this.generaImpegni(ric.id, dopo) : 0;
   },
 
   /** Ogni notte: le serie di impegni ancora vive si allungano fino a 12 mesi da oggi. */
@@ -559,18 +598,22 @@ module.exports = {
     });
   },
 
-  modelloImpegno(v) {
-    return JSON.stringify({ tipo: v.tipo, verso: v.verso, descrizione: v.descrizione, codice: v.codice, importo: v.importo, conto_id: v.conto_id, soggetto_id: v.soggetto_id, note: v.note });
+  modelloImpegno(v, promemoria) {
+    const m = { tipo: v.tipo, verso: v.verso, descrizione: v.descrizione, codice: v.codice, importo: v.importo, conto_id: v.conto_id, soggetto_id: v.soggetto_id, note: v.note };
+    // 29/11/2026: i campi dello scadenziario che valgono per ogni periodo (non l'avviso pagoPA ne' la fattura: sono di un periodo).
+    for (const k of CAMPI_SERIE) if (v[k] !== undefined) m[k] = v[k];
+    if (promemoria) m.promemoria = promemoria;
+    return JSON.stringify(m);
   },
 
   /** Una serie nuova che parte da questo impegno (che ne e' la prima occorrenza). */
-  creaSerieImpegni(id, v, regola) {
+  creaSerieImpegni(id, v, regola, promemoria) {
     const r = this.regolaImpegno(regola);
     if (r.fine && r.fine < v.scadenza) throw new Rifiuto('Ripeti fino al: deve venire dopo la prima scadenza');
     const ch = this.chi();
     const ora = adesso();
     const ricId = this.inserisci('ricorrenze', Object.assign(r, {
-      giorni_settimana: '', inizio: v.scadenza, modello: this.modelloImpegno(v), creata_da: ch.utente ? ch.utente.id : null, per: 'impegno', creato: ora, modificato: ora,
+      giorni_settimana: '', inizio: v.scadenza, modello: this.modelloImpegno(v, promemoria || this.modelloPromemoriaDi(id)), creata_da: ch.utente ? ch.utente.id : null, per: 'impegno', creato: ora, modificato: ora,
     }));
     this.aggiorna('impegni', id, { ricorrenza_id: ricId, occorrenza: v.scadenza });
     this.generaImpegni(ricId);
@@ -587,9 +630,10 @@ module.exports = {
    * salvaImpegno {impegno: {id?, tipo, descrizione, codice?, scadenza, importo?,
    * verso?, idConto?, idSoggetto?, note?, ricorrenza?: {regola, ogni?, fine?} |
    * null}, perRicorrenza?: questa|future|tutte}. Cambiare una proposta di
-   * Wisper la conferma (da li' non si aggiorna piu' da sola).
+   * Wisper la conferma (da li' non si aggiorna piu' da sola). 29/11/2026: la chiama salvaImpegno di
+   * azioni/scadenziario.js, che poi scrive i promemoria.
    */
-  salvaImpegno(d) {
+  salvaImpegnoBase(d) {
     const x = d.impegno || d;
     const prima = testo(x.id) ? this.rigaImpegno(x.id) : null;
     if (prima && prima.annullato === 1) throw new Rifiuto('L\'impegno è annullato: non si cambia');
@@ -631,7 +675,7 @@ module.exports = {
     if (!cambiaStruttura) {
       // Cambiano solo i campi: si riportano (solo quelli cambiati) sulle occorrenze aperte e su quelle che nasceranno.
       const campi = {};
-      for (const k of Object.keys(v)) if (k !== 'scadenza' && diverso(prima[k], v[k])) campi[k] = v[k];
+      for (const k of Object.keys(v)) if (k !== 'scadenza' && SOLO_PERIODO.indexOf(k) < 0 && diverso(prima[k], v[k])) campi[k] = v[k];
       if (Object.keys(campi).length) {
         for (const o of this.occorrenzeAperte(ric.id, da, prima.id)) this.aggiorna('impegni', o.id, Object.assign({}, campi, { modificato: ora }));
         const modello = Object.assign(JSON.parse(ric.modello || '{}'), campi);
@@ -644,7 +688,7 @@ module.exports = {
     for (const o of this.occorrenzeAperte(ric.id, da, prima.id)) this.aggiorna('impegni', o.id, { annullato: 1, motivo: 'la ricorrenza è cambiata', modificato: ora }, 'id', 'tolto: la ricorrenza è cambiata');
     this.aggiorna('ricorrenze', ric.id, { fine: C.giorniDopo(prima.occorrenza, -1), modificato: ora });
     this.aggiorna('impegni', prima.id, Object.assign({}, v, { modificato: ora }));
-    const ricId = this.creaSerieImpegni(prima.id, v, nuovaRegola || { regola: ric.regola, ogni: ric.ogni, fine: ric.fine });
+    const ricId = this.creaSerieImpegni(prima.id, v, nuovaRegola || { regola: ric.regola, ogni: ric.ogni, fine: ric.fine }, this.modelloPromemoriaDi(prima.id) || JSON.parse(ric.modello || '{}').promemoria);
     return { ok: true, impegno: this.impegnoDaRiga(this.rigaImpegno(prima.id)), occorrenze: this.db.riga('SELECT COUNT(*) n FROM impegni WHERE ricorrenza_id = ?', ricId).n };
   },
 

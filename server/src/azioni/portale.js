@@ -1146,6 +1146,10 @@ module.exports = {
     try {
       this.db.transazione(() => this.come(require('../wisper').SISTEMA, () => this.notificaDaMandare()));
     } catch (err) { console.error('[portale] da mandare: ' + (err && err.message ? err.message : err)); }
+    // 29/11/2026: i promemoria dello scadenziario (azioni/scadenziario.js), dall'ora del mattino.
+    try {
+      await this.giroPromemoria();
+    } catch (err) { console.error('[promemoria] ' + (err && err.message ? err.message : err)); }
     if (!this.ultimoControlloPortale || ora - this.ultimoControlloPortale >= 3600000) {
       this.ultimoControlloPortale = ora;
       if (this.impPortale().indirizzo && (this.portaPortale && this.portaPortale.configurata && this.portaPortale.configurata())) {

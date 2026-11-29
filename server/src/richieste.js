@@ -246,6 +246,26 @@ const AZIONI = {
   confermaImpegno: conCosti(scrive('banche', 'scrivere tributi e scadenze', (w, d) => w.confermaImpegno(d))),
   togliImpegno: conCosti(scrive('banche', 'togliere tributi e scadenze', (w, d) => w.togliImpegno(d))),
   situazione: conCosti(legge('banche', 'vedere banche e scadenze', (w, d) => w.situazione(d))),
+  // 29/11/2026: lo scadenziario di spese ed entrate coi documenti, i promemoria e le dichiarazioni (azioni/scadenziario.js).
+  scadenzeSoldi: conCosti(legge('banche', 'vedere banche e scadenze', (w, d) => w.scadenzeSoldi(d))),
+  voce: conCosti(legge('banche', 'vedere banche e scadenze', (w, d) => w.schedaVoce(d))),
+  allegaVoce: conCosti(scrive('banche', 'allegare i documenti delle scadenze', (w, d) => w.allegaVoce(d))),
+  cambiaAllegatoVoce: conCosti(scrive('banche', 'cambiare i documenti delle scadenze', (w, d) => w.cambiaAllegatoVoce(d))),
+  togliAllegatoVoce: conCosti(scrive('banche', 'togliere i documenti delle scadenze', (w, d) => w.togliAllegatoVoce(d))),
+  quietanza: conCosti(scrive('banche', 'chiedere le quietanze', (w, d) => w.quietanza(d))),
+  salvaPromemoria: conCosti(scrive('banche', 'cambiare i promemoria delle scadenze', (w, d) => w.salvaPromemoria(d))),
+  promemoriaData: conCosti(scrive('banche', 'cambiare i promemoria delle scadenze', (w, d) => w.promemoriaData(d))),
+  rimandaPromemoria: conCosti(scrive('banche', 'rimandare i promemoria delle scadenze', (w, d) => w.rimandaPromemoria(d))),
+  chiudiPromemoria: conCosti(scrive('banche', 'chiudere i promemoria delle scadenze', (w, d) => w.chiudiPromemoria(d))),
+  dichiarazioni: conCosti(legge('banche', 'vedere le dichiarazioni dei redditi', w => w.leggiDichiarazioni())),
+  dichiarazione: conCosti(legge('banche', 'vedere le dichiarazioni dei redditi', (w, d) => w.schedaDichiarazione(d))),
+  salvaDichiarazione: conCosti(scrive('banche', 'scrivere le dichiarazioni dei redditi', (w, d) => w.salvaDichiarazione(d))),
+  richiamaInDichiarazione: conCosti(scrive('banche', 'scrivere le dichiarazioni dei redditi', (w, d) => w.richiamaInDichiarazione(d))),
+  cambiaVoceDichiarazione: conCosti(scrive('banche', 'scrivere le dichiarazioni dei redditi', (w, d) => w.cambiaVoceDichiarazione(d))),
+  togliVoceDichiarazione: conCosti(scrive('banche', 'scrivere le dichiarazioni dei redditi', (w, d) => w.togliVoceDichiarazione(d))),
+  consegnaDichiarazione: conCosti(scrive('banche', 'scrivere le dichiarazioni dei redditi', (w, d) => w.consegnaDichiarazione(d))),
+  // Il pacchetto si prepara leggendo i file: solo lettura, ma lascia una riga nel registro (chi l'ha scaricato).
+  pacchettoDichiarazione: conCosti({ modulo: 'banche', livello: 1, cosa: 'scaricare le dichiarazioni dei redditi', scrive: true, fn: (w, d) => w.pacchettoDichiarazione(d) }),
 
   // --- documenti (fase 5): archivio, revisioni, collegamenti, modelli, spazio
   documento: legge('documenti', 'vedere i documenti', (w, d) => ({ ok: true, documento: w.documentoCompleto(w.rigaDocumento(d.id)) })),

@@ -69,6 +69,8 @@ const GRUPPI_NOTIFICHE = [
   { nome: 'Clienti e portale', tipi: ['richiesta_portale', 'messaggio_portale', 'file_portale', 'preventivo_accettato', 'preventivo_rifiutato', 'domanda', 'rapportino_firmato', 'segnalazione'] },
   { nome: 'Sistema', tipi: ['portale_irraggiungibile', 'integrazione_errore', 'copia_non_riuscita', 'ripristino_da_provare'] },
   { nome: 'Per te', tipi: ['esportazione_pronta', 'importazione_finita'] },
+  // 29/11/2026 (scadenziario.md): i promemoria delle voci di Banche e scadenze e delle dichiarazioni.
+  { nome: 'Scadenze e pagamenti', tipi: ['promemoria_scadenza', 'promemoria_quietanza', 'promemoria_dichiarazione'] },
 ];
 
 /**
@@ -207,6 +209,7 @@ module.exports = {
       nome: g.nome,
       tipi: g.tipi.filter(t => {
         if (g.nome === 'Sistema') return sistema;
+        if (g.nome === 'Scadenze e pagamenti') return this.livello('banche') >= 1 && this.vedeCosti();
         if (g.nome === 'Clienti e portale') return t === 'messaggio_portale' || t === 'rapportino_firmato' || t === 'segnalazione' ? this.livello('ticket') >= 1 || this.livello('portale') >= 1 : this.livello('portale') >= 1;
         if (t === 'esportazione_pronta') return ruolo === 'titolare';
         if (t === 'importazione_finita') return this.livello('clienti') >= 2;

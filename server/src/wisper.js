@@ -538,6 +538,9 @@ for (const parte of ['anagrafiche', 'rapportini', 'file', 'accesso', 'amministra
   // 03/11/2026: i progetti (cliente -> commessa -> progetto -> rapportino).
   'progetti',
   // 12/11/2026: i km dallo studio al luogo del lavoro (azioni/km.js).
-  'km']) {
+  'km',
+  // 29/11/2026: lo scadenziario di spese ed entrate coi documenti (docs/gestionale/scadenziario.md). Dopo banche:
+  // salvaImpegno qui avvolge salvaImpegnoBase di banche.js.
+  'scadenziario']) {
   Object.assign(Wisper.prototype, require('./azioni/' + parte));
 }

@@ -328,6 +328,8 @@ module.exports = {
     }
     if (f.tipo === 'preventivo') return this.livello('preventivi') >= 1;
     if (f.tipo === 'fattura' || f.tipo === 'ricevuta') return this.livello('fatturazione') >= 1 && this.vedeCosti();
+    // 29/11/2026: gli allegati delle voci dello scadenziario (polizze, disposizioni, quietanze) come banche e scadenze.
+    if (f.tipo === 'impegno') return this.livello('banche') >= 1 && this.vedeCosti();
     if (f.tipo === 'spesa' && f.spesa_id !== null && f.spesa_id !== undefined) return false;
     // Fase 6: un esterno non apre altro (la firma del tecnico dello studio, i file senza legame).
     if (this.eEsterno()) return false;
