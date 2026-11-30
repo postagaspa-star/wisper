@@ -191,6 +191,20 @@ job order**: the order's projects first, "Senza progetto" last (where "Senza com
 is optional), then a search bar over code, description and addressee, and "Nuovo progetto" below it; text typed in the
 bar with no match becomes the description of the new project.
 
+Version 1.6.0 with server 0.16.0 (30 November, `docs/gestionale/scadenziario.md`) adds the **schedule of expenses
+and income with their documents**, asked for by Manuel. It is not a second schedule: the entries are the commitments
+of Banche with more fields (category, counterpart, amount that may still be unknown, monthly/yearly/custom repetition
+where every period is its own entry, payment details, links to a job order, a fee note or a received invoice). Each
+entry keeps **two separate states**, money and documents: attaching a file never marks it paid, and a paid expense can
+still wait for its receipt ("quietanza"), with its own reminder that can be postponed. Reminders are per entry (days
+before, on the day, repeated after the due date; bell and email) and never duplicate. Documents carry a role (initial
+document, payment order, receipt, other). An entry or a single document can be flagged **for the tax return**: a
+collection per return shows what is complete and what is missing and downloads a ZIP with the files and a summary for
+the accountant; Wisper only organises, it decides no tax treatment. An entry linked to a fee note or a received
+invoice has no money of its own: the cash forecast counts the document once and the payment is recorded once. The
+page opens on what is still to do; "Banche › Spese ed entrate" and "Dichiarazioni" exist on the computer and on the
+phone, where the list is grouped by urgency and the single yellow button of an entry changes with what is needed now.
+
 Phase 1 (October 2026) replaces the Google Sheet with a small server on
 the home NAS (`server/`: Node.js 24 with its built-in SQLite, no npm dependencies, in
 Docker). It speaks the same protocol as the sheet script, so the phone and the office

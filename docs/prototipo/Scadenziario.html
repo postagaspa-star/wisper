@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wisper · Spese ed entrate sul telefono (prototipo)</title>
+<style>
+@font-face { font-family: 'Plus Jakarta Sans'; src: url('../../pc/ui/font/PlusJakartaSans.ttf') format('truetype'); font-weight: 200 800; }
+:root { --fondo: #FFFFFF; --carta: #F4F5F7; --sopra: #ECEEF2; --riga: #E4E7EC; --bordo: #D5D7DC; --testo: #16171B; --testo2: #44474F; --tenue: #5C606A;
+  --giallo: #FFC53D; --su-giallo: #1A1A1A; --collegamento: #2F48D9; --foglio: #FFFFFF; --velo: rgba(0,0,0,.45);
+  --verde-t: #E0F6EC; --verde: #0B5F37; --rosso-t: #FDE3E1; --rosso: #B42318; --blu-t: #E6EAFF; --blu: #2F48D9; --ambra-t: #FFF4D6; --ambra: #7A5600; }
+body.scuro { --fondo: #121316; --carta: #1E2025; --sopra: #2A2D33; --riga: #2C2F35; --bordo: #4A4D55; --testo: #F2F3F5; --testo2: #D3D5DB; --tenue: #A4A8B2;
+  --collegamento: #9DB0FF; --foglio: #191B1F; --velo: rgba(0,0,0,.6);
+  --verde-t: #14352A; --verde: #7FE3B4; --rosso-t: #3A1C1C; --rosso: #FFA8A8; --blu-t: #1F2748; --blu: #9DB0FF; --ambra-t: #3A2F14; --ambra: #FFD98A; }
+* { box-sizing: border-box; }
+body { margin: 0; font-family: 'Plus Jakarta Sans', system-ui, sans-serif; background: #D9DCE3; color: var(--testo); display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 18px 12px 40px; }
+body.scuro { background: #050607; }
+.sopra { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+.sopra button { font: inherit; font-weight: 600; font-size: 14px; border: 0; border-radius: 999px; padding: 10px 16px; background: #fff; color: #16171B; cursor: pointer; }
+.sopra button.scelto { background: #16171B; color: #fff; }
+.telefono { width: 390px; max-width: 100%; height: 844px; background: var(--fondo); border-radius: 36px; overflow: hidden; position: relative; display: flex; flex-direction: column; box-shadow: 0 12px 40px rgba(0,0,0,.25); }
+.barra { display: flex; align-items: center; gap: 8px; padding: 18px 16px 6px; }
+.barra h1 { font-size: 24px; font-weight: 800; letter-spacing: -.02em; margin: 0; flex: 1; }
+.barra .tondo { width: 48px; height: 48px; border-radius: 50%; border: 0; background: var(--carta); color: var(--testo); font-size: 20px; cursor: pointer; }
+.segmenti { display: flex; gap: 4px; background: var(--carta); border-radius: 14px; padding: 4px; margin: 6px 16px 0; overflow-x: auto; }
+.segmenti button { font: inherit; font-size: 14px; font-weight: 600; border: 0; background: transparent; color: var(--testo2); border-radius: 10px; min-height: 40px; padding: 0 12px; white-space: nowrap; cursor: pointer; }
+.segmenti button.scelto { background: var(--foglio); color: var(--testo); box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+.filtri { display: flex; gap: 8px; padding: 12px 16px 4px; overflow-x: auto; }
+.filtri button { font: inherit; font-size: 14px; font-weight: 600; min-height: 48px; padding: 0 16px; border-radius: 999px; border: 1.5px solid var(--bordo); background: var(--fondo); color: var(--testo); white-space: nowrap; cursor: pointer; }
+.filtri button.scelto { background: var(--testo); color: var(--fondo); border-color: var(--testo); }
+.corpo { flex: 1; overflow-y: auto; padding: 4px 16px 110px; }
+.gruppo { display: flex; justify-content: space-between; align-items: baseline; margin: 18px 4px 8px; font-size: 13px; font-weight: 700; color: var(--tenue); text-transform: uppercase; letter-spacing: .04em; }
+.gruppo.rosso { color: var(--rosso); }
+.voce { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; background: var(--carta); border-radius: 18px; padding: 14px 16px; margin-bottom: 8px; cursor: pointer; min-height: 64px; }
+.voce b { font-size: 16px; font-weight: 700; }
+.voce .imp { font-size: 16px; font-weight: 800; text-align: right; }
+.voce .imp.entrata { color: var(--verde); }
+.voce .sotto { font-size: 13px; color: var(--tenue); }
+.voce .stati { grid-column: 1 / -1; display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
+.pill { font-size: 12.5px; font-weight: 700; padding: 4px 10px; border-radius: 999px; background: var(--sopra); color: var(--testo2); }
+.pill.verde { background: var(--verde-t); color: var(--verde); } .pill.rosso { background: var(--rosso-t); color: var(--rosso); }
+.pill.blu { background: var(--blu-t); color: var(--blu); } .pill.ambra { background: var(--ambra-t); color: var(--ambra); }
+.giallo { position: absolute; left: 16px; right: 16px; bottom: 22px; min-height: 56px; border: 0; border-radius: 18px; background: var(--giallo); color: var(--su-giallo); font: inherit; font-size: 17px; font-weight: 800; cursor: pointer; }
+.testa-voce { background: var(--carta); border-radius: 22px; padding: 18px; margin-top: 6px; }
+.testa-voce .grande { font-size: 34px; font-weight: 800; letter-spacing: -.02em; }
+.testa-voce .riga { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
+.testa-voce p { margin: 8px 0 0; font-size: 14px; color: var(--tenue); }
+.sez { margin-top: 18px; }
+.sez h3 { font-size: 16px; font-weight: 800; margin: 0 4px 8px; display: flex; justify-content: space-between; align-items: center; }
+.sez h3 button, .bordo { font: inherit; font-size: 14px; font-weight: 700; min-height: 48px; padding: 0 14px; border-radius: 14px; border: 1.5px solid var(--bordo); background: var(--fondo); color: var(--testo); cursor: pointer; }
+.r { background: var(--carta); border-radius: 16px; padding: 14px 16px; margin-bottom: 8px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; font-size: 15px; min-height: 52px; }
+.r .spazio { flex: 1; } .r small { color: var(--tenue); font-size: 13px; }
+.banda { background: var(--ambra-t); color: var(--ambra); border-radius: 16px; padding: 14px 16px; margin-bottom: 8px; font-weight: 700; font-size: 15px; }
+.banda .azioni { display: flex; gap: 8px; margin-top: 10px; }
+.velo { position: absolute; inset: 0; background: var(--velo); display: none; align-items: flex-end; }
+.velo.aperto { display: flex; }
+.foglio { background: var(--foglio); width: 100%; border-radius: 26px 26px 0 0; padding: 10px 18px 22px; }
+.foglio .maniglia { width: 40px; height: 4px; border-radius: 4px; background: var(--bordo); margin: 0 auto 12px; }
+.foglio h2 { margin: 0 0 4px; font-size: 20px; font-weight: 800; display: flex; justify-content: space-between; align-items: center; }
+.foglio label { display: block; font-size: 13px; font-weight: 700; color: var(--testo2); margin: 12px 0 6px; }
+.foglio .campo { border: 1.5px solid var(--bordo); border-radius: 14px; min-height: 52px; display: flex; align-items: center; padding: 0 14px; font-size: 17px; font-weight: 700; justify-content: space-between; }
+.foglio .due { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.foglio .spunta { display: flex; gap: 12px; align-items: center; min-height: 52px; font-size: 15px; font-weight: 600; cursor: pointer; }
+.foglio .quadro { width: 26px; height: 26px; border-radius: 8px; border: 2px solid var(--bordo); display: grid; place-items: center; font-weight: 800; }
+.foglio .quadro.si { background: var(--testo); color: var(--fondo); border-color: var(--testo); }
+.foglio .giallo { position: static; width: 100%; margin-top: 16px; }
+.avviso { position: absolute; left: 16px; right: 16px; bottom: 92px; background: var(--testo); color: var(--fondo); border-radius: 16px; padding: 14px 16px; font-size: 15px; font-weight: 600; display: none; justify-content: space-between; gap: 12px; }
+.avviso.aperto { display: flex; } .avviso button { font: inherit; font-weight: 800; background: none; border: 0; color: var(--giallo); cursor: pointer; }
+.barra-avanzo { height: 10px; border-radius: 10px; background: var(--sopra); overflow: hidden; margin-top: 12px; } .barra-avanzo i { display: block; height: 100%; background: #12B76A; border-radius: 10px; }
+.nota { max-width: 620px; font-size: 14px; color: #44474F; line-height: 1.5; } body.scuro .nota { color: #A4A8B2; }
+</style>
+</head>
+<body>
+<div class="sopra">
+  <button data-vista="elenco" class="scelto">Elenco</button><button data-vista="scheda">Scheda di una voce</button><button data-vista="raccolta">Raccolta per la dichiarazione</button>
+  <button id="tema">Tema scuro</button>
+</div>
+<div class="telefono" id="telefono"></div>
+<p class="nota">Prototipo delle schermate del telefono dello scadenziario (30/11/2026), con dati di esempio. Si può toccare: i filtri, una voce, «Registra il pagamento», «Segna il pagamento», «Annulla», «Allega la quietanza», le Dichiarazioni. Struttura: l'elenco si apre su quello che resta da fare, a gruppi per urgenza; nella riga lo stato dei soldi c'è sempre, quello dei documenti solo quando manca qualcosa; un solo pulsante giallo in basso, che nella scheda cambia con quello che serve adesso.</p>
+<script>
+const euro = n => n.toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: 'always' }) + ' €';
+const stato = { vista: 'elenco', filtro: 'aperte', sezione: 'voci', foglio: false, avviso: '', quietanzaAttesa: true,
+  voce: { titolo: 'Assicurazione del furgone', importo: 480, scadenza: '20/12', pagata: false, quietanza: '' } };
+const VOCI = () => [
+  { g: 'Scadute', titolo: 'Affitto dell\'ufficio', sotto: '26/11 · Rata · ogni mese', imp: -850, soldi: ['Scaduto', 'rosso'] },
+  { g: 'Scadute', titolo: 'IVA del 3° trimestre', sotto: '16/11 · F24 · codice 6033', imp: -2380, soldi: ['Scaduto', 'rosso'] },
+  { g: 'Questa settimana', titolo: 'Luce e gas dell\'ufficio', sotto: '05/12 · Luce e Gas Esempio Spa · ogni mese', imp: -142.3, soldi: ['Da pagare', 'blu'] },
+  { g: 'Questa settimana', titolo: 'Saldo della parcella 39', sotto: '06/12 · Compenso · Rossi Impianti Srl', imp: 310.75, soldi: ['Da incassare', 'blu'] },
+  { g: 'Più avanti', titolo: stato.voce.titolo, sotto: '20/12 · Assicurazione · ogni anno', imp: -stato.voce.importo, apre: true,
+    soldi: stato.voce.pagata ? ['Pagato', 'verde'] : ['Da pagare', 'blu'], doc: stato.voce.quietanza === 'attesa' ? 'Manca quietanza' : '' },
+  { g: 'Più avanti', titolo: 'Bollo dell\'auto', sotto: '31/01 · Imposta · ogni anno', imp: null, soldi: ['Da pagare', 'blu'] },
+  { g: 'Chiuse', titolo: 'Canone del programma di calcolo', sotto: '09/11 · ogni 2 mesi', imp: -50, soldi: ['Pagato', 'verde'], chiusa: true },
+];
+const FILTRI = [['aperte', 'Aperte'], ['scadute', 'Scadute · 2'], ['daPagare', 'Da pagare'], ['daIncassare', 'Da incassare'], ['quietanze', 'Quietanze'], ['tutte', 'Tutte']];
+function passa(v) {
+  const aperta = !v.chiusa && !(v.apre && stato.voce.pagata && stato.voce.quietanza !== 'attesa');
+  if (stato.filtro === 'tutte') return true;
+  if (stato.filtro === 'aperte') return aperta;
+  if (stato.filtro === 'scadute') return v.soldi[0] === 'Scaduto';
+  if (stato.filtro === 'daPagare') return aperta && v.imp !== null && v.imp < 0 && v.soldi[0] !== 'Pagato' || (aperta && v.imp === null);
+  if (stato.filtro === 'daIncassare') return aperta && v.imp > 0;
+  if (stato.filtro === 'quietanze') return !!v.doc;
+  return true;
+}
+function elenco() {
+  const voci = VOCI().filter(passa);
+  let html = '<div class="barra"><button class="tondo" aria-label="Menu">≡</button><h1>Banche</h1></div>' +
+    '<div class="segmenti">' + [['scad', 'Scadenziario'], ['voci', 'Spese ed entrate'], ['dich', 'Dichiarazioni'], ['mov', 'Movimenti'], ['conti', 'Conti']].map(s =>
+      '<button data-sezione="' + s[0] + '" class="' + (s[0] === 'voci' ? 'scelto' : '') + '">' + s[1] + '</button>').join('') + '</div>' +
+    '<div class="filtri">' + FILTRI.map(f => '<button data-filtro="' + f[0] + '" class="' + (stato.filtro === f[0] ? 'scelto' : '') + '">' + f[1] + '</button>').join('') + '</div><div class="corpo">';
+  let gruppo = '';
+  voci.forEach(v => {
+    if (v.g !== gruppo) {
+      gruppo = v.g;
+      const tot = voci.filter(x => x.g === gruppo && x.imp < 0).reduce((a, x) => a - x.imp, 0);
+      html += '<div class="gruppo' + (gruppo === 'Scadute' ? ' rosso' : '') + '"><span>' + gruppo + '</span>' + (gruppo === 'Scadute' ? '<span>' + euro(tot) + '</span>' : '') + '</div>';
+    }
+    html += '<div class="voce"' + (v.apre ? ' data-apri="1"' : '') + '><b>' + v.titolo + '</b><span class="imp' + (v.imp > 0 ? ' entrata' : '') + '">' +
+      (v.imp === null ? '<span style="color:var(--tenue);font-weight:600">da scrivere</span>' : (v.imp > 0 ? '+ ' : '− ') + euro(Math.abs(v.imp))) + '</span>' +
+      '<span class="sotto">' + v.sotto + '</span><span></span><span class="stati"><span class="pill ' + v.soldi[1] + '">' + v.soldi[0] + '</span>' +
+      (v.doc ? '<span class="pill rosso">' + v.doc + '</span>' : '') + '</span></div>';
+  });
+  if (!voci.length) html += '<p style="text-align:center;color:var(--tenue);margin-top:60px">' + (stato.filtro === 'aperte' ? 'Niente di aperto.' : 'Niente qui.') + '</p>';
+  return html + '</div><button class="giallo" data-nuova="1">Nuova voce</button>';
+}
+function scheda() {
+  const v = stato.voce;
+  const soldi = v.pagata ? ['Pagato', 'verde'] : ['Da pagare', 'blu'];
+  const doc = v.quietanza === 'attesa' ? ['Manca quietanza', 'rosso'] : v.quietanza === 'arrivata' ? ['2 documenti', ''] : ['1 documento', ''];
+  const giallo = !v.pagata ? ['paga', 'Registra il pagamento'] : v.quietanza === 'attesa' ? ['quietanza', 'Allega la quietanza'] : null;
+  return '<div class="barra"><button class="tondo" data-vista="elenco" aria-label="Indietro">‹</button><h1 style="font-size:20px">' + v.titolo + '</h1><button class="tondo" aria-label="Altre azioni">⋯</button></div><div class="corpo">' +
+    '<div class="testa-voce"><div class="grande">' + euro(v.importo) + '</div><div class="riga"><span class="pill ' + soldi[1] + '">' + soldi[0] + '</span><span class="pill ' + doc[1] + '">' + doc[0] + '</span></div>' +
+    '<p>Scade il 20/12/2026 · Assicurazione · ogni anno</p></div>' +
+    '<div class="sez"><h3>Documenti<button>Allega</button></h3>' +
+    (v.quietanza === 'attesa' ? '<div class="banda">Manca la quietanza · promemoria il 05/12<div class="azioni"><button class="bordo">Rimanda</button><button class="bordo" data-nonserve="1">Non serve</button></div></div>' : '') +
+    '<div class="r"><span>Polizza del furgone.pdf</span><span class="spazio"></span><span class="pill">Documento iniziale</span></div>' +
+    (v.quietanza === 'arrivata' ? '<div class="r"><span>Quietanza del furgone.pdf</span><span class="spazio"></span><span class="pill verde">Quietanza</span></div>' : '') + '</div>' +
+    (v.pagata ? '<div class="sez"><h3>Pagamenti</h3><div class="r"><b>' + euro(v.importo) + '</b><small>30/11/2026 · bonifico · Conto studio …3456</small></div></div>' : '') +
+    '<div class="sez"><h3>Per pagare</h3><div class="r"><small>Beneficiario</small><span class="spazio"></span>Assicurazioni Esempio Spa</div><div class="r"><small>IBAN</small><span class="spazio"></span>IT60 X054 2811 1010 0000 0123 456<button class="bordo">Copia</button></div></div>' +
+    '<div class="sez"><h3>Promemoria<button>Cambia</button></h3><div class="r">15 giorni prima<span class="spazio"></span><small>' + (v.pagata ? 'non serve più' : 'il 05/12') + '</small></div><div class="r">Il giorno della scadenza<span class="spazio"></span><small>' + (v.pagata ? 'non serve più' : 'il 20/12') + '</small></div></div>' +
+    '<div class="sez"><h3>Dichiarazione dei redditi</h3><div class="r">Non è da richiamare.<span class="spazio"></span><button class="bordo">Da richiamare</button></div></div>' +
+    '</div>' + (giallo ? '<button class="giallo" data-giallo="' + giallo[0] + '">' + giallo[1] + '</button>' : '') +
+    '<div class="avviso' + (stato.avviso ? ' aperto' : '') + '"><span>' + stato.avviso + '</span>' + (stato.avviso.startsWith('Pagamento') ? '<button data-annulla="1">Annulla</button>' : '') + '</div>' +
+    '<div class="velo' + (stato.foglio ? ' aperto' : '') + '"><div class="foglio"><div class="maniglia"></div><h2>Registra il pagamento<button class="tondo" data-chiudi="1" style="width:48px;height:48px;border-radius:50%;border:0;background:var(--carta);color:var(--testo);font-size:18px">✕</button></h2>' +
+    '<label>Importo</label><div class="campo"><span></span><span>480,00 €</span></div>' +
+    '<div class="due"><div><label>Data</label><div class="campo">30/11/2026</div></div><div><label>Come</label><div class="campo">Bonifico</div></div></div>' +
+    '<div class="spunta" data-spunta="1"><span class="quadro' + (stato.quietanzaAttesa ? ' si' : '') + '">' + (stato.quietanzaAttesa ? '✓' : '') + '</span>Aspetto la quietanza</div>' +
+    (stato.quietanzaAttesa ? '<div class="due"><div><label>Ricordamelo fra</label><div class="campo">5<span style="color:var(--tenue);font-weight:600">giorni</span></div></div><div><label>Poi ripeti ogni</label><div class="campo"><span style="color:var(--tenue);font-weight:600">no</span></div></div></div>' : '') +
+    '<button class="giallo" data-segna="1">Segna il pagamento</button></div></div>';
+}
+function raccolta() {
+  const pronta = stato.voce.quietanza !== 'attesa';
+  return '<div class="barra"><button class="tondo" data-vista="elenco" aria-label="Indietro">‹</button><h1 style="font-size:20px">Redditi PF 2027</h1><button class="tondo" aria-label="Altre azioni">⋯</button></div><div class="corpo">' +
+    '<div class="testa-voce"><div class="grande">' + (pronta ? '2' : '1') + ' di 3 complete</div><div class="barra-avanzo"><i style="width:' + (pronta ? 66 : 33) + '%"></i></div><p>Anno d\'imposta 2026 · promemoria il 15/05/2027</p></div>' +
+    '<div class="gruppo rosso"><span>Mancano documenti</span></div>' +
+    (pronta ? '' : '<div class="voce" data-apri="1"><b>Assicurazione del furgone</b><span class="imp">480,00 €</span><span class="sotto">Manca: quietanza</span></div>') +
+    '<div class="voce"><b>Contributo previdenziale</b><span class="imp">1.200,00 €</span><span class="sotto">Manca: quietanza · da verificare</span></div>' +
+    '<div class="gruppo"><span>Pronte</span></div>' +
+    (pronta ? '<div class="voce" data-apri="1"><b>Assicurazione del furgone</b><span class="imp">480,00 €</span><span class="sotto">Documento iniziale, quietanza</span></div>' : '') +
+    '<div class="voce"><b>Spese mediche</b><span class="imp">96,00 €</span><span class="sotto">Documento iniziale, quietanza</span></div>' +
+    '</div><button class="giallo">Scarica documenti e riepilogo</button>';
+}
+function disegna() {
+  document.getElementById('telefono').innerHTML = stato.vista === 'scheda' ? scheda() : stato.vista === 'raccolta' ? raccolta() : elenco();
+  document.querySelectorAll('.sopra [data-vista]').forEach(b => b.classList.toggle('scelto', b.dataset.vista === stato.vista));
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('button, .voce, .spunta');
+  if (!b) return;
+  const d = b.dataset;
+  if (b.id === 'tema') { document.body.classList.toggle('scuro'); b.textContent = document.body.classList.contains('scuro') ? 'Tema chiaro' : 'Tema scuro'; return; }
+  if (d.vista) { stato.vista = d.vista; stato.foglio = false; stato.avviso = ''; }
+  else if (d.filtro) stato.filtro = d.filtro;
+  else if (d.sezione === 'dich') stato.vista = 'raccolta';
+  else if (d.apri) { stato.vista = 'scheda'; stato.avviso = ''; }
+  else if (d.giallo === 'paga') stato.foglio = true;
+  else if (d.giallo === 'quietanza') { stato.voce.quietanza = 'arrivata'; stato.avviso = 'Quietanza allegata: la richiesta è chiusa'; }
+  else if (d.chiudi) stato.foglio = false;
+  else if (d.spunta) stato.quietanzaAttesa = !stato.quietanzaAttesa;
+  else if (d.segna) { stato.voce.pagata = true; stato.voce.quietanza = stato.quietanzaAttesa ? 'attesa' : ''; stato.foglio = false; stato.avviso = 'Pagamento segnato' + (stato.quietanzaAttesa ? ': la quietanza resta da caricare' : ''); }
+  else if (d.annulla) { stato.voce.pagata = false; stato.voce.quietanza = ''; stato.avviso = 'Annullato: è tornato com\'era'; }
+  else if (d.nonserve) { stato.voce.quietanza = ''; stato.avviso = ''; }
+  else return;
+  disegna();
+});
+disegna();
+</script>
+</body>
+</html>

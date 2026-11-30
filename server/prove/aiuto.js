@@ -247,7 +247,7 @@ const COLONNE_014 = {
 /** 29/11/2026 (scadenziario.md): le colonne nuove della 015, coi loro valori di base. */
 const COLONNE_015 = {
   impegni: { categoria: '', dettagli: '', commessa_id: '', fattura_id: null, ricevuta_id: null, beneficiario: '', iban: '', causale: '', avviso_pagopa: '',
-    link_pagamento: '', quietanza: '' },
+    link_pagamento: '', quietanza: '', quietanza_chiesta: 0 },
   movimenti: { modalita: '' },
 };
 

@@ -22,6 +22,9 @@ ALTER TABLE impegni ADD COLUMN link_pagamento TEXT NOT NULL DEFAULT '';
 -- La quietanza: '' = non serve (o non ancora chiesta), attesa = pagato ma manca, arrivata = allegata. Separata dallo
 -- stato dei soldi: una spesa puo' essere pagata con la quietanza che manca.
 ALTER TABLE impegni ADD COLUMN quietanza TEXT NOT NULL DEFAULT '' CHECK (quietanza IN ('', 'attesa', 'arrivata'));
+-- 30/11/2026: la quietanza e' stata chiesta (col suo promemoria)? Se una quietanza allegata viene tolta, torna attesa
+-- solo se lo era; una allegata senza che nessuno la aspettasse non lascia niente da fare.
+ALTER TABLE impegni ADD COLUMN quietanza_chiesta INTEGER NOT NULL DEFAULT 0 CHECK (quietanza_chiesta IN (0, 1));
 CREATE INDEX impegni_ricorrenza ON impegni(ricorrenza_id, occorrenza);
 
 -- Come si e' pagato o incassato (bonifico, pagoPA, carta, addebito, contanti, F24, assegno, altro): parola libera.
@@ -68,6 +71,8 @@ CREATE TABLE dichiarazione_voci (
   note TEXT NOT NULL DEFAULT '',
   da_verificare INTEGER NOT NULL DEFAULT 1 CHECK (da_verificare IN (0, 1)),
   consegnata_il TEXT NOT NULL DEFAULT '',
+  -- 30/11/2026: consegnata insieme alla raccolta (se la raccolta si riapre, torna da consegnare) o segnata da sola.
+  con_la_raccolta INTEGER NOT NULL DEFAULT 0 CHECK (con_la_raccolta IN (0, 1)),
   creato TEXT,
   modificato TEXT,
   tolta_il TEXT

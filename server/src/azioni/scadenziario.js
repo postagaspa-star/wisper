@@ -28,7 +28,8 @@ const NOMI_RUOLI = { iniziale: 'Documento iniziale', disposizione: 'Disposizione
 /** Le categorie proposte (la categoria e' libera: queste sono solo le prime che si offrono). */
 const CATEGORIE = ['assicurazione', 'utenza', 'imposta', 'abbonamento', 'compenso', 'affitto', 'canone', 'rata', 'altro'];
 const MODALITA = ['bonifico', 'pagoPA', 'carta', 'addebito', 'contanti', 'F24', 'assegno', 'altro'];
-const SEGMENTI = ['tutte', 'inArrivo', 'daPagare', 'daIncassare', 'scadute', 'quietanze', 'dichiarazione'];
+// 30/11/2026: "aperte" (quello che resta da fare: la pagina si apre li') e "proposte" (le proposte di Wisper da confermare).
+const SEGMENTI = ['tutte', 'aperte', 'inArrivo', 'daPagare', 'daIncassare', 'scadute', 'quietanze', 'dichiarazione', 'proposte'];
 const GIORNI_IN_ARRIVO = 30;
 /** Da pagare e da incassare: le scadute e quelle dei prossimi 3 mesi (le serie arrivano a 12 mesi: tutte insieme sarebbero rumore). */
 const GIORNI_DA_PAGARE = 90;
@@ -48,6 +49,14 @@ const intero = (v, min, max, nome) => {
 };
 /** Un nome di file o di cartella senza i caratteri che Windows non vuole. */
 const nomeSicuro = t => String(t || '').replace(/[\\/:*?"<>|\r\n\t]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) || 'senza nome';
+/** Il nome di un file dentro lo ZIP: accorciato come nomeSicuro, ma l'estensione resta (senza, il file non si apre col doppio clic). */
+const nomeFileSicuro = t => {
+  const tutto = String(t || '').replace(/[\\/:*?"<>|\r\n\t]+/g, ' ').replace(/\s+/g, ' ').trim();
+  const m = /\.[A-Za-z0-9]{1,8}$/.exec(tutto);
+  const est = m ? m[0] : '';
+  const corpo = (est ? tutto.slice(0, -est.length) : tutto).slice(0, 80 - est.length).trim();
+  return (corpo || 'senza nome') + est;
+};
 /** "15 giorni prima", "Il giorno della scadenza", "3 giorni dopo, poi ogni 7 giorni". */
 function frasePromemoria(p) {
   if (p.tipo === 'scadenza') {
@@ -77,7 +86,7 @@ module.exports = {
     o.iban = x.iban !== undefined ? testo(x.iban).replace(/\s/g, '').toUpperCase() : p.iban || '';
     if (o.iban && !C.ibanValido(o.iban)) throw new Rifiuto('IBAN: non sembra giusto');
     o.link_pagamento = x.linkPagamento !== undefined ? testo(x.linkPagamento).slice(0, 500) : p.link_pagamento || '';
-    if (o.link_pagamento && !/^https?:\/\/\S+$/i.test(o.link_pagamento)) throw new Rifiuto('Link per pagare: un indirizzo che comincia con https://');
+    if (o.link_pagamento && !/^https:\/\/\S+$/i.test(o.link_pagamento)) throw new Rifiuto('Link per pagare: un indirizzo che comincia con https://');
     if (x.idCommessa !== undefined) {
       o.commessa_id = testo(x.idCommessa).toUpperCase();
       if (o.commessa_id && !this.db.riga('SELECT id FROM commesse WHERE id = ?', o.commessa_id)) throw new Rifiuto('Commessa ' + o.commessa_id + ' non trovata');
@@ -92,6 +101,13 @@ module.exports = {
     } else o.ricevuta_id = prima ? p.ricevuta_id : null;
     if (o.fattura_id !== null && v.verso !== 'entrata') throw new Rifiuto('Una parcella si collega a un\'entrata');
     if (o.ricevuta_id !== null && v.verso !== 'uscita') throw new Rifiuto('Una fattura ricevuta si collega a una spesa');
+    // 30/11/2026: i soldi di una voce collegata sono quelli del documento. Una voce che ha gia' pagamenti suoi non si
+    // collega dopo: gli stessi soldi finirebbero contati due volte.
+    const era = k => (p[k] === undefined || p[k] === null ? null : p[k]);
+    const nuovoLegame = (o.fattura_id !== null && o.fattura_id !== era('fattura_id')) || (o.ricevuta_id !== null && o.ricevuta_id !== era('ricevuta_id'));
+    if (prima && nuovoLegame && this.pagatoSuoImpegno(prima.id) > 0) {
+      throw new Rifiuto('«' + prima.descrizione + '» ha già ' + (v.verso === 'entrata' ? 'incassi' : 'pagamenti') + ' registrati: annulla prima il movimento, poi collegala');
+    }
     return o;
   },
 
@@ -100,7 +116,7 @@ module.exports = {
     const allegati = { iniziale: 0, disposizione: 0, quietanza: 0, altro: 0 };
     this.db.righe('SELECT ruolo, COUNT(*) n FROM impegno_allegati WHERE impegno_id = ? AND tolto_il IS NULL GROUP BY ruolo', i.id).forEach(r => { allegati[r.ruolo] = r.n; });
     const quanti = allegati.iniziale + allegati.disposizione + allegati.quietanza + allegati.altro;
-    const mancano = i.quietanza === 'attesa' ? ['Quietanza'] : [];
+    const mancano = i.quietanza === 'attesa' ? [i.verso === 'entrata' ? 'Riscontro dell\'incasso' : 'Quietanza'] : [];
     const commessa = i.commessa_id ? this.db.riga('SELECT id, descrizione FROM commesse WHERE id = ?', i.commessa_id) : null;
     const fattura = i.fattura_id ? this.db.riga('SELECT * FROM fatture WHERE id = ?', i.fattura_id) : null;
     const ricevuta = i.ricevuta_id ? this.db.riga('SELECT r.numero, s.nome FROM fatture_ricevute r LEFT JOIN soggetti s ON s.id = r.fornitore_id WHERE r.id = ?', i.ricevuta_id) : null;
@@ -131,6 +147,7 @@ module.exports = {
    */
   salvaImpegno(d) {
     const x = (d && d.impegno) || d || {};
+    const eraSerie = testo(x.id) ? !!this.rigaImpegno(x.id).ricorrenza_id : false;
     const r = this.salvaImpegnoBase(d);
     if (!Array.isArray(x.promemoria)) return r;
     const lista = this.leggiListaPromemoria(x.promemoria);
@@ -138,7 +155,9 @@ module.exports = {
     this.scriviPromemoriaScadenza(id, lista);
     const i = this.rigaImpegno(id);
     const per = testo(d.perRicorrenza) || 'questa';
-    if (i.ricorrenza_id && (!testo(x.id) || per !== 'questa')) this.promemoriaSullaSerie(i, lista, !testo(x.id) || per === 'tutte');
+    // Una voce nuova, o una che diventa una serie adesso: i promemoria sono di tutti i periodi (30/11/2026).
+    const nasceSerie = !testo(x.id) || !eraSerie;
+    if (i.ricorrenza_id && (nasceSerie || per !== 'questa')) this.promemoriaSullaSerie(i, lista, nasceSerie || per === 'tutte');
     r.impegno = this.impegnoDaRiga(this.rigaImpegno(id));
     return r;
   },
@@ -316,8 +335,8 @@ module.exports = {
    */
   chiediQuietanza(idImpegno, o) {
     const i = this.rigaImpegno(idImpegno);
-    if (i.quietanza !== 'arrivata') this.aggiorna('impegni', i.id, { quietanza: 'attesa', modificato: adesso() }, 'id', 'quietanza attesa');
     if (i.quietanza === 'arrivata') return null;
+    this.aggiorna('impegni', i.id, { quietanza: 'attesa', quietanza_chiesta: 1, modificato: adesso() }, 'id', 'quietanza attesa');
     const fra = vuoto(o.fraGiorni) ? 5 : intero(o.fraGiorni, 0, 365, 'Ricordami fra');
     const data = piuGiorni(o.dal ? dataDaIso(o.dal) : oggi(), fra);
     const gia = this.db.riga("SELECT * FROM promemoria WHERE impegno_id = ? AND tipo = 'quietanza' AND stato = 'attivo' ORDER BY id DESC", i.id);
@@ -333,7 +352,9 @@ module.exports = {
       if (i.quietanza === 'arrivata') throw new Rifiuto('La quietanza è già allegata');
       this.chiediQuietanza(i.id, d);
     } else {
-      if (i.quietanza === 'attesa') this.aggiorna('impegni', i.id, { quietanza: '', modificato: adesso() }, 'id', 'quietanza non serve');
+      if (i.quietanza === 'attesa' || i.quietanza_chiesta === 1) {
+        this.aggiorna('impegni', i.id, { quietanza: i.quietanza === 'attesa' ? '' : i.quietanza, quietanza_chiesta: 0, modificato: adesso() }, 'id', 'quietanza non serve');
+      }
       this.chiudiPromemoriaQuietanza(i.id);
     }
     return this.schedaVoce({ id: i.id });
@@ -353,7 +374,15 @@ module.exports = {
       this.aggiorna('impegni', i.id, { quietanza: 'arrivata', modificato: adesso() }, 'id', 'quietanza allegata');
       this.chiudiPromemoriaQuietanza(i.id);
     } else if (!c && i.quietanza === 'arrivata') {
+      // 30/11/2026: torna attesa solo se era stata chiesta (col suo promemoria, che riparte da domani); una quietanza
+      // allegata senza che nessuno la aspettasse, tolta, non lascia niente da fare.
+      if (i.quietanza_chiesta !== 1) { this.aggiorna('impegni', i.id, { quietanza: '', modificato: adesso() }, 'id', 'quietanza tolta'); return; }
       this.aggiorna('impegni', i.id, { quietanza: 'attesa', modificato: adesso() }, 'id', 'quietanza tolta: di nuovo attesa');
+      const p = this.db.riga("SELECT * FROM promemoria WHERE impegno_id = ? AND tipo = 'quietanza' ORDER BY id DESC LIMIT 1", i.id);
+      if (p && p.stato !== 'attivo') {
+        const domani = piuGiorni(oggi(), 1);
+        this.aggiorna('promemoria', p.id, { stato: 'attivo', chiuso_il: '', ultimo_il: '', data: p.data > domani ? p.data : domani, modificato: adesso() }, 'id', 'quietanza tolta: il promemoria riparte');
+      }
     }
   },
 
@@ -406,9 +435,10 @@ module.exports = {
     return a;
   },
 
-  allegatoDaRiga(a) {
+  /** Per un'entrata la "quietanza" e' il riscontro dell'incasso (contabile, ricevuta): stesso ruolo, altro nome. */
+  allegatoDaRiga(a, verso) {
     const f = this.db.riga('SELECT * FROM file WHERE id = ?', a.file_id) || {};
-    return { id: a.id, idImpegno: a.impegno_id, idFile: a.file_id, url: '/file/' + a.file_id, ruolo: a.ruolo, ruoloNome: NOMI_RUOLI[a.ruolo], nome: a.nome || f.nome || '',
+    return { id: a.id, idImpegno: a.impegno_id, idFile: a.file_id, url: '/file/' + a.file_id, ruolo: a.ruolo, ruoloNome: a.ruolo === 'quietanza' && verso === 'entrata' ? 'Riscontro dell\'incasso' : NOMI_RUOLI[a.ruolo], nome: a.nome || f.nome || '',
       mime: f.mime || '', byte: f.byte || 0, nota: a.nota, caricatoIl: dataOraIso(a.caricato_il) };
   },
 
@@ -418,8 +448,8 @@ module.exports = {
   schedaVoce(d) {
     const i = this.rigaImpegno(d.id);
     const nomi = this.nomiBanche();
-    const pagamenti = this.db.righe('SELECT m.* FROM movimenti m JOIN movimento_abbinamenti a ON a.movimento_id = m.id WHERE a.impegno_id = ? AND m.annullato = 0 ORDER BY m.data, m.id', i.id)
-      .map(m => Object.assign(this.movimentoDaRiga(m, nomi), { abbinato: this.db.riga('SELECT importo FROM movimento_abbinamenti WHERE movimento_id = ? AND impegno_id = ?', m.id, i.id).importo }));
+    // 30/11/2026: anche i movimenti del documento collegato (i soldi di una voce collegata sono quelli).
+    const pagamenti = this.movimentiDellaVoce(i).map(m => Object.assign(this.movimentoDaRiga(m, nomi), { abbinato: m.abbinato }));
     const serie = i.ricorrenza_id ? this.db.righe('SELECT * FROM impegni WHERE ricorrenza_id = ? ORDER BY occorrenza, id', i.ricorrenza_id).map(o => {
       const x = this.impegnoDaRiga(o);
       return { id: x.id, scadenza: x.scadenza, importo: x.importo, statoVisto: x.statoVisto, stato: x.stato, statoDocumenti: x.statoDocumenti, quantiAllegati: x.quantiAllegati, questa: x.id === i.id };
@@ -427,7 +457,7 @@ module.exports = {
     const voci = this.db.righe('SELECT * FROM dichiarazione_voci WHERE impegno_id = ? AND tolta_il IS NULL ORDER BY id', i.id).map(v => this.voceDichiarazioneDaRiga(v, i));
     return {
       ok: true, impegno: this.impegnoDaRiga(i), pagamenti,
-      allegati: this.db.righe('SELECT * FROM impegno_allegati WHERE impegno_id = ? AND tolto_il IS NULL ORDER BY caricato_il, id', i.id).map(a => this.allegatoDaRiga(a)),
+      allegati: this.db.righe('SELECT * FROM impegno_allegati WHERE impegno_id = ? AND tolto_il IS NULL ORDER BY caricato_il, id', i.id).map(a => this.allegatoDaRiga(a, i.verso)),
       promemoria: this.db.righe('SELECT * FROM promemoria WHERE impegno_id = ? AND (stato = \'attivo\' OR tipo <> \'scadenza\') ORDER BY stato, tipo DESC, giorni DESC, data, id', i.id).map(p => this.promemoriaDaRiga(p, i)),
       dichiarazioni: voci, serie,
       proposte: { categorie: this.categorieUsate(), modalita: MODALITA, ruoli: RUOLI.map(r => ({ id: r, nome: NOMI_RUOLI[r] })) },
@@ -456,6 +486,8 @@ module.exports = {
     const daPreparare = new Set(this.db.righe("SELECT v.impegno_id FROM dichiarazione_voci v JOIN dichiarazioni d ON d.id = v.dichiarazione_id WHERE v.tolta_il IS NULL AND v.consegnata_il = '' AND d.consegnata_il = ''").map(r => r.impegno_id));
     const prova = {
       tutte: () => true,
+      aperte: x => aperta(x) || x.quietanza === 'attesa',
+      proposte: x => aperta(x) && x.proposta,
       inArrivo: x => aperta(x) && x.scadenza >= t && x.scadenza <= piuGiorni(t, GIORNI_IN_ARRIVO),
       daPagare: x => aperta(x) && x.verso === 'uscita' && x.scadenza <= piuGiorni(t, GIORNI_DA_PAGARE),
       daIncassare: x => aperta(x) && x.verso === 'entrata' && x.scadenza <= piuGiorni(t, GIORNI_DA_PAGARE),
@@ -467,6 +499,8 @@ module.exports = {
     for (const k of SEGMENTI.slice(1)) conteggi[k] = tutte.filter(prova[k]).length;
     const somma = l => l.reduce((s, x) => s + (x.importo === null ? 0 : Math.max(0, x.importo - x.pagato)), 0);
     let voci = tutte.filter(prova[segmento]);
+    // 30/11/2026: in "tutte" prima quello che resta da fare (per scadenza), poi le chiuse dalla piu' recente.
+    if (segmento === 'tutte') voci = voci.filter(prova.aperte).concat(voci.filter(x => !prova.aperte(x)).reverse());
     const da = testo(d.da) ? dataDaIso(d.da) : '';
     const a = testo(d.a) ? dataDaIso(d.a) : '';
     if (segmento === 'tutte') {
@@ -510,8 +544,8 @@ module.exports = {
     i = i || this.db.riga('SELECT * FROM impegni WHERE id = ?', v.impegno_id);
     const x = this.impegnoDaRiga(i);
     const a = v.allegato_id ? this.db.riga('SELECT * FROM impegno_allegati WHERE id = ?', v.allegato_id) : null;
-    const allegati = a ? (a.tolto_il ? [] : [this.allegatoDaRiga(a)])
-      : this.db.righe('SELECT * FROM impegno_allegati WHERE impegno_id = ? AND tolto_il IS NULL ORDER BY caricato_il, id', i.id).map(z => this.allegatoDaRiga(z));
+    const allegati = a ? (a.tolto_il ? [] : [this.allegatoDaRiga(a, i.verso)])
+      : this.db.righe('SELECT * FROM impegno_allegati WHERE impegno_id = ? AND tolto_il IS NULL ORDER BY caricato_il, id', i.id).map(z => this.allegatoDaRiga(z, i.verso));
     const mancano = a ? (a.tolto_il ? ['L\'allegato scelto è stato tolto'] : [])
       : x.documentiMancanti.concat(allegati.length ? [] : ['Nessun documento allegato']);
     return {
@@ -608,7 +642,7 @@ module.exports = {
     const x = { modificato: adesso() };
     if (d.note !== undefined) x.note = testo(d.note).slice(0, 1000);
     if (d.daVerificare !== undefined) x.da_verificare = si(d.daVerificare) ? 1 : 0;
-    if (d.consegnata !== undefined) x.consegnata_il = si(d.consegnata) ? (v.consegnata_il || oggi()) : '';
+    if (d.consegnata !== undefined) { x.consegnata_il = si(d.consegnata) ? (v.consegnata_il || oggi()) : ''; x.con_la_raccolta = 0; }
     this.aggiorna('dichiarazione_voci', v.id, x);
     return { ok: true, voce: this.voceDichiarazioneDaRiga(this.db.riga('SELECT * FROM dichiarazione_voci WHERE id = ?', v.id)) };
   },
@@ -626,7 +660,10 @@ module.exports = {
     const c = d.consegnata === undefined ? true : si(d.consegnata);
     const giorno = c ? (x.consegnata_il || oggi()) : '';
     this.aggiorna('dichiarazioni', x.id, { consegnata_il: giorno, modificato: adesso() }, 'id', c ? 'raccolta consegnata' : 'raccolta riaperta');
-    if (c) this.db.esegui("UPDATE dichiarazione_voci SET consegnata_il = ?, modificato = ? WHERE dichiarazione_id = ? AND tolta_il IS NULL AND consegnata_il = ''", giorno, adesso(), x.id);
+    // 30/11/2026: le voci consegnate insieme alla raccolta tornano da consegnare se la raccolta si riapre (quelle
+    // segnate una per una restano com'erano).
+    if (c) this.db.esegui("UPDATE dichiarazione_voci SET consegnata_il = ?, con_la_raccolta = 1, modificato = ? WHERE dichiarazione_id = ? AND tolta_il IS NULL AND consegnata_il = ''", giorno, adesso(), x.id);
+    else this.db.esegui("UPDATE dichiarazione_voci SET consegnata_il = '', con_la_raccolta = 0, modificato = ? WHERE dichiarazione_id = ? AND con_la_raccolta = 1", adesso(), x.id);
     return this.schedaDichiarazione({ id: x.id });
   },
 
@@ -650,7 +687,7 @@ module.exports = {
         try { dati = require('node:fs').readFileSync(this.percorsoFile(f.percorso)); } catch (e) { continue; }
         byte += dati.length;
         if (byte > PACCHETTO_MAX_BYTE) throw new Rifiuto('I documenti superano i ' + Math.round(PACCHETTO_MAX_BYTE / 1048576) + ' MB: scaricali dalle voci, uno per uno');
-        let nome = nomeSicuro(a.ruoloNome + ' - ' + a.nome);
+        let nome = nomeFileSicuro(a.ruoloNome + ' - ' + a.nome);
         while (usati.has(nome.toLowerCase())) nome = nome.replace(/(\.[a-z0-9]+)?$/i, ' (2)$1');
         usati.add(nome.toLowerCase());
         voci.push({ nome: cartella + '/' + nome, dati });
@@ -758,8 +795,8 @@ module.exports = {
       for (const p of scad) segna(p, riga);
       const quiet = dovuti.filter(p => p.tipo === 'quietanza');
       if (quiet.length) {
-        const pag = this.db.riga('SELECT MAX(m.data) d FROM movimenti m JOIN movimento_abbinamenti a ON a.movimento_id = m.id WHERE a.impegno_id = ? AND m.annullato = 0', i.id);
-        manda(destinatari(quiet), true, 'promemoria_quietanza', 'Carica la quietanza: ' + i.descrizione,
+        const pag = { d: this.movimentiDellaVoce(riga).map(m => m.data).sort().pop() || '' };
+        manda(destinatari(quiet), true, 'promemoria_quietanza', (i.verso === 'entrata' ? 'Carica il riscontro dell\'incasso: ' : 'Carica la quietanza: ') + i.descrizione,
           [pag && pag.d ? (i.verso === 'entrata' ? 'Incassata il ' : 'Pagata il ') + dataBreve(pag.d) : '', i.soggetto, 'la voce resta tra i documenti mancanti'].filter(Boolean).join(' · '),
           { pagina: 'voce', id: i.id });
         for (const p of quiet) segna(p, null);

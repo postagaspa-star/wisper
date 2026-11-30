@@ -242,15 +242,138 @@ test('scaduta: il promemoria "dopo" si ripete finche\' resta aperta; l\'email pa
   } finally { s.wisper.postino = vero; }
 });
 
-test('le entrate: un compenso collegato alla parcella si incassa (le parole dell\'incasso)', async () => {
-  const f = db().riga("SELECT id FROM fatture WHERE tipo = 'fattura' ORDER BY id LIMIT 1");
-  const v = ok(await manuel('salvaImpegno', { impegno: { tipo: 'altro', verso: 'entrata', descrizione: 'Compenso collaudo', categoria: 'compenso', scadenza: piuGiorni(t(), 20), importo: 900,
-    idFattura: f ? f.id : '' } })).impegno;
-  assert.equal(v.statoVisto, 'Da incassare');
-  if (f) assert.equal(v.idFattura, f.id);
+test('le entrate: un compenso si incassa (le parole dell\'incasso)', async () => {
+  const v = ok(await manuel('salvaImpegno', { impegno: { tipo: 'altro', verso: 'entrata', descrizione: 'Compenso collaudo', categoria: 'compenso', scadenza: piuGiorni(t(), 20), importo: 900 } })).impegno;
+  assert.deepEqual([v.statoVisto, v.soldiDi], ['Da incassare', '']);
   assert.ok(ok(await manuel('scadenzeSoldi', { segmento: 'daIncassare' })).voci.some(x => x.id === v.id));
   const i = ok(await manuel('segnaPagamento', { idImpegno: v.id, importo: 400, modalita: 'bonifico' }));
   assert.deepEqual([i.movimento.verso, i.impegno.statoVisto, i.impegno.daPagare], ['entrata', 'Incassato in parte', 500]);
+});
+
+// 30/11/2026 (scadenziario.md §10): i soldi di una voce collegata a una parcella o a una fattura ricevuta sono quelli
+// del documento: nella cassa si contano una volta sola, e il pagamento si registra una volta sola, da una parte o dall'altra.
+const centesimi = n => Math.round(n * 100) / 100;
+const cassa = async () => { const r = ok(await manuel('scadenziario', { a: piuGiorni(t(), 400) })); return (r.scaduti || []).concat(...(r.giorni || []).map(g => g.righe)); };
+const somma = (l, verso) => centesimi(l.filter(x => x.verso === verso).reduce((a, x) => a + (x.importo || 0), 0));
+
+test('una voce collegata a una parcella: i soldi si contano una volta e l\'incasso va sulla parcella', async () => {
+  const prima = await cassa();
+  const rf = prima.find(x => x.tipo === 'fattura' && x.stato !== 'da_emettere');
+  assert.ok(rf, 'nei dati di prova c\'e\' una parcella emessa da incassare');
+  const residuo = centesimi(prima.filter(x => x.tipo === 'fattura' && x.id === rf.id).reduce((a, x) => a + x.importo, 0));
+  const v = ok(await manuel('salvaImpegno', { impegno: { tipo: 'altro', verso: 'entrata', descrizione: 'Saldo della parcella', categoria: 'compenso', scadenza: piuGiorni(t(), 10), idFattura: rf.id } })).impegno;
+  // Senza importo suo prende quello della parcella: da incassare resta il residuo della parcella (gia' incassata in parte o no).
+  const comEra = v.pagato > 0 ? 'Incassato in parte' : 'Da incassare';
+  assert.deepEqual([v.soldiDi, v.importoDaScrivere, v.daPagare, centesimi(v.importo - v.pagato), v.statoVisto], ['fattura', false, residuo, residuo, comEra]);
+  assert.equal(somma(await cassa(), 'entrata'), somma(prima, 'entrata'), 'la cassa conta la parcella, non anche la voce');
+  // Un movimento non si abbina alla voce: si abbina alla parcella.
+  const conto = db().riga('SELECT id FROM conti ORDER BY id LIMIT 1');
+  const no = await manuel('salvaMovimento', { movimento: { idConto: conto.id, verso: 'entrata', importo: 10, abbinamenti: [{ tipo: 'impegno', id: v.id, importo: 10 }] } });
+  assert.match(no.errore, /è collegata a .+: abbina il movimento a quella/);
+  // L'incasso segnato dalla voce: un movimento solo, abbinato alla parcella.
+  const i = ok(await manuel('segnaPagamento', { idImpegno: v.id, modalita: 'bonifico' }));
+  assert.deepEqual([i.movimento.verso, i.movimento.importo, i.movimento.modalita, i.impegno.stato, i.impegno.statoVisto], ['entrata', residuo, 'bonifico', 'pagato', 'Incassato']);
+  assert.deepEqual(i.movimento.abbinamenti.map(a => [a.tipo, a.id]), [['fattura', rf.id]]);
+  assert.ok(!(await cassa()).some(x => x.tipo === 'fattura' && x.id === rf.id), 'la parcella e\' incassata');
+  assert.deepEqual(ok(await manuel('voce', { id: v.id })).pagamenti.filter(m => m.id === i.movimento.id).map(m => m.abbinato), [residuo]);
+  assert.match((await manuel('segnaPagamento', { idImpegno: v.id })).errore, /già incassata/);
+  // Una voce collegata si toglie anche se la parcella e' incassata (i pagamenti sono della parcella): qui resta.
+  // Annullato il movimento, tornano da incassare tutte e due.
+  ok(await manuel('annullaMovimento', { id: i.movimento.id, motivo: 'prova' }));
+  assert.equal(ok(await manuel('voce', { id: v.id })).impegno.statoVisto, comEra);
+  assert.equal(somma(await cassa(), 'entrata'), somma(prima, 'entrata'));
+  // Una voce che ha gia' incassi suoi non si collega dopo (gli stessi soldi finirebbero contati due volte).
+  const sola = ok(await manuel('salvaImpegno', { impegno: { tipo: 'altro', verso: 'entrata', descrizione: 'Rimborso', scadenza: piuGiorni(t(), 5), importo: 50 } })).impegno;
+  ok(await manuel('segnaPagamento', { idImpegno: sola.id, importo: 20 }));
+  assert.match((await manuel('salvaImpegno', { impegno: { id: sola.id, idFattura: rf.id } })).errore, /ha già incassi registrati/);
+});
+
+test('una spesa collegata a una fattura ricevuta: pagata dalla fattura, la voce lo vede', async () => {
+  const prima = await cassa();
+  const rr = prima.find(x => x.tipo === 'ricevuta');
+  assert.ok(rr, 'nei dati di prova c\'e\' una fattura ricevuta da pagare');
+  const residuo = centesimi(prima.filter(x => x.tipo === 'ricevuta' && x.id === rr.id).reduce((a, x) => a + x.importo, 0));
+  const v = ok(await manuel('salvaImpegno', { impegno: { tipo: 'altro', descrizione: 'Fattura del fornitore', categoria: 'utenza', scadenza: piuGiorni(t(), 6), importo: residuo, idRicevuta: rr.id } })).impegno;
+  assert.deepEqual([v.soldiDi, v.daPagare], ['ricevuta', residuo]);
+  assert.equal(somma(await cassa(), 'uscita'), somma(prima, 'uscita'), 'la cassa conta la fattura ricevuta, non anche la voce');
+  const p = ok(await manuel('segnaPagamento', { idRicevuta: rr.id }));
+  const sc = ok(await manuel('voce', { id: v.id }));
+  assert.deepEqual([sc.impegno.stato, sc.impegno.statoVisto, sc.pagamenti.map(m => m.id)], ['pagato', 'Pagato', [p.movimento.id]]);
+  ok(await manuel('annullaMovimento', { id: p.movimento.id, motivo: 'prova' }));
+  assert.equal(ok(await manuel('voce', { id: v.id })).impegno.statoVisto, 'Da pagare');
+});
+
+test('aperte, proposte e l\'ordine di "tutte": prima quello che resta da fare', async () => {
+  const daFare = v => v.stato === 'aperto' || v.stato === 'in_parte' || v.quietanza === 'attesa';
+  const tutte = ok(await manuel('scadenzeSoldi', {}));
+  const primaChiusa = tutte.voci.findIndex(v => !daFare(v));
+  assert.ok(primaChiusa > 0, 'in cima quelle da fare');
+  assert.ok(tutte.voci.slice(primaChiusa).every(v => !daFare(v)));
+  const aperteDate = tutte.voci.slice(0, primaChiusa).map(v => v.scadenza);
+  const chiuseDate = tutte.voci.slice(primaChiusa).map(v => v.scadenza);
+  assert.deepEqual(aperteDate, aperteDate.slice().sort(), 'le aperte dalla piu\' vicina');
+  assert.deepEqual(chiuseDate, chiuseDate.slice().sort().reverse(), 'le chiuse dalla piu\' recente');
+  const aperte = ok(await manuel('scadenzeSoldi', { segmento: 'aperte' }));
+  assert.ok(aperte.voci.length > 0 && aperte.voci.every(daFare));
+  assert.equal(aperte.conteggi.aperte, aperte.voci.length);
+  // Le proposte di Wisper (il riquadro della Dashboard porta qui).
+  db().esegui("UPDATE impegni SET confermato = 0 WHERE id = (SELECT id FROM impegni WHERE annullato = 0 AND descrizione = 'Canone software' LIMIT 1)");
+  const proposte = ok(await manuel('scadenzeSoldi', { segmento: 'proposte' }));
+  assert.ok(proposte.voci.length >= 1 && proposte.voci.every(v => v.proposta));
+  assert.equal(proposte.conteggi.proposte, proposte.voci.length);
+  db().esegui("UPDATE impegni SET confermato = 1 WHERE descrizione = 'Canone software'");
+});
+
+test('il pacchetto tiene l\'estensione dei nomi lunghi; la raccolta riaperta rimette da consegnare le sue voci', async () => {
+  const v = ok(await manuel('salvaImpegno', { impegno: { tipo: 'altro', descrizione: 'Polizza dello studio', categoria: 'assicurazione', scadenza: piuGiorni(t(), 12), importo: 300 } })).impegno;
+  const lungo = 'Disposizione_di_bonifico_del_12_dicembre_2026_polizza_dello_studio_banca_di_esempio.pdf';
+  await allega(v.id, 'disposizione', lungo);
+  const altra = ok(await manuel('salvaImpegno', { impegno: { tipo: 'altro', descrizione: 'Contributo previdenziale', categoria: 'imposta', scadenza: piuGiorni(t(), 30), importo: 80 } })).impegno;
+  await allega(altra.id, 'iniziale', 'Avviso.pdf');
+  const r = ok(await manuel('richiamaInDichiarazione', { idImpegno: v.id, annoImposta: 2025 }));
+  const r2 = ok(await manuel('richiamaInDichiarazione', { idImpegno: altra.id, idDichiarazione: r.dichiarazione.id }));
+  const nomi = leggiZip(Buffer.from(ok(await manuel('pacchettoDichiarazione', { id: r.dichiarazione.id })).base64, 'base64')).nomi.filter(n => n !== 'Riepilogo.csv');
+  assert.equal(nomi.length, 2);
+  assert.ok(nomi.every(n => /\.pdf$/.test(n)), nomi.join(', '));
+  assert.ok(nomi.every(n => n.split('/').pop().length <= 80), nomi.join(', '));
+  // Una voce segnata consegnata da sola, poi la raccolta consegnata e riaperta: torna da consegnare solo l'altra.
+  ok(await manuel('cambiaVoceDichiarazione', { id: r2.voce.id, consegnata: true }));
+  ok(await manuel('consegnaDichiarazione', { id: r.dichiarazione.id, consegnata: true }));
+  const riaperta = ok(await manuel('consegnaDichiarazione', { id: r.dichiarazione.id, consegnata: false }));
+  assert.equal(riaperta.dichiarazione.consegnata, false);
+  assert.deepEqual(riaperta.voci.map(x => [x.voce.descrizione, x.consegnata]).sort(), [['Contributo previdenziale', true], ['Polizza dello studio', false]]);
+  assert.ok(ok(await manuel('scadenzeSoldi', { segmento: 'dichiarazione' })).voci.some(x => x.id === v.id));
+});
+
+test('la quietanza tolta: non chiesta non lascia niente; chiesta torna attesa e il promemoria riparte', async () => {
+  const v = ok(await manuel('salvaImpegno', { impegno: { tipo: 'altro', descrizione: 'Bolletta della luce', categoria: 'utenza', scadenza: piuGiorni(t(), 20), importo: 100 } })).impegno;
+  const a1 = await allega(v.id, 'quietanza', 'Ricevuta per sbaglio.pdf');
+  assert.equal(a1.impegno.quietanza, 'arrivata');
+  const tolta = ok(await manuel('togliAllegatoVoce', { id: a1.allegati[0].id }));
+  assert.deepEqual([tolta.impegno.quietanza, tolta.impegno.statoDocumentiVisto, tolta.impegno.statoVisto], ['', 'Nessun documento', 'Da pagare']);
+  assert.ok(!ok(await manuel('scadenzeSoldi', { segmento: 'quietanze' })).voci.some(x => x.id === v.id));
+  // Chiesta col promemoria fra 5 giorni, arrivata (il promemoria si chiude), tolta: di nuovo attesa, il promemoria riparte.
+  ok(await manuel('segnaPagamento', { idImpegno: v.id, quietanza: { attesa: true, fraGiorni: 5 } }));
+  const a2 = await allega(v.id, 'quietanza', 'Quietanza luce.pdf');
+  assert.equal(a2.impegno.quietanza, 'arrivata');
+  assert.equal(a2.promemoria.find(p => p.tipo === 'quietanza').stato, 'chiuso');
+  const tolta2 = ok(await manuel('togliAllegatoVoce', { id: a2.allegati.find(x => x.ruolo === 'quietanza').id }));
+  const p = tolta2.promemoria.find(x => x.tipo === 'quietanza');
+  assert.deepEqual([tolta2.impegno.quietanza, tolta2.impegno.statoDocumenti, p.stato, p.prossimo], ['attesa', 'mancano', 'attivo', piuGiorni(t(), 5)]);
+  // "Non serve": non torna piu' attesa nemmeno dopo.
+  ok(await manuel('quietanza', { idImpegno: v.id, attesa: false }));
+  const a3 = await allega(v.id, 'quietanza', 'Quietanza luce 2.pdf');
+  assert.equal(ok(await manuel('togliAllegatoVoce', { id: a3.allegati.find(x => x.ruolo === 'quietanza').id })).impegno.quietanza, '');
+});
+
+test('una voce che diventa una serie coi promemoria nella stessa richiesta: li hanno tutti i periodi', async () => {
+  const v = ok(await manuel('salvaImpegno', { impegno: { tipo: 'altro', descrizione: 'Abbonamento rivista', categoria: 'abbonamento', scadenza: piuGiorni(t(), 25), importo: 30 } })).impegno;
+  ok(await manuel('salvaImpegno', { impegno: { id: v.id, ricorrenza: { regola: 'mesi', ogni: 1 }, promemoria: [{ giorni: 7 }] } }));
+  const serie = ok(await manuel('voce', { id: v.id })).serie;
+  assert.ok(serie.length >= 12);
+  for (const o of serie.slice(0, 3)) {
+    assert.deepEqual(ok(await manuel('voce', { id: o.id })).promemoria.filter(p => p.tipo === 'scadenza').map(p => p.giorni), [7]);
+  }
 });
 
 test('i controlli: IBAN, avviso pagoPA, link, parcella su una spesa, ruolo, promemoria', async () => {
@@ -258,6 +381,7 @@ test('i controlli: IBAN, avviso pagoPA, link, parcella su una spesa, ruolo, prom
   assert.equal((await manuel('salvaImpegno', { impegno: Object.assign({ iban: 'IT00X123' }, base) })).errore, 'IBAN: non sembra giusto');
   assert.equal((await manuel('salvaImpegno', { impegno: Object.assign({ avvisoPagopa: '1234' }, base) })).errore, 'Avviso pagoPA: il codice ha 18 cifre');
   assert.match((await manuel('salvaImpegno', { impegno: Object.assign({ linkPagamento: 'javascript:alert(1)' }, base) })).errore, /https/);
+  assert.match((await manuel('salvaImpegno', { impegno: Object.assign({ linkPagamento: 'http://pagamenti.esempio.it/x' }, base) })).errore, /https/);
   const f = db().riga('SELECT id FROM fatture ORDER BY id LIMIT 1');
   if (f) assert.equal((await manuel('salvaImpegno', { impegno: Object.assign({ idFattura: f.id }, base) })).errore, 'Una parcella si collega a un\'entrata');
   assert.equal((await manuel('salvaImpegno', { impegno: Object.assign({ idCommessa: 'NONCE' }, base) })).errore, 'Commessa NONCE non trovata');

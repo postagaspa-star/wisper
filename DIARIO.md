@@ -11,6 +11,7 @@ mai dati veri di clienti.
 
 | Data | Versione | In breve |
 |------|----------|----------|
+| 30/11/2026 | 1.6.0, server 0.16.0 | [Lo scadenziario di spese ed entrate coi documenti, la quietanza attesa, la raccolta per la dichiarazione](#v1-6-0) |
 | 21/11/2026 | 1.5.1, server 0.15.4 | [Le ore non sono più obbligatorie, la tariffa può essere zero, il progetto si sceglie come la commessa](#v1-5-1) |
 | 17/11/2026 | 1.5.0 | [I modelli dei documenti coi loro codici; il rapportino di una commessa con la descrizione del progetto](#v1-5-0) |
 | 15/11/2026 | 1.4.5 | [La parcella con Fornitore, Cliente e la Causale sopra la tabella](#v1-4-5) |
@@ -57,6 +58,59 @@ mai dati veri di clienti.
 | marzo–giugno 2026 | prima del repository | [Le prime versioni](#prima) |
 
 ---
+
+<a id="v1-6-0"></a>
+## 30 novembre 2026 · 1.6.0, server 0.16.0 · Lo scadenziario di spese ed entrate coi documenti, la quietanza attesa, la raccolta per la dichiarazione
+
+**Perché.** Manuel ha chiesto uno scadenziario collegato a spese, entrate e documenti: "La funzionalità sarà completa
+quando l'esempio dell'assicurazione potrà essere gestito dall'inizio alla fine senza dover tenere promemoria o archivi
+documentali separati". Il lavoro è nato il 29/11 in un ramo a parte (server e computer); il 30/11 Andrea: "Non è che me
+lo ricontrolleresti?" e poi "Sì, sistema tutto": dieci punti corretti e la parte del telefono, che mancava.
+
+**Cosa cambia.**
+
+- **Banche › Spese ed entrate** (al posto di Tributi e F24, che ci stanno dentro). Una voce è una spesa o un'entrata
+  da seguire: titolo, categoria, a chi o da chi, scadenza, importo che può restare da scrivere, ripetizione (ogni
+  mese, 3 o 6 mesi, anno, oppure ogni N mesi o anni), dati per pagare (beneficiario, IBAN, causale, avviso pagoPA,
+  link), collegamento a una commessa, a una parcella o a una fattura ricevuta. Ogni periodo di una serie è una voce
+  sua, coi suoi importi, pagamenti e documenti. Non è un secondo scadenziario: sono gli impegni di Banche con più campi.
+- **Soldi e documenti hanno ognuno il suo stato.** Allegare un documento non segna mai pagato. Una spesa può essere
+  "Pagato" con "Manca quietanza": resta fra le aperte e fra le "Quietanze da caricare" finché la quietanza non
+  arriva, col suo promemoria (fra N giorni, da ripetere, da rimandare, oppure "Non serve"). Per le entrate la stessa
+  cosa si chiama riscontro dell'incasso.
+- **I documenti hanno un ruolo**: documento iniziale, disposizione di pagamento, quietanza, altro.
+- **Promemoria per voce**: giorni prima, il giorno, dopo la scadenza a ripetizione; sulla campanella e, se si vuole,
+  per email. Se la scadenza cambia si spostano; non raddoppiano mai.
+- **Da richiamare per la dichiarazione dei redditi.** Una voce (o un solo documento) si segna da richiamare, con le
+  note per il commercialista e "da verificare". Banche › Dichiarazioni ha una raccolta per dichiarazione: chi è
+  completo e chi no, un promemoria suo, il pacchetto ZIP coi documenti e il riepilogo, "Segna consegnata". Wisper
+  organizza i documenti: il trattamento fiscale non lo decide.
+- **La pagina si apre su quello che resta da fare** ("Aperte"); "Tutte" mette le chiuse in fondo. Sei riquadri: in
+  arrivo, da pagare, da incassare, scadute, quietanze da caricare, per la dichiarazione. Le proposte di Wisper (le
+  ritenute da versare) hanno la loro pillola.
+- **Una voce collegata a una parcella o a una fattura ricevuta non ha soldi suoi**: la cassa conta il documento una
+  volta sola, e il pagamento segnato dalla voce finisce sul documento (e viceversa).
+- **Sul telefono** le stesse cose: l'elenco a gruppi (Scadute col totale, Questa settimana, Più avanti), la scheda
+  della voce con un solo pulsante giallo che cambia con quello che serve (Registra il pagamento, poi Allega la
+  quietanza), i documenti allegati con una foto o un file, le Dichiarazioni col pacchetto da condividere. Le
+  notifiche dei promemoria aprono la scheda della voce.
+
+**Dove guardare.** Banche › Spese ed entrate › Nuova voce; poi la scheda della voce. Banche › Dichiarazioni.
+L'accordo è in `docs/gestionale/scadenziario.md`, il prototipo del telefono in `docs/prototipo/Scadenziario.html`.
+
+![Spese ed entrate: la pagina si apre sulle voci aperte](docs/diario/2026-11-30-spese-ed-entrate-computer.png)
+![La scheda di una voce: pagata, con la quietanza che manca](docs/diario/2026-11-30-scheda-voce-computer.png)
+![Registra il pagamento, con la quietanza attesa](docs/diario/2026-11-30-pagamento-computer.png)
+![La raccolta per la dichiarazione dei redditi](docs/diario/2026-11-30-raccolta-computer.png)
+![L'elenco sul telefono: le scadute col totale, poi questa settimana e più avanti](docs/diario/2026-11-30-spese-ed-entrate-telefono.png)
+![La scheda sul telefono: pagata, manca la quietanza, il pulsante giallo è Allega la quietanza](docs/diario/2026-11-30-scheda-voce-telefono.png)
+![La raccolta per la dichiarazione sul telefono](docs/diario/2026-11-30-raccolta-telefono.png)
+
+**Provato.** Le prove del server (734), del computer (376), del telefono (499), dello script (93) e del
+portale (22); i dodici giri cliccati del computer, col giro nuovo dello scadenziario (l'esempio
+dell'assicurazione dall'inizio alla fine); sull'emulatore lo stesso esempio, un'entrata col riscontro dell'incasso,
+l'annulla dopo un pagamento, una foto allegata, la raccolta col pacchetto, la notifica che apre la scheda, in chiaro e
+in scuro. Non provato: i telefoni veri e il computer di Manuel.
 
 <a id="v1-5-1"></a>
 ## 21 novembre 2026 · 1.5.1, server 0.15.4 · Le ore non sono più obbligatorie, la tariffa può essere zero, il progetto si sceglie come la commessa

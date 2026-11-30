@@ -61,21 +61,24 @@ import eu.stgm.wisper.rapportino.Moduli
 import java.time.LocalDate
 
 /*
- * 09 Banche e scadenze sul telefono (fase4.md §13.4): Scadenziario · Movimenti ·
- * Tributi · Conti, e la Situazione un livello sotto (menu ⋯). Previsto, Registrato e
- * Verificato in banca sempre con la parola; estratti conto e banca Non collegato.
- * Tutto in diretta: un incasso senza rete non va in coda (il server non ha un idLocale
- * per gli incassi, e un incasso doppio sono soldi sbagliati).
+ * 09 Banche e scadenze sul telefono (fase4.md §13.4): Scadenziario · Spese ed entrate ·
+ * Dichiarazioni · Movimenti · Conti, e la Situazione un livello sotto (menu ⋯). Previsto,
+ * Registrato e Verificato in banca sempre con la parola; estratti conto e banca Non
+ * collegato. Tutto in diretta: un incasso senza rete non va in coda (il server non ha un
+ * idLocale per gli incassi, e un incasso doppio sono soldi sbagliati).
+ *
+ * 30/11/2026 (scadenziario.md): "Tributi" diventa "Spese ed entrate" (tutte le voci,
+ * tributi compresi: ui/SpeseEntrate.kt, la scheda in ui/VoceScheda.kt) e arrivano le
+ * Dichiarazioni (ui/Dichiarazioni.kt). L'ordine è quello del computer.
  */
 
-enum class SegmentoBanche { SCADENZIARIO, MOVIMENTI, TRIBUTI, CONTI }
+enum class SegmentoBanche { SCADENZIARIO, VOCI, DICHIARAZIONI, MOVIMENTI, CONTI }
 
 object RicordoBanche {
     var segmento by mutableStateOf(SegmentoBanche.SCADENZIARIO)
     var giro by mutableIntStateOf(0)
     /** Dalla Dashboard: il giorno dello scadenziario da guardare (il primo sotto soglia). */
     var giorno: String = ""
-    var soloProposte by mutableStateOf(false)
 }
 
 @Composable
@@ -88,7 +91,7 @@ fun SchermataBanche(dati: Dati, nav: Navigatore) {
     val seg = RicordoBanche.segmento
     var menu by remember { mutableStateOf(false) }
     var nuovoMovimento by remember { mutableStateOf(false) }
-    var nuovoTributo by remember { mutableStateOf(false) }
+    var nuovaRaccolta by remember { mutableStateOf(false) }
     var saldo by remember { mutableStateOf(false) }
     var nuovoConto by remember { mutableStateOf(false) }
     val esporta: (String, String) -> Unit = { cosa, titolo ->
@@ -103,20 +106,26 @@ fun SchermataBanche(dati: Dati, nav: Navigatore) {
             TestataMenu { PulsanteTondo(Icone.altro, "Altre azioni", { menu = true }) }
             TitoloPagina("Banche e scadenze")
             SegmentiScorrevoli(
-                listOf(SegmentoBanche.SCADENZIARIO to "Scadenziario", SegmentoBanche.MOVIMENTI to "Movimenti", SegmentoBanche.TRIBUTI to "Tributi", SegmentoBanche.CONTI to "Conti"),
+                listOf(
+                    SegmentoBanche.SCADENZIARIO to "Scadenziario", SegmentoBanche.VOCI to "Spese ed entrate", SegmentoBanche.DICHIARAZIONI to "Dichiarazioni",
+                    SegmentoBanche.MOVIMENTI to "Movimenti", SegmentoBanche.CONTI to "Conti",
+                ),
                 seg, { RicordoBanche.segmento = it },
+                bersagli = { if (it == SegmentoBanche.VOCI) "segmento-voci" else if (it == SegmentoBanche.DICHIARAZIONI) "segmento-dichiarazioni" else null },
             )
             when (seg) {
                 SegmentoBanche.SCADENZIARIO -> PaginaScadenziario(dati, nav, scrive)
+                SegmentoBanche.VOCI -> PaginaSpeseEntrate(dati, nav, scrive)
+                SegmentoBanche.DICHIARAZIONI -> PaginaDichiarazioni(dati, nav)
                 SegmentoBanche.MOVIMENTI -> PaginaMovimenti(dati, scrive)
-                SegmentoBanche.TRIBUTI -> PaginaTributi(dati, scrive)
                 SegmentoBanche.CONTI -> PaginaConti(dati, scrive)
             }
         }
         if (scrive) {
             val giallo: Pair<String, () -> Unit>? = when (seg) {
                 SegmentoBanche.MOVIMENTI -> "Nuovo movimento" to { nuovoMovimento = true }
-                SegmentoBanche.TRIBUTI -> "Nuovo tributo" to { nuovoTributo = true }
+                SegmentoBanche.VOCI -> "Nuova voce" to { nav.vai("banche-voce-nuova") }
+                SegmentoBanche.DICHIARAZIONI -> "Nuova raccolta" to { nuovaRaccolta = true }
                 SegmentoBanche.CONTI -> "Aggiorna il saldo" to { saldo = true }
                 SegmentoBanche.SCADENZIARIO -> null
             }
@@ -131,10 +140,10 @@ fun SchermataBanche(dati: Dati, nav: Navigatore) {
         if (scrive) VoceMenu(Icone.piu, "Nuovo conto", { menu = false; nuovoConto = true })
         VoceMenu(Icone.scarica, "Esporta lo scadenziario", { menu = false; esporta("scadenziario", "Lo scadenziario") })
         VoceMenu(Icone.scarica, "Esporta i movimenti", { menu = false; esporta("movimenti", "I movimenti") })
-        VoceMenu(Icone.scarica, "Esporta i tributi e le rate", { menu = false; esporta("impegni", "Tributi e rate") })
+        VoceMenu(Icone.scarica, "Esporta spese ed entrate", { menu = false; esporta("impegni", "Spese ed entrate") })
     }
     if (nuovoMovimento) FoglioNuovoMovimento(dati, { nuovoMovimento = false }) { nuovoMovimento = false; RicordoBanche.giro++ }
-    if (nuovoTributo) FoglioTributo(dati, null, { nuovoTributo = false }) { nuovoTributo = false; RicordoBanche.giro++ }
+    if (nuovaRaccolta) FoglioNuovaRaccolta(dati, { nuovaRaccolta = false }) { idRaccolta -> nuovaRaccolta = false; RicordoBanche.giro++; nav.vai("banche-dichiarazione/$idRaccolta") }
     if (saldo) FoglioAggiornaSaldo(dati, { saldo = false }) { saldo = false; RicordoBanche.giro++ }
     if (nuovoConto) FoglioConto(dati, null, { nuovoConto = false }) { nuovoConto = false; RicordoBanche.giro++ }
 }
@@ -148,7 +157,6 @@ private fun PaginaScadenziario(dati: Dati, nav: Navigatore, scrive: Boolean) {
     val lettura = rememberLettura(Unit, giro + RicordoBanche.giro * 1000) { dati.fase4.scadenziario(90) }
     val situazione = rememberLettura(Unit, giro + RicordoBanche.giro * 1000) { dati.fase4.situazione() }
     var segna by remember { mutableStateOf<RigaScadenziario?>(null) }
-    var impegno by remember { mutableStateOf<String?>(null) }
     val s = (situazione as? Lettura.Pronta)?.dato
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.bersaglio("scadenziario")) {
         RiquadroEuro("Nei conti oggi", s?.saldoOggi, Modifier.weight(1f))
@@ -201,13 +209,13 @@ private fun PaginaScadenziario(dati: Dati, nav: Navigatore, scrive: Boolean) {
                 onSegna = { imp, data, conto, ver -> dati.fase4.segnaIncasso(r.id, imp, data, conto, ver).map { it.first.id } }, onFatto = { giro++; RicordoFatture.giro++ })
             r.tipo == "ricevuta" && scrive -> FoglioSegnaSoldi(dati, "Segna pagato", r.titolo, r.importo ?: 0.0, false, { segna = null },
                 onSegna = { imp, data, conto, ver -> dati.fase4.segnaPagamento("ricevuta", r.id, imp, data, conto, ver).map { it.id } }, onFatto = { giro++ })
-            r.tipo == "impegno" -> { segna = null; impegno = r.id }
+            // 30/11/2026: un impegno è una voce di Spese ed entrate, con la sua scheda (pagamento, documenti, promemoria).
+            r.tipo == "impegno" -> { segna = null; nav.vai("banche-voce/${r.id}") }
             r.tipo == "fattura" -> { segna = null; nav.vai("fattura/${r.id}") }
             r.tipo == "ricevuta" -> { segna = null; nav.vai("ricevuta/${r.id}") }
             else -> segna = null
         }
     }
-    impegno?.let { id -> FoglioImpegnoDaId(dati, id, scrive, { impegno = null }) { impegno = null; giro++ } }
 }
 
 /** Una riga dello scadenziario: + o −, cosa, chi e dettaglio, importo, la pillola. */
@@ -394,157 +402,6 @@ private fun FoglioNuovoMovimento(dati: Dati, onChiudi: () -> Unit, onFatto: () -
             inCorso = true
             scope.launch {
                 dati.fase4.salvaMovimento(o).onSuccess { avvisi.mostra("Movimento salvato"); onFatto() }.onFailure { errore = spiegaErrore2(it, "Il movimento non si è salvato: riprova") }
-                inCorso = false
-            }
-        }, altezza = 56.dp, abilitato = !inCorso)
-    }
-}
-
-// ---------------------------------------------------------------------------------- tributi
-
-@Composable
-private fun PaginaTributi(dati: Dati, scrive: Boolean) {
-    val c = W.colori
-    var giro by remember { mutableIntStateOf(0) }
-    var stato by remember { mutableStateOf("aperti") }
-    val lettura = rememberLettura(stato, giro + RicordoBanche.giro * 1000) { dati.fase4.impegni(stato) }
-    var aperto by remember { mutableStateOf<Impegno?>(null) }
-    PilloleFiltro(listOf("aperti" to "Da pagare", "pagati" to "Pagati", "tutti" to "Tutti"), stato) { stato = it }
-    when (lettura) {
-        is Lettura.InCorso -> Segnaposto(240.dp)
-        is Lettura.Errore -> SchedaErrore(lettura.messaggio) { giro++ }
-        is Lettura.Pronta -> SchedaElenco {
-            val l = if (RicordoBanche.soloProposte) lettura.dato.filter { it.proposta } else lettura.dato
-            if (l.isEmpty()) RigaCalma("Nessun tributo o rata")
-            l.forEachIndexed { i, x ->
-                if (i > 0) LineaElenco()
-                Row(Modifier.fillMaxWidth().heightIn(min = 68.dp).clickable { aperto = x }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(x.descrizione, style = Testi.forte.copy(fontWeight = FontWeight.Bold), color = c.testo, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        Text(listOf(dataBreve(x.scadenza), if (x.codice.isNotBlank()) "codice " + x.codice else "", if (x.ripete.isNotBlank()) "Ripete " + x.ripete else "").filter { it.isNotBlank() }.joinToString(" · "),
-                            style = Testi.secondario, color = if (x.scaduto) c.rossoTesto else c.tenue)
-                    }
-                    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(if (x.importoDaScrivere) "da scrivere" else euro(x.importo), style = Testi.forte, color = c.testo)
-                        PillolaStato4(x.statoVisto)
-                    }
-                }
-            }
-        }
-    }
-    if (RicordoBanche.soloProposte) PulsanteTesto("Mostra tutti", { RicordoBanche.soloProposte = false })
-    aperto?.let { x -> FoglioImpegno(dati, x, scrive, { aperto = null }) { aperto = null; giro++ } }
-}
-
-@Composable
-private fun FoglioImpegnoDaId(dati: Dati, id: String, scrive: Boolean, onChiudi: () -> Unit, onCambiato: () -> Unit) {
-    val lettura = rememberLettura(id, 0) { dati.fase4.impegni("tutti").map { l -> l.firstOrNull { it.id == id } ?: throw PonteServer.Rifiutato("Impegno non trovato") } }
-    when (lettura) {
-        is Lettura.Pronta -> FoglioImpegno(dati, lettura.dato, scrive, onChiudi, onCambiato)
-        is Lettura.Errore -> { val avvisi = LocalAvvisi.current; LaunchedEffect(Unit) { avvisi.mostra(lettura.messaggio); onChiudi() } }
-        else -> {}
-    }
-}
-
-/** Un tributo, F24 o rata: Segna pagato (giallo), Conferma per una proposta, Cambia, Togli. */
-@Composable
-private fun FoglioImpegno(dati: Dati, x: Impegno, scrive: Boolean, onChiudi: () -> Unit, onCambiato: () -> Unit) {
-    val c = W.colori
-    val avvisi = LocalAvvisi.current
-    val scope = rememberCoroutineScope()
-    var paga by remember { mutableStateOf(false) }
-    var cambia by remember { mutableStateOf(false) }
-    var togli by remember { mutableStateOf(false) }
-    if (paga) {
-        FoglioSegnaSoldi(dati, "Segna pagato", x.descrizione, x.daPagare ?: x.importo ?: 0.0, false, { paga = false },
-            onSegna = { imp, data, conto, ver -> dati.fase4.segnaPagamento("impegno", x.id, imp, data, conto, ver).map { it.id } }, onFatto = onCambiato)
-        return
-    }
-    if (cambia) { FoglioTributo(dati, x, { cambia = false }) { cambia = false; onCambiato() }; return }
-    FoglioDalBasso(onChiudi) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(x.descrizione, style = Testi.titoloScheda, color = c.testo, modifier = Modifier.weight(1f))
-            PillolaStato4(x.statoVisto)
-        }
-        RigaDato("Scadenza", dataIt(x.scadenza))
-        if (x.codice.isNotBlank()) RigaDato("Codice", x.codice)
-        RigaDato("Importo", if (x.importoDaScrivere) "da scrivere" else euro(x.importo))
-        if ((x.pagato ?: 0.0) > 0) RigaDato("Pagato", euro(x.pagato))
-        if (x.ripete.isNotBlank()) RigaDato("Ripete", x.ripete)
-        if (x.note.isNotBlank()) Text(x.note, style = Testi.secondario, color = c.tenue)
-        if (scrive && x.puoScrivere && x.stato != "pagato" && !x.annullato) {
-            if (x.proposta) PulsanteBordo("Conferma la proposta", {
-                scope.launch { dati.fase4.confermaImpegno(x.id, null).onSuccess { avvisi.mostra("Proposta confermata"); onCambiato() }.onFailure { avvisi.mostra(spiegaErrore2(it, "Non è stata confermata: riprova")) } }
-            }, Modifier.fillMaxWidth(), icona = Icone.spunta)
-            PulsanteBordo("Cambia", { cambia = true }, Modifier.fillMaxWidth(), icona = Icone.matita)
-            if (x.importoDaScrivere) Text("Scrivi l'importo con Cambia, poi segnalo pagato", style = Testi.secondario, color = c.gialloTesto)
-            else PulsantePrincipale("Segna pagato", { paga = true }, altezza = 56.dp)
-            PulsanteTesto("Togli", { togli = true }, Modifier.fillMaxWidth(), colore = c.rossoTesto)
-        }
-    }
-    if (togli) {
-        FoglioDalBasso({ togli = false }) {
-            Text("Togliere ${x.descrizione}?", style = Testi.titoloScheda, color = c.testo)
-            val scelte = if (x.idRicorrenza.isNotBlank()) listOf("questa" to "Solo questa", "future" to "Da questa in poi", "tutte" to "Tutte") else listOf("questa" to "Togli")
-            scelte.forEach { (k, nome) ->
-                PulsanteBordo(nome, {
-                    togli = false
-                    scope.launch {
-                        dati.fase4.togliImpegno(x.id, if (x.idRicorrenza.isNotBlank()) k else null, "tolto dal telefono")
-                            .onSuccess { n -> avvisi.mostra(if (n > 1) "Tolti $n" else "Tolto"); onCambiato() }.onFailure { avvisi.mostra(spiegaErrore2(it, "Non è stato tolto: riprova")) }
-                    }
-                }, Modifier.fillMaxWidth())
-            }
-            PulsanteTesto("Annulla", { togli = false }, Modifier.fillMaxWidth(), colore = c.testo)
-        }
-    }
-}
-
-/** Nuovo tributo o cambia: tipo, descrizione, codice, scadenza, importo (anche vuoto), ripeti. */
-@Composable
-private fun FoglioTributo(dati: Dati, x: Impegno?, onChiudi: () -> Unit, onFatto: () -> Unit) {
-    val c = W.colori
-    val avvisi = LocalAvvisi.current
-    val scope = rememberCoroutineScope()
-    var tipo by remember { mutableStateOf(x?.tipo ?: "f24") }
-    var descrizione by remember { mutableStateOf(x?.descrizione.orEmpty()) }
-    var codice by remember { mutableStateOf(x?.codice.orEmpty()) }
-    var scadenza by remember { mutableStateOf(x?.scadenza?.let(::dataDi) ?: LocalDate.now().withDayOfMonth(16).let { if (it.isBefore(LocalDate.now())) it.plusMonths(1) else it }) }
-    var importo by remember { mutableStateOf(importoNelCampo(x?.importo)) }
-    var ripeti by remember { mutableStateOf(x?.ricorrenza?.let { r -> if (r.regola == "anni") "anno" else "${r.ogni}" } ?: "mai") }
-    var perRicorrenza by remember { mutableStateOf("questa") }
-    var errore by remember { mutableStateOf<String?>(null) }
-    var inCorso by remember { mutableStateOf(false) }
-    FoglioDalBasso(onChiudi) {
-        Text(if (x == null) "Nuovo tributo" else "Cambia", style = Testi.titoloScheda, color = c.testo)
-        Column(Modifier.heightIn(max = 560.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { Impegno.TIPI.forEach { (k, n) -> Pillola(n, tipo == k, { tipo = k }, altezza = 44.dp) } }
-            CampoTesto(descrizione, { descrizione = it; errore = null }, "Descrizione", Modifier.fillMaxWidth())
-            CampoTesto(codice, { codice = it }, "Codice", Modifier.fillMaxWidth(), segnaposto = "1040, 6033")
-            PulsanteData("Scadenza", scadenza) { scadenza = it }
-            CampoTesto(importo, { importo = it }, "Importo", Modifier.fillMaxWidth(), tastiera = KeyboardType.Decimal, suffisso = "€")
-            Etichetta("Ripeti")
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("mai" to "Mai", "1" to "Ogni mese", "3" to "Ogni 3 mesi", "anno" to "Ogni anno").forEach { (k, n) -> Pillola(n, ripeti == k, { ripeti = k }, altezza = 44.dp) }
-            }
-            if (x?.idRicorrenza?.isNotBlank() == true) {
-                Etichetta("Cosa cambia")
-                Segmenti(listOf("questa" to "Solo questa", "future" to "Da qui", "tutte" to "Tutte"), perRicorrenza, { perRicorrenza = it })
-            }
-            errore?.let { Text(it, style = Testi.secondario, color = c.rossoTesto) }
-        }
-        PulsantePrincipale(if (inCorso) "Salvo…" else "Salva", {
-            if (inCorso) return@PulsantePrincipale
-            if (descrizione.isBlank()) { errore = "Descrizione: scrivi cosa si paga"; return@PulsantePrincipale }
-            val n = if (importo.isBlank()) null else importoScritto(importo) ?: run { errore = "Importo: non è un numero"; return@PulsantePrincipale }
-            val o = JSONObject().put("tipo", tipo).put("descrizione", descrizione.trim()).put("codice", codice.trim()).put("scadenza", scadenza.toString())
-                .put("importo", n ?: JSONObject.NULL)
-                .put("ricorrenza", when (ripeti) { "mai" -> JSONObject.NULL; "anno" -> JSONObject().put("regola", "anni").put("ogni", 1); else -> JSONObject().put("regola", "mesi").put("ogni", ripeti.toInt()) })
-            if (x != null) o.put("id", PonteServer.idJson(x.id))
-            inCorso = true
-            scope.launch {
-                dati.fase4.salvaImpegno(o, if (x?.idRicorrenza?.isNotBlank() == true) perRicorrenza else null)
-                    .onSuccess { avvisi.mostra("Salvato"); onFatto() }.onFailure { errore = spiegaErrore2(it, "Non si è salvato: riprova") }
                 inCorso = false
             }
         }, altezza = 56.dp, abilitato = !inCorso)

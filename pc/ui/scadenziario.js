@@ -28,11 +28,15 @@
     const RUOLI = [['iniziale', 'Documento iniziale', 'polizza, fattura, avviso'], ['disposizione', 'Disposizione di pagamento', 'l\'ordine dato alla banca'],
       ['quietanza', 'Quietanza', 'la prova che è pagato'], ['altro', 'Altro', '']];
     const nomeRuolo = r => (RUOLI.find(x => x[0] === r) || ['', r])[1];
-    const SEGMENTI = [['tutte', 'Tutte'], ['inArrivo', 'In arrivo'], ['daPagare', 'Da pagare'], ['daIncassare', 'Da incassare'], ['scadute', 'Scadute'],
-      ['quietanze', 'Quietanze da caricare'], ['dichiarazione', 'Per la dichiarazione']];
+    const SEGMENTI = [['aperte', 'Aperte'], ['tutte', 'Tutte'], ['inArrivo', 'In arrivo'], ['daPagare', 'Da pagare'], ['daIncassare', 'Da incassare'], ['scadute', 'Scadute'],
+      ['quietanze', 'Quietanze da caricare'], ['dichiarazione', 'Per la dichiarazione'], ['proposte', 'Proposte di Wisper']];
+    // 30/11/2026: la pagina si apre su quello che resta da fare (le chiuse si vedono con "Tutte").
+    const DI_BASE = ['aperte', 'tutte'];
+    const TIPI = { tributo: 'Tributo', f24: 'F24', rata: 'Rata' };
+    const ruoliPer = ent => RUOLI.map(r => (ent && r[0] === 'quietanza' ? ['quietanza', 'Riscontro dell\'incasso', 'contabile, ricevuta'] : r));
 
     const M = {
-      vista: 'elenco', segmento: 'tutte', mese: oggi().slice(0, 7), periodo: 'tutte', da: '', a: '', verso: '', categoria: '', idSoggetto: '', idDichiarazione: '', testo: '',
+      vista: 'elenco', segmento: 'aperte', mese: oggi().slice(0, 7), periodo: 'tutte', da: '', a: '', verso: '', categoria: '', idSoggetto: '', idDichiarazione: '', testo: '',
       dati: null, dich: null, apriDich: null, apriVoce: null,
     };
     function daRileggere() { M.dati = null; M.dich = null; }
@@ -66,6 +70,7 @@
     function paginaVoci(pagina, filtro) {
       const f = filtro || {};
       if (f.segmento && SEGMENTI.some(s => s[0] === f.segmento)) { M.segmento = f.segmento; M.vista = 'elenco'; M.dati = null; }
+      if (f.proposte) { M.segmento = 'proposte'; M.vista = 'elenco'; M.dati = null; }
       if (f.voce) M.apriVoce = f.voce;
       if (f.id) M.apriVoce = f.id;
       const destra = [
@@ -86,7 +91,7 @@
       const c = d.conteggi || {};
       const riq = (seg, che, quanto, nota, rosso) => W.riquadro(che, quanto, nota, {
         role: 'button', tabindex: '0', class: 'riquadro cliccabile' + (M.segmento === seg && M.vista === 'elenco' ? ' scelto' : '') + (rosso ? ' negativo' : ''),
-        onclick: () => { M.segmento = M.segmento === seg ? 'tutte' : seg; M.vista = 'elenco'; M.dati = null; W.disegnaPagina(); },
+        onclick: () => { M.segmento = M.segmento === seg ? 'aperte' : seg; M.vista = 'elenco'; M.dati = null; W.disegnaPagina(); },
         onkeydown: e => { if (e.key === 'Enter') e.currentTarget.click(); },
       });
       aggiungi(pagina, [h('div', { class: 'riquadri-voci' },
@@ -98,9 +103,12 @@
         riq('dichiarazione', 'Per la dichiarazione', String(c.dichiarazione || 0), 'documenti da preparare'))]);
       // I filtri: periodo (nell'elenco di tutte), entrate o spese, categoria, soggetto, dichiarazione, cerca.
       const cambia = (k, v) => { M[k] = v; M.dati = null; W.disegnaPagina(); };
+      const diBase = DI_BASE.indexOf(M.segmento) >= 0;
       const seconda = h('div', { class: 'filtri filtri-voci' },
-        M.vista === 'elenco' && M.segmento !== 'tutte' ? h('button', { type: 'button', class: 'pillola scelta', title: 'Mostra tutte', onclick: () => cambia('segmento', 'tutte') },
+        M.vista === 'elenco' && diBase ? segmenti([['aperte', 'Aperte'], ['tutte', 'Tutte']], M.segmento, x => cambia('segmento', x)) : null,
+        M.vista === 'elenco' && !diBase ? h('button', { type: 'button', class: 'pillola scelta', title: 'Torna alle aperte', onclick: () => cambia('segmento', 'aperte') },
           (SEGMENTI.find(s => s[0] === M.segmento) || ['', ''])[1], icona('chiudi', 14, 2.6)) : null,
+        M.vista === 'elenco' && c.proposte && M.segmento !== 'proposte' ? h('button', { type: 'button', class: 'pillola', 'data-azione': 'proposte-voci', onclick: () => cambia('segmento', 'proposte') }, 'Proposte di Wisper · ' + c.proposte) : null,
         M.vista === 'elenco' && M.segmento === 'tutte' ? selezione([['tutte', 'Ogni periodo'], ['mese', 'Questo mese'], ['tre', 'Prossimi 3 mesi'], ['anno', 'Quest\'anno'], ['scelto', 'Dal… al…']], M.periodo, x => cambia('periodo', x), { 'aria-label': 'Periodo' }) : null,
         M.vista === 'elenco' && M.segmento === 'tutte' && M.periodo === 'scelto' ? [h('input', { type: 'date', value: M.da, 'aria-label': 'Dal', onchange: e => cambia('da', e.target.value) }),
           h('input', { type: 'date', value: M.a, 'aria-label': 'Al', onchange: e => cambia('a', e.target.value) })] : null,
@@ -123,7 +131,7 @@
         aggiungi(tab, [h('div', { class: 'r cliccabile' + (aperta(x) || x.statoDocumenti === 'mancano' ? '' : ' spento'), style: { gridTemplateColumns: colonne }, role: 'button', tabindex: '0',
           onclick: () => apriVoce(x.id), onkeydown: e => { if (e.key === 'Enter') apriVoce(x.id); } },
         h('span', { class: x.scaduto ? 'rosso-testo forte' : '' }, breve(x.scadenza), x.scadenza.slice(0, 4) !== oggi().slice(0, 4) ? h('span', { class: 'tenue piccolo' }, ' ' + x.scadenza.slice(0, 4)) : null),
-        h('span', { class: 'doppia' }, h('span', null, x.descrizione), h('span', null, [x.categoriaNome, x.soggetto, x.ripete].filter(Boolean).join(' · ') || (x.verso === 'entrata' ? 'Entrata' : 'Spesa'))),
+        h('span', { class: 'doppia' }, h('span', null, x.descrizione), h('span', null, [TIPI[x.tipo] || '', x.codice ? 'codice ' + x.codice : '', x.categoriaNome, x.soggetto, x.ripete].filter(Boolean).join(' · ') || (x.verso === 'entrata' ? 'Entrata' : 'Spesa'))),
         h('span', { class: 'n forte' + (x.verso === 'entrata' ? ' verde-testo' : '') }, segnato(x) || h('span', { class: 'tenue' }, 'da scrivere')),
         h('span', null, pillola(parola, coloreSoldi(parola))),
         h('span', null, pillola(x.statoDocumentiVisto, coloreDoc(x))),
@@ -132,7 +140,7 @@
           (x.dichiarazioni || []).length ? h('span', { class: 'tenue', title: 'Da richiamare: ' + x.dichiarazioni.map(v => v.nome).join(', ') }, icona('scudo', 16, 2.2)) : null,
           x.proposta && scrive() ? h('button', { type: 'button', class: 'btn piccolo', onclick: e => { e.stopPropagation(); Bn.confermaProposta(x); } }, 'Conferma') : null))]);
       });
-      if (!voci.length) aggiungi(tab, [h('p', { class: 'vuoto' }, M.segmento === 'tutte' ? 'Nessuna voce. Con «Nuova voce» si scrive una spesa o un\'entrata da seguire.' : 'Niente qui.')]);
+      if (!voci.length) aggiungi(tab, [h('p', { class: 'vuoto' }, M.segmento === 'tutte' ? 'Nessuna voce.' : M.segmento === 'aperte' ? 'Niente di aperto.' : 'Niente qui.')]);
       aggiungi(pagina, [tab]);
     }
 
@@ -200,7 +208,7 @@
         altro.addEventListener('click', () => apriMenu(altro, [
           { testo: 'Cambia la voce', fn: () => moduloVoce(s.impegno, r => fatto(r)) },
           s.impegno.proposta ? { testo: 'Conferma la proposta', fn: async () => { await Bn.confermaProposta(s.impegno); fatto(); } } : null,
-          s.impegno.pagato > 0 ? null : { testo: 'Togli la voce', pericolo: true, fn: async () => { if (await togliVoce(s.impegno)) { M.cambiata = true; chiudi(); } } },
+          s.impegno.pagato > 0 && !s.impegno.soldiDi ? null : { testo: 'Togli la voce', pericolo: true, fn: async () => { if (await togliVoce(s.impegno)) { M.cambiata = true; chiudi(); } } },
         ]));
       }
       chiudi = finestra({ titolo: x.descrizione, larghezza: 'larga scheda-voce-f', testaExtra: altro, corpo: [zona], fuoco: false, allaChiusura: dopoChiusura,
@@ -232,7 +240,9 @@
           h('div', null, h('span', { class: 'etichetta' }, 'Scadenza'), h('b', { class: x.scaduto ? 'rosso-testo' : '' }, lunga(x.scadenza))),
           h('div', null, h('span', { class: 'etichetta' }, 'Soldi'), pillola(parola, coloreSoldi(parola)), x.pagato > 0 && x.stato !== 'pagato' ? h('span', { class: 'tenue' }, ' restano ' + euro(x.daPagare)) : null),
           h('div', null, h('span', { class: 'etichetta' }, 'Documenti'), pillola(x.statoDocumentiVisto, coloreDoc(x)))),
-        h('p', { class: 'tenue sotto-voce' }, [x.categoriaNome, x.soggetto, x.ripete, x.codice ? 'codice ' + x.codice : '', x.conto].filter(Boolean).join(' · ')),
+        h('p', { class: 'tenue sotto-voce' }, [TIPI[x.tipo] || '', x.categoriaNome, x.soggetto, x.ripete, x.codice ? 'codice ' + x.codice : '', x.conto,
+          // 30/11/2026: una voce collegata non ha soldi suoi, sono quelli del documento (si pagano una volta sola).
+          x.soldiDi === 'fattura' ? 'i soldi sono quelli della parcella ' + x.fattura : x.soldiDi === 'ricevuta' ? 'i soldi sono quelli della fattura ricevuta ' + x.ricevuta : ''].filter(Boolean).join(' · ')),
         x.dettagli ? h('p', { class: 'dettagli-voce' }, x.dettagli) : null,
         h('div', { class: 'azioni-voce' },
           sc && aperta(x) ? h('button', { type: 'button', class: 'btn giallo', onclick: () => pagaVoce(x, fatto) }, icona(x.verso === 'entrata' ? 'entrata' : 'uscita', 18, 2.4), v.titolo) : null,
@@ -250,13 +260,13 @@
       const doc = sezione('Documenti', sc ? h('button', { type: 'button', class: 'btn piccolo', onclick: () => allegaDocumento(x, null, fatto) }, icona('carica', 16, 2.2), 'Allega un documento') : null, [
         statoQuietanza(s, sc, fatto),
         s.allegati.length ? h('div', { class: 'lista-voce' }, s.allegati.map(a => rigaAllegato(a, x, sc, fatto)))
-          : h('p', { class: 'tenue' }, 'Nessun documento. Si può tenere la voce anche senza: la polizza, l\'avviso o la fattura si allegano quando arrivano.')]);
+          : h('p', { class: 'tenue' }, 'Nessun documento.')]);
       // I promemoria.
       const prom = s.promemoria.filter(p => p.tipo === 'scadenza');
       const promemoria = sezione('Promemoria', sc ? h('button', { type: 'button', class: 'btn piccolo', onclick: () => modificaPromemoria(x, prom, fatto) }, 'Cambia i promemoria') : null,
         prom.length ? h('div', { class: 'lista-voce' }, prom.map(p => h('div', { class: 'riga-voce' }, icona('campana', 16, 2.2), h('span', null, p.frase),
           h('span', { class: 'tenue' }, [p.interno ? 'campanella' : '', p.email ? 'email' : ''].filter(Boolean).join(' e ')),
-          h('span', { class: 'tenue' }, !aperta(x) ? 'non serve più: ' + (x.verso === 'entrata' ? 'incassata' : 'pagata') : p.prossimo ? 'prossimo ' + lunga(p.prossimo) : 'già partito')))) : h('p', { class: 'tenue' }, 'Nessun promemoria della scadenza.'));
+          h('span', { class: 'tenue' }, !aperta(x) ? 'non serve più: ' + (x.verso === 'entrata' ? 'incassata' : 'pagata') : p.prossimo ? (p.prossimo <= oggi() ? 'oggi' : 'prossimo ' + lunga(p.prossimo)) : 'già partito')))) : h('p', { class: 'tenue' }, 'Nessun promemoria della scadenza.'));
       // La dichiarazione dei redditi.
       const dich = sezione('Dichiarazione dei redditi', sc ? h('button', { type: 'button', class: 'btn piccolo', onclick: () => richiama(x, null, fatto) }, icona('scudo', 16, 2.2), 'Da richiamare per la dichiarazione') : null,
         s.dichiarazioni.length ? h('div', { class: 'lista-voce' }, s.dichiarazioni.map(vd => h('div', { class: 'riga-voce cliccabile', role: 'button', tabindex: '0', onclick: () => { chiudiScheda(); apriDichiarazione(vd.idDichiarazione); } },
@@ -265,7 +275,7 @@
           vd.daVerificare ? pillola('Da verificare col commercialista', 'giallo') : null,
           pillola(vd.statoRaccolta, vd.consegnata ? 'verde' : vd.completa ? 'blu' : 'rosso'),
           vd.note ? h('span', { class: 'tenue' }, vd.note) : null)))
-          : h('p', { class: 'tenue' }, 'Non è da richiamare. Il contrassegno serve a ritrovare i documenti: il trattamento fiscale lo decide il commercialista.'));
+          : h('p', { class: 'tenue' }, 'Non è da richiamare.'));
       // I collegamenti.
       const coll = [x.commessa ? h('button', { type: 'button', class: 'pill p-grigio', onclick: () => { chiudiScheda(); W.vai('#commesse/' + encodeURIComponent(x.idCommessa)); } }, 'Commessa ' + x.commessa) : null,
         x.fattura ? h('button', { type: 'button', class: 'pill p-grigio', onclick: () => { chiudiScheda(); W.vaiA({ pagina: 'fattura', id: x.idFattura }); } }, 'Parcella ' + x.fattura) : null,
@@ -281,16 +291,17 @@
 
     function statoQuietanza(s, sc, fatto) {
       const x = s.impegno;
+      const ent = x.verso === 'entrata';
       const q = s.promemoria.find(p => p.tipo === 'quietanza' && p.stato === 'attivo');
-      if (x.quietanza === 'arrivata') return h('div', { class: 'banda calma' }, icona('spunta', 18, 2.4), h('span', { class: 'spazio' }, 'Quietanza allegata'));
+      if (x.quietanza === 'arrivata') return h('div', { class: 'banda calma' }, icona('spunta', 18, 2.4), h('span', { class: 'spazio' }, ent ? 'Riscontro dell\'incasso allegato' : 'Quietanza allegata'));
       if (x.quietanza === 'attesa') {
-        return h('div', { class: 'banda giallina banda-quietanza' }, icona('avviso', 18), h('span', { class: 'spazio' }, 'Manca la quietanza' + (q ? ' · promemoria il ' + lunga(q.prossimo || q.data) + (q.ripetiGiorni ? ', poi ogni ' + q.ripetiGiorni + ' giorni' : '') : '')),
-          sc ? h('button', { type: 'button', class: 'btn piccolo giallo', onclick: () => allegaDocumento(x, 'quietanza', fatto) }, 'Allega la quietanza') : null,
+        return h('div', { class: 'banda giallina banda-quietanza' }, icona('avviso', 18), h('span', { class: 'spazio' }, (ent ? 'Manca il riscontro dell\'incasso' : 'Manca la quietanza') + (q ? ' · promemoria il ' + lunga(q.prossimo || q.data) + (q.ripetiGiorni ? ', poi ogni ' + q.ripetiGiorni + ' giorni' : '') : '')),
+          sc ? h('button', { type: 'button', class: 'btn piccolo giallo', onclick: () => allegaDocumento(x, 'quietanza', fatto) }, ent ? 'Allega il riscontro' : 'Allega la quietanza') : null,
           sc && q ? h('button', { type: 'button', class: 'btn piccolo', onclick: () => rimanda(q, fatto) }, 'Rimanda') : null,
           sc && !q ? h('button', { type: 'button', class: 'btn piccolo', onclick: () => chiediQuietanza(x, fatto) }, 'Ricordamelo') : null,
           sc ? h('button', { type: 'button', class: 'btn testo piccolo', onclick: async () => { const r = await lavora('Salvo', () => Rete.post('/server/quietanza', { idImpegno: x.id, attesa: false })); if (r) fatto(r); } }, 'Non serve') : null);
       }
-      if (sc && x.pagato > 0) return h('div', { class: 'banda calma' }, h('span', { class: 'spazio' }, 'Serve una quietanza?'), h('button', { type: 'button', class: 'btn piccolo', onclick: () => chiediQuietanza(x, fatto) }, 'Aspetto la quietanza'));
+      if (sc && x.pagato > 0) return h('div', { class: 'banda calma' }, h('span', { class: 'spazio' }, ent ? 'Serve un riscontro dell\'incasso?' : 'Serve una quietanza?'), h('button', { type: 'button', class: 'btn piccolo', onclick: () => chiediQuietanza(x, fatto) }, ent ? 'Aspetto il riscontro' : 'Aspetto la quietanza'));
       return null;
     }
 
@@ -300,7 +311,7 @@
         e.stopPropagation();
         apriMenu(menu, [
           { testo: 'Apri', fn: () => W.apriFile({ id: a.idFile, nome: a.nome, mime: a.mime }) },
-          sc ? { testo: 'Che documento è…', fn: () => scegliRuolo(a.ruolo).then(async r => { if (!r || r === a.ruolo) return; const ris = await lavora('Salvo', () => Rete.post('/server/cambiaAllegatoVoce', { id: a.id, ruolo: r })); if (ris) { avviso(r === 'quietanza' ? 'Quietanza: la richiesta è chiusa' : 'Ora è: ' + nomeRuolo(r)); fatto(ris); } }) } : null,
+          sc ? { testo: 'Che documento è…', fn: () => scegliRuolo(a.ruolo, x.verso === 'entrata').then(async r => { if (!r || r === a.ruolo) return; const ris = await lavora('Salvo', () => Rete.post('/server/cambiaAllegatoVoce', { id: a.id, ruolo: r })); if (ris) { avviso(r === 'quietanza' ? 'Quietanza: la richiesta è chiusa' : 'Ora è: ' + nomeRuolo(r)); fatto(ris); } }) } : null,
           sc ? { testo: 'Da richiamare per la dichiarazione (solo questo)', fn: () => richiama(x, a, fatto) } : null,
           sc ? { testo: 'Togli', pericolo: true, fn: async () => { if (!(await conferma('Togliere il documento?', a.nome + ': va nel cestino dei file.', 'Togli', true))) return; const r = await lavora('Tolgo', () => Rete.post('/server/togliAllegatoVoce', { id: a.id })); if (r) fatto(r); } } : null,
         ]);
@@ -322,20 +333,20 @@
     // ===================================================================== azioni della scheda
 
     /** Il ruolo di un documento: quattro scelte grandi. */
-    function scegliRuolo(attuale) {
+    function scegliRuolo(attuale, ent) {
       return new Promise(ok => {
         let chiudi;
         let detto = false;
         const di = r => { if (!detto) { detto = true; ok(r); } chiudi(); };
         chiudi = finestra({ titolo: 'Che documento è?', fuoco: false, allaChiusura: () => { if (!detto) { detto = true; ok(null); } },
-          corpo: h('div', { class: 'scelte-ruolo' }, RUOLI.map(r => h('button', { type: 'button', class: 'scelta-ruolo' + (r[0] === attuale ? ' scelta' : ''), onclick: () => di(r[0]) },
+          corpo: h('div', { class: 'scelte-ruolo' }, ruoliPer(ent).map(r => h('button', { type: 'button', class: 'scelta-ruolo' + (r[0] === attuale ? ' scelta' : ''), onclick: () => di(r[0]) },
             h('b', null, r[1]), r[2] ? h('span', { class: 'tenue' }, r[2]) : null))) });
       });
     }
 
     async function allegaDocumento(x, ruolo, fatto) {
       if (S.esempio) { avviso('Nella visita non si carica niente'); return; }
-      const r = ruolo || await scegliRuolo(x.quantiAllegati ? (x.quietanza === 'attesa' ? 'quietanza' : 'altro') : 'iniziale');
+      const r = ruolo || await scegliRuolo(x.quantiAllegati ? (x.quietanza === 'attesa' ? 'quietanza' : 'altro') : 'iniziale', x.verso === 'entrata');
       if (!r) return;
       const f = await W.Archivio.scegliFile('documenti');
       if (!f) return;
@@ -344,7 +355,7 @@
       if (!c) return;
       const ris = await lavora('Allego', () => Rete.post('/server/allegaVoce', { idImpegno: x.id, idFile: c.file.id, ruolo: r }));
       if (!ris) return;
-      avviso(r === 'quietanza' ? 'Quietanza allegata: la richiesta è chiusa' : nomeRuolo(r) + ' allegato' + (aperta(ris.impegno) ? ' (la voce resta ' + verbo(x).da + ')' : ''));
+      avviso(r === 'quietanza' ? (x.verso === 'entrata' ? 'Riscontro allegato' : 'Quietanza allegata') + ': la richiesta è chiusa' : nomeRuolo(r) + ' allegato' + (aperta(ris.impegno) ? ' (la voce resta ' + verbo(x).da + ')' : ''));
       fatto(ris);
     }
 
@@ -364,7 +375,7 @@
       pulsanti: ['spazio', h('button', { type: 'button', class: 'btn testo grande', onclick: () => chiudi() }, 'Annulla'), h('button', { type: 'button', class: 'btn giallo grande', onclick: vai }, 'Rimanda')] });
     }
 
-    function campiQuietanza(attiva) {
+    function campiQuietanza(attiva, ent) {
       const attesa = h('input', { type: 'checkbox', checked: !!attiva });
       const fra = h('input', { type: 'text', inputmode: 'numeric', value: '5', 'aria-label': 'Fra quanti giorni' });
       const ripeti = h('input', { type: 'text', inputmode: 'numeric', value: '', placeholder: 'no', 'aria-label': 'Ripeti ogni' });
@@ -375,7 +386,7 @@
       attesa.addEventListener('change', mostra);
       mostra();
       return {
-        el: h('div', { class: 'fila' }, h('label', { class: 'spunta-campo riquadrata' }, attesa, 'Aspetto la quietanza (la prova del pagamento)'), dettagli),
+        el: h('div', { class: 'fila' }, h('label', { class: 'spunta-campo riquadrata' }, attesa, ent ? 'Aspetto il riscontro dell\'incasso (contabile, ricevuta)' : 'Aspetto la quietanza (la prova del pagamento)'), dettagli),
         valore: () => {
           if (!attesa.checked) return null;
           const n = Number(fra.value || 5);
@@ -388,7 +399,7 @@
     }
 
     function chiediQuietanza(x, fatto) {
-      const q = campiQuietanza(true);
+      const q = campiQuietanza(true, x.verso === 'entrata');
       let chiudi;
       const vai = async () => {
         const v = q.valore();
@@ -397,10 +408,10 @@
         const r = await lavora('Salvo', () => Rete.post('/server/quietanza', Object.assign({ idImpegno: x.id }, v)));
         if (!r) return;
         chiudi();
-        avviso('La voce resta tra i documenti mancanti finché la quietanza non arriva');
+        avviso('La voce resta tra i documenti mancanti finché non arriva');
         fatto(r);
       };
-      chiudi = finestra({ titolo: 'La quietanza', fuoco: false, corpo: [q.el],
+      chiudi = finestra({ titolo: x.verso === 'entrata' ? 'Il riscontro dell\'incasso' : 'La quietanza', fuoco: false, corpo: [q.el],
         pulsanti: ['spazio', h('button', { type: 'button', class: 'btn testo grande', onclick: () => chiudi() }, 'Annulla'), h('button', { type: 'button', class: 'btn giallo grande', onclick: vai }, 'Salva')] });
     }
 
@@ -416,14 +427,14 @@
       let idConto = (x.idConto && conti.find(c => c.id === x.idConto) ? x.idConto : (Bn.predefinito() || conti[0]).id);
       let modalita = x.avvisoPagopa ? 'pagoPA' : x.tipo === 'f24' ? 'F24' : 'bonifico';
       const verificato = h('input', { type: 'checkbox' });
-      const q = campiQuietanza(x.verso === 'uscita' && x.quietanza !== 'arrivata' && /assicuraz|imposta|tribut/.test(x.categoria + ' ' + x.tipo));
+      const q = campiQuietanza(x.verso === 'uscita' && x.quietanza !== 'arrivata' && /assicuraz|imposta|tribut/.test(x.categoria + ' ' + x.tipo), x.verso === 'entrata');
       const zonaImporto = h('div', null, campo('Importo', B.conSuffisso(importo, '€')));
       let chiudi;
       const vai = async () => {
         const imp = RF.leggiImporto(importo.value);
         if (imp === null || imp <= 0) { aggiungi(svuota(zonaImporto), [campo('Importo', B.conSuffisso(importo, '€'), 'Importo: scrivi quanto')]); importo.focus(); return; }
         if (residuo && imp > residuo + 0.004) { aggiungi(svuota(zonaImporto), [campo('Importo', B.conSuffisso(importo, '€'), 'Al massimo ' + euro(residuo))]); importo.focus(); return; }
-        const qv = x.verso === 'uscita' ? q.valore() : null;
+        const qv = x.quietanza === 'arrivata' ? null : q.valore();
         if (qv && qv.errore) { avviso(qv.errore, true); return; }
         const corpo = { idImpegno: x.id, importo: imp, data: data.value || oggi(), idConto, modalita, verificato: verificato.checked };
         if (qv) corpo.quietanza = qv;
@@ -431,20 +442,20 @@
         if (!r) return;
         chiudi();
         const mov = r.movimento;
-        avviso(v.fatto + (qv ? ': la quietanza resta da caricare' : ''), false, null, mov ? { testo: 'Annulla', fn: async () => {
+        avviso(v.fatto + (qv ? (x.verso === 'entrata' ? ': il riscontro resta da caricare' : ': la quietanza resta da caricare') : ''), false, null, mov ? { testo: 'Annulla', fn: async () => {
           const a = await lavora('Annullo', () => Rete.post('/server/annullaMovimento', { id: mov.id, motivo: 'segnato per sbaglio, annullato subito' }));
           if (a) { avviso('Annullato: è tornato com\'era'); fatto(); }
         } } : null);
         fatto();
       };
       chiudi = finestra({ titolo: v.titolo, fuoco: false, corpo: [h('div', { class: 'fila' },
-        h('p', { class: 'sotto-titolo', style: { margin: 0 } }, x.descrizione + (residuo ? ' · ' + v.da + ' ' + euro(residuo) : x.importo === null ? ' · importo da scrivere' : '')),
+        h('p', { class: 'sotto-titolo', style: { margin: 0 } }, x.descrizione + (residuo ? ' · ' + v.da + ' ' + euro(residuo) : x.importo === null ? ' · importo da scrivere' : '') +
+          (x.soldiDi === 'fattura' ? ' · va sulla parcella ' + x.fattura : x.soldiDi === 'ricevuta' ? ' · va sulla fattura ricevuta ' + x.ricevuta : '')),
         zonaImporto,
         h('div', { class: 'riga-campi' }, campo('Data', data), campo('Conto', selezione(conti.map(c => [c.id, Bn.nomeConto(c)]), idConto, y => { idConto = Number(y); }))),
         campo('Come', selezione(MODALITA, modalita, y => { modalita = y; })),
         h('label', { class: 'spunta-campo riquadrata' }, verificato, 'L\'ho visto sull\'estratto conto'),
-        x.verso === 'uscita' ? q.el : null,
-        h('p', { class: 'tenue', style: { margin: 0 } }, 'La disposizione e la quietanza si allegano nella scheda, come documenti distinti.'))],
+        x.quietanza === 'arrivata' ? null : q.el)],
       pulsanti: ['spazio', h('button', { type: 'button', class: 'btn testo grande', onclick: () => chiudi() }, 'Annulla'), h('button', { type: 'button', class: 'btn giallo grande', onclick: vai }, v.segna)] });
     }
 
@@ -460,8 +471,7 @@
         avviso('Importo confermato: ' + euro(imp));
         fatto();
       };
-      chiudi = finestra({ titolo: 'L\'importo di ' + x.descrizione, corpo: [h('div', { class: 'fila' }, campo('Importo definitivo', B.conSuffisso(importo, '€')),
-        x.idRicorrenza ? h('p', { class: 'tenue', style: { margin: 0 } }, 'Vale solo per questo periodo: gli altri tengono il loro.') : null)],
+      chiudi = finestra({ titolo: 'L\'importo di ' + x.descrizione, corpo: [h('div', { class: 'fila' }, campo(x.idRicorrenza ? 'Importo di questo periodo' : 'Importo definitivo', B.conSuffisso(importo, '€')))],
       pulsanti: ['spazio', h('button', { type: 'button', class: 'btn testo grande', onclick: () => chiudi() }, 'Annulla'), h('button', { type: 'button', class: 'btn giallo grande', onclick: vai }, 'Salva')] });
     }
 
@@ -517,8 +527,7 @@
         avviso('Promemoria salvati');
         fatto(r);
       };
-      chiudi = finestra({ titolo: 'Promemoria: ' + x.descrizione, larghezza: 'media', fuoco: false, corpo: [h('p', { class: 'tenue', style: { marginTop: 0 } },
-        'Si contano dalla scadenza: se la scadenza cambia, si spostano anche loro. Arrivano dall\'ora del mattino, una volta sola.'), ed.el],
+      chiudi = finestra({ titolo: 'Promemoria: ' + x.descrizione, larghezza: 'media', fuoco: false, corpo: [ed.el],
       pulsanti: ['spazio', h('button', { type: 'button', class: 'btn testo grande', onclick: () => chiudi() }, 'Annulla'), h('button', { type: 'button', class: 'btn giallo grande', onclick: salva }, 'Salva')] });
     }
 
@@ -527,10 +536,12 @@
     function moduloVoce(x0, dopo) {
       const nuovo = !x0;
       const x = x0 ? JSON.parse(JSON.stringify(x0)) : { verso: 'uscita', tipo: 'altro', descrizione: '', categoria: '', scadenza: oggi(), importo: null, idSoggetto: '', idConto: null, note: '', ricorrenza: null };
-      const RIPETI = [['mai', 'Mai'], ['mese', 'Ogni mese'], ['tremesi', 'Ogni 3 mesi'], ['seimesi', 'Ogni 6 mesi'], ['anno', 'Ogni anno']];
+      const RIPETI = [['mai', 'Mai'], ['mese', 'Ogni mese'], ['tremesi', 'Ogni 3 mesi'], ['seimesi', 'Ogni 6 mesi'], ['anno', 'Ogni anno'], ['altro', 'Altro…']];
       const REGOLE = { mese: { regola: 'mesi', ogni: 1 }, tremesi: { regola: 'mesi', ogni: 3 }, seimesi: { regola: 'mesi', ogni: 6 }, anno: { regola: 'anni', ogni: 1 } };
-      const ripetiDi = r => (!r ? 'mai' : r.regola === 'anni' ? 'anno' : Number(r.ogni) === 3 ? 'tremesi' : Number(r.ogni) === 6 ? 'seimesi' : 'mese');
+      // 30/11/2026: "Altro…" = ogni N mesi o anni (la ripetizione personalizzata).
+      const ripetiDi = r => { if (!r) return 'mai'; const n = Number(r.ogni) || 1; if (r.regola === 'anni') return n === 1 ? 'anno' : 'altro'; return n === 1 ? 'mese' : n === 3 ? 'tremesi' : n === 6 ? 'seimesi' : 'altro'; };
       let ripeti = ripetiDi(x.ricorrenza);
+      let ogniCosa = x.ricorrenza && x.ricorrenza.regola === 'anni' ? 'anni' : 'mesi';
       const inp = (val, attr) => h('input', Object.assign({ type: 'text', value: val || '' }, attr || {}));
       const v = {
         descrizione: inp(x.descrizione, { placeholder: 'Assicurazione auto, luce dello studio…' }),
@@ -539,6 +550,7 @@
         importo: inp(x.importo === null || x.importo === undefined ? '' : C.numero(x.importo), { inputmode: 'decimal', placeholder: 'se non lo sai ancora, lascia vuoto' }),
         codice: inp(x.codice, { placeholder: '1040, 6033…' }),
         fine: h('input', { type: 'date', value: (x.ricorrenza && x.ricorrenza.fine) || '' }),
+        ogni: inp(x.ricorrenza ? String(x.ricorrenza.ogni || 1) : '2', { inputmode: 'numeric', 'aria-label': 'Ogni quanti' }),
         dettagli: h('textarea', { rows: 2 }),
         beneficiario: inp(x.beneficiario), iban: inp(x.iban ? RF.ibanAGruppi(x.iban) : '', { autocomplete: 'off', spellcheck: 'false' }), causale: inp(x.causale),
         avvisoPagopa: inp(x.avvisoPagopa, { inputmode: 'numeric', placeholder: '18 cifre' }), linkPagamento: inp(x.linkPagamento, { placeholder: 'https://…' }),
@@ -547,7 +559,23 @@
       v.dettagli.value = x.dettagli || '';
       v.note.value = x.note || '';
       const prom = nuovo ? righePromemoria([{ giorni: 15 }, { giorni: 0 }]) : null;
-      const soggetti = (S.ana.soggetti || []).filter(s => !s.archiviato || s.id === x.idSoggetto).slice().sort((a, b) => a.nome.localeCompare(b.nome));
+      const soggetti = () => (S.ana.soggetti || []).filter(s => !s.archiviato || s.id === x.idSoggetto).slice().sort((a, b) => a.nome.localeCompare(b.nome));
+      // 30/11/2026: un soggetto che non c'è ancora si scrive qui (solo il nome: il resto in Clienti).
+      const nuovoSoggetto = () => {
+        const nome = h('input', { type: 'text' });
+        let chiudiN;
+        const crea = async () => {
+          const n = nome.value.trim();
+          if (!n) { nome.focus(); return; }
+          const ris = await lavora('Creo', () => Rete.post('/server/salvaSoggetto', { soggetto: { nome: n, cliente: x.verso === 'entrata', fornitore: x.verso !== 'entrata' } }));
+          if (!ris) return;
+          await W.ricaricaAnagrafiche().catch(() => null);
+          x.idSoggetto = (ris.soggetto || {}).id || '';
+          chiudiN();
+        };
+        chiudiN = finestra({ titolo: x.verso === 'entrata' ? 'Nuovo cliente o ente' : 'Nuovo fornitore o ente', allaChiusura: () => disegna(), corpo: [campo('Nome', nome)],
+          pulsanti: ['spazio', h('button', { type: 'button', class: 'btn testo grande', onclick: () => chiudiN() }, 'Annulla'), h('button', { type: 'button', class: 'btn giallo grande', onclick: crea }, 'Crea')] });
+      };
       const commesse = (S.ana.commesse || []).slice().sort((a, b) => String(b.id).localeCompare(String(a.id)));
       const zona = h('div', { class: 'fila' });
       const errori = {};
@@ -568,12 +596,14 @@
             h('div', { class: 'campo' }, h('label', null, 'Che cos\'è'), segmenti([['altro', 'Voce'], ['tributo', 'Tributo'], ['f24', 'F24'], ['rata', 'Rata']], x.tipo, t => { x.tipo = t; disegna(); }))),
           campo('Titolo', v.descrizione, errori.descrizione),
           h('div', { class: 'riga-campi' }, campo('Categoria', v.categoria),
-            campo(x.verso === 'entrata' ? 'Da chi (cliente, ente…)' : 'A chi (fornitore, ente…)', selezione([['', '—']].concat(soggetti.map(s => [s.id, s.nome])), x.idSoggetto || '', t => { x.idSoggetto = t; }))),
+            campo(x.verso === 'entrata' ? 'Da chi (cliente, ente…)' : 'A chi (fornitore, ente…)', selezione([['', '—']].concat(soggetti().map(s => [s.id, s.nome])).concat(W.puo('clienti', 2) ? [['+', 'Nuovo…']] : []), x.idSoggetto || '', t => { if (t === '+') { nuovoSoggetto(); return; } x.idSoggetto = t; }))),
           h('div', { class: 'riga-campi' }, campo('Scadenza', v.scadenza, errori.scadenza), campo('Importo previsto', B.conSuffisso(v.importo, '€'), errori.importo),
             x.tipo === 'f24' || x.tipo === 'tributo' ? campo('Codice tributo', v.codice) : null),
           h('div', { class: 'campo' }, h('label', null, 'Ripeti'), segmenti(RIPETI, ripeti, t => { ripeti = t; disegna(); })),
-          ripeti !== 'mai' ? h('div', { class: 'riga-campi' }, campo('Ripeti fino al (vuoto: sempre)', v.fine),
-            h('p', { class: 'tenue', style: { alignSelf: 'end' } }, 'Ogni periodo ha la sua voce: importi, pagamenti e documenti suoi.')) : null,
+          ripeti !== 'mai' ? h('div', { class: 'riga-campi' },
+            ripeti === 'altro' ? campo('Ogni', v.ogni, errori.ogni) : null,
+            ripeti === 'altro' ? campo('Mesi o anni', selezione([['mesi', 'mesi'], ['anni', 'anni']], ogniCosa, t => { ogniCosa = t; })) : null,
+            campo('Ripeti fino al (vuoto: sempre)', v.fine)) : null,
           Bn.contiAttivi().length > 1 ? campo('Conto', selezione([['', 'Il conto predefinito']].concat(Bn.contiAttivi().map(c => [c.id, Bn.nomeConto(c)])), x.idConto || '', t => { x.idConto = t ? Number(t) : null; })) : null,
           campo('Descrizione', v.dettagli),
           prom ? h('div', { class: 'campo' }, h('label', null, 'Promemoria'), prom.el) : null,
@@ -602,14 +632,19 @@
         if (iban && !RF.ibanValido(iban)) errori.iban = 'IBAN: non sembra giusto';
         const pagopa = v.avvisoPagopa.value.replace(/\s+/g, '');
         if (pagopa && !/^\d{18}$/.test(pagopa)) errori.avvisoPagopa = 'Il codice ha 18 cifre';
-        if (v.linkPagamento.value.trim() && !/^https?:\/\/\S+$/i.test(v.linkPagamento.value.trim())) errori.linkPagamento = 'Un indirizzo che comincia con https://';
+        if (v.linkPagamento.value.trim() && !/^https:\/\/\S+$/i.test(v.linkPagamento.value.trim())) errori.linkPagamento = 'Un indirizzo che comincia con https://';
+        let regola = REGOLE[ripeti] || null;
+        if (ripeti === 'altro') {
+          const n = Number(v.ogni.value.trim());
+          if (!Number.isInteger(n) || n < 1 || n > 120) errori.ogni = 'Un numero da 1 a 120'; else regola = { regola: ogniCosa, ogni: n };
+        }
         if (Object.keys(errori).length) { disegna(); return; }
         const impegno = {
           verso: x.verso, tipo: x.tipo, descrizione: v.descrizione.value.trim(), categoria: v.categoria.value.trim(), scadenza: v.scadenza.value, importo: imp,
           codice: x.tipo === 'f24' || x.tipo === 'tributo' ? v.codice.value.trim() : '', idSoggetto: x.idSoggetto || '', idConto: x.idConto || null,
           dettagli: v.dettagli.value, beneficiario: v.beneficiario.value.trim(), iban, causale: v.causale.value.trim(), avvisoPagopa: pagopa, linkPagamento: v.linkPagamento.value.trim(),
           idCommessa: x.idCommessa || '', idFattura: x.idFattura || '', idRicevuta: x.idRicevuta || '', note: v.note.value,
-          ricorrenza: REGOLE[ripeti] ? Object.assign({}, REGOLE[ripeti], v.fine.value ? { fine: v.fine.value } : {}) : null,
+          ricorrenza: regola ? Object.assign({}, regola, v.fine.value ? { fine: v.fine.value } : {}) : null,
         };
         if (prom) impegno.promemoria = prom.valore();
         if (x0) impegno.id = x0.id;
@@ -619,7 +654,7 @@
         const ris = await lavora('Salvo', () => Rete.post('/server/salvaImpegno', perRicorrenza ? { impegno, perRicorrenza } : { impegno }));
         if (!ris) return;
         chiudi();
-        avviso(nuovo ? (ris.occorrenze ? 'Voce aggiunta: ' + ris.occorrenze + ' periodi nei prossimi 12 mesi' : 'Voce aggiunta') : 'Salvata');
+        avviso(nuovo ? (ris.occorrenze ? 'Voce aggiunta: ' + (ris.occorrenze === 1 ? '1 periodo' : ris.occorrenze + ' periodi') + ' nei prossimi 12 mesi' : 'Voce aggiunta') : 'Salvata');
         if (dopo) dopo(Object.assign({ nuova: nuovo }, ris));
       };
       chiudi = finestra({ titolo: nuovo ? 'Nuova voce' : 'Cambia: ' + x.descrizione, larghezza: 'media', corpo: [zona],
@@ -646,8 +681,7 @@
           campo('Dichiarazione', selezione(aperte.map(d => [String(d.id), d.nome]).concat([['nuova', 'Una nuova raccolta…']]), scelta, t => { scelta = t; disegna(); })),
           scelta === 'nuova' ? h('div', { class: 'riga-campi' }, campo('Anno d\'imposta', anno), h('p', { class: 'tenue', style: { alignSelf: 'end' } }, 'Nasce «Redditi PF ' + (Number(anno.value) + 1 || '…') + ' – anno d\'imposta ' + (anno.value || '…') + '»')) : null,
           campo('Note per il commercialista', note),
-          h('label', { class: 'spunta-campo riquadrata' }, verifica, 'Da verificare con il commercialista'),
-          h('p', { class: 'tenue', style: { margin: 0 } }, 'Serve a ritrovare i documenti al momento giusto: non decide il trattamento fiscale. Si può fare anche prima di avere tutti i documenti.')]);
+          h('label', { class: 'spunta-campo riquadrata' }, verifica, 'Da verificare con il commercialista')]);
       };
       anno.addEventListener('input', () => { const p = zona.querySelector('.riga-campi p'); if (p) p.textContent = 'Nasce «Redditi PF ' + (Number(anno.value) + 1 || '…') + ' – anno d\'imposta ' + (anno.value || '…') + '»'; });
       disegna();
@@ -681,7 +715,6 @@
       Bn.conDati(pagina, async () => { M.dich = await Rete.get('/server/dichiarazioni'); }, () => {
         const l = (M.dich && M.dich.dichiarazioni) || [];
         const zona = h('div', { class: 'sezione stretta-820' });
-        aggiungi(zona, [h('p', { class: 'tenue' }, 'Una raccolta per dichiarazione: le voci (o i singoli documenti) da richiamare, chi è completo e chi no, il pacchetto per il commercialista. Organizza i documenti: il trattamento fiscale non lo decide Wisper.')]);
         if (!l.length) aggiungi(zona, [h('div', { class: 'calmo' }, icona('scudo', 20, 2.2), 'Nessuna raccolta. Dalla scheda di una voce: «Da richiamare per la dichiarazione».')]);
         l.forEach(d => aggiungi(zona, [h('button', { type: 'button', class: 'scheda scheda-dich', onclick: () => { M.apriDich = d.id; M.dich = null; W.disegnaPagina(); } },
           quadrato('scudo', d.consegnata ? 'ico-verde' : 'ico-blu'),
@@ -789,7 +822,6 @@
         rileggi();
       };
       chiudi = finestra({ titolo: 'Promemoria: ' + d.nome, fuoco: false, corpo: [h('div', { class: 'fila' },
-        h('p', { class: 'tenue', style: { margin: 0 } }, 'Per controllare e preparare la raccolta: è indipendente dalle scadenze e dai pagamenti.'),
         h('div', { class: 'riga-campi' }, campo('Il giorno', data), campo('Poi ripeti ogni', B.conSuffisso(ripeti, 'giorni'))), campo('Cosa ricordare', nota),
         h('label', { class: 'spunta-campo' }, email, 'Anche per email'))],
       pulsanti: ['spazio', p ? h('button', { type: 'button', class: 'btn testo grande', onclick: async () => { const r = await lavora('Chiudo', () => Rete.post('/server/chiudiPromemoria', { id: p.id })); if (r) { chiudi(); rileggi(); } } }, 'Togli') : null,

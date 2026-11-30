@@ -289,6 +289,11 @@ module.exports = {
       if (tipo === 'fattura' && mov.verso !== 'entrata') throw new Rifiuto('Una fattura si abbina a un\'entrata');
       if (tipo === 'ricevuta' && mov.verso !== 'uscita') throw new Rifiuto('Una fattura ricevuta si abbina a un\'uscita');
       if (tipo === 'impegno' && r.riga.verso !== mov.verso) throw new Rifiuto('L\'impegno «' + r.riga.descrizione + '» è ' + (r.riga.verso === 'entrata' ? 'un\'entrata' : 'un\'uscita'));
+      // 30/11/2026: i soldi di una voce collegata sono quelli del suo documento (si abbina a quello, una volta sola).
+      if (tipo === 'impegno') {
+        const doc = this.documentoDellaVoce(r.riga);
+        if (doc) throw new Rifiuto('«' + r.riga.descrizione + '» è collegata a ' + doc.etichetta.charAt(0).toLowerCase() + doc.etichetta.slice(1) + ': abbina il movimento a quella');
+      }
       if (r.residuo !== null && importo > r.residuo + 0.001) {
         throw new Rifiuto(r.etichetta + ' ha ancora ' + r.verbo + ' ' + C.euroIt(r.residuo) + ': non puoi abbinarne ' + C.euroIt(importo));
       }
@@ -370,7 +375,7 @@ module.exports = {
     return c;
   },
 
-  /** segnaIncasso {idFattura, importo?, data?, idConto?, verificato?}: il movimento gia' abbinato (importo di base = residuo). */
+  /** segnaIncasso {idFattura, importo?, data?, idConto?, verificato?, modalita?}: il movimento gia' abbinato (importo di base = residuo). */
   segnaIncasso(d) {
     const f = this.rigaFattura(d.idFattura);
     const r = this.residuoDi('fattura', f.id);
@@ -383,7 +388,7 @@ module.exports = {
     const m = this.salvaMovimento({ movimento: {
       idConto: conto.id, data: d.data || oggi(), verso: 'entrata', importo, categoria: 'incasso', idSoggetto: f.cliente_id,
       descrizione: 'Incasso ' + (cliente ? cliente.nome : f.cliente_id) + ', ' + (f.stato === 'emessa' ? 'fattura ' + (f.numero || f.riferimento) : f.riferimento) + (parte ? ' (in parte)' : ''),
-      verificato: si(d.verificato), abbinamenti: [{ tipo: 'fattura', id: f.id, importo }],
+      verificato: si(d.verificato), abbinamenti: [{ tipo: 'fattura', id: f.id, importo }], modalita: d.modalita,
     } });
     return { ok: true, movimento: m.movimento, fattura: this.fatturaCompleta(this.db.riga('SELECT * FROM fatture WHERE id = ?', f.id)) };
   },
@@ -397,6 +402,13 @@ module.exports = {
     const tipo = testo(d.idRicevuta) ? 'ricevuta' : testo(d.idImpegno) ? 'impegno' : '';
     if (!tipo) throw new Rifiuto('Scegli cosa hai pagato: una fattura ricevuta o un impegno');
     const id = Number(tipo === 'ricevuta' ? d.idRicevuta : d.idImpegno);
+    // 30/11/2026 (scadenziario.md §10): una voce collegata a una parcella o a una fattura ricevuta si paga (o si incassa)
+    // sul documento: un movimento solo, abbinato al documento; la voce lo vede da li'.
+    if (tipo === 'impegno') {
+      const voce = this.rigaImpegno(id);
+      const doc = voce.annullato === 1 ? null : this.documentoDellaVoce(voce);
+      if (doc) return this.pagaVoceCollegata(voce, doc, d);
+    }
     const r = this.residuoDi(tipo, id);
     if (r.residuo !== null && !(r.residuo > 0)) throw new Rifiuto(r.etichetta + ' è già pagat' + (tipo === 'impegno' ? 'o' : 'a'));
     let importo = vuoto(d.importo) ? r.residuo : centesimi(numero(d.importo));
@@ -419,6 +431,49 @@ module.exports = {
     if (tipo === 'ricevuta') out.ricevuta = this.ricevutaCompleta(this.rigaRicevuta(id));
     else out.impegno = this.impegnoDaRiga(this.db.riga('SELECT * FROM impegni WHERE id = ?', id));
     return out;
+  },
+
+  /**
+   * 30/11/2026: il documento da cui una voce prende i soldi (la parcella o la fattura ricevuta collegata), o null se
+   * la voce non e' collegata o il documento non vale piu' (scartato, annullato). {tipo, id, pagato, residuo, totale,
+   * etichetta, inCassa}: inCassa dice se il documento e' gia' nello scadenziario di cassa (una parcella in bozza no).
+   */
+  documentoDellaVoce(i) {
+    const tipo = i.fattura_id ? 'fattura' : i.ricevuta_id ? 'ricevuta' : '';
+    if (!tipo) return null;
+    const id = tipo === 'fattura' ? i.fattura_id : i.ricevuta_id;
+    let r;
+    try { r = this.residuoDi(tipo, id); } catch (e) { return null; }
+    const pagato = centesimi(this.db.riga('SELECT COALESCE(SUM(a.importo), 0) s FROM movimento_abbinamenti a JOIN movimenti m ON m.id = a.movimento_id WHERE m.annullato = 0 AND a.' +
+      tipo + '_id = ?', id).s);
+    return { tipo, id, pagato, residuo: r.residuo, totale: centesimi(r.residuo + pagato), etichetta: r.etichetta,
+      inCassa: tipo === 'ricevuta' || ['pronta', 'emessa'].indexOf(r.riga.stato) >= 0 };
+  },
+
+  /** Il pagamento (o l'incasso) di una voce collegata: va sul documento, con la quietanza e il periodo dopo della voce. */
+  pagaVoceCollegata(voce, doc, d) {
+    const x = this.impegnoDaRiga(voce);
+    if (x.stato === 'pagato') throw new Rifiuto('«' + voce.descrizione + '» è già ' + (voce.verso === 'entrata' ? 'incassata' : 'pagata'));
+    const importo = !vuoto(d.importo) ? d.importo : x.daPagare === null ? doc.residuo : Math.min(x.daPagare, doc.residuo);
+    const corpo = { importo, data: d.data, idConto: d.idConto, verificato: d.verificato, modalita: d.modalita };
+    const m = doc.tipo === 'fattura' ? this.segnaIncasso(Object.assign({ idFattura: doc.id }, corpo)) : this.segnaPagamento(Object.assign({ idRicevuta: doc.id }, corpo));
+    if (d.quietanza && si(d.quietanza.attesa)) this.chiediQuietanza(voce.id, Object.assign({}, d.quietanza, { dal: m.movimento.data }));
+    const dopo = this.impegnoDaRiga(this.rigaImpegno(voce.id));
+    if (dopo.stato === 'pagato') this.assicuraProssima(voce.id);
+    return { ok: true, movimento: m.movimento, impegno: this.impegnoDaRiga(this.rigaImpegno(voce.id)) };
+  },
+
+  /**
+   * I movimenti con cui una voce e' stata pagata o incassata: quelli abbinati a lei e, se e' collegata, quelli del suo
+   * documento. Ogni riga ha "abbinato" (quanto di quel movimento vale per la voce).
+   */
+  movimentiDellaVoce(i) {
+    const righe = this.db.righe('SELECT m.*, a.importo abbinato FROM movimenti m JOIN movimento_abbinamenti a ON a.movimento_id = m.id WHERE a.impegno_id = ? AND m.annullato = 0', i.id);
+    const doc = this.documentoDellaVoce(i);
+    if (doc) {
+      righe.push(...this.db.righe('SELECT m.*, a.importo abbinato FROM movimenti m JOIN movimento_abbinamenti a ON a.movimento_id = m.id WHERE a.' + doc.tipo + '_id = ? AND m.annullato = 0', doc.id));
+    }
+    return righe.sort((a, b) => (a.data === b.data ? a.id - b.id : a.data < b.data ? -1 : 1));
   },
 
   /** verificaMovimenti {ids, verificato}: la spunta "l'ho visto sull'estratto conto". */
@@ -458,13 +513,28 @@ module.exports = {
 
   // ------------------------------------------------------------------ impegni: tributi, F24, rate (§10.5)
 
-  /** Quanto e' gia' stato pagato di un impegno. */
-  pagatoImpegno(id) {
+  /** Quanto e' stato pagato con movimenti abbinati proprio a questo impegno. */
+  pagatoSuoImpegno(id) {
     return centesimi(this.db.riga('SELECT COALESCE(SUM(a.importo), 0) s FROM movimento_abbinamenti a JOIN movimenti m ON m.id = a.movimento_id WHERE m.annullato = 0 AND a.impegno_id = ?', id).s);
   },
 
-  impegnoDaRiga(i) {
-    const pagato = this.pagatoImpegno(i.id);
+  /**
+   * Quanto e' gia' stato pagato di un impegno. 30/11/2026: una voce collegata a una parcella o a una fattura ricevuta
+   * conta anche (di solito soltanto) quello che e' stato pagato del documento: i soldi sono gli stessi.
+   */
+  pagatoImpegno(id, riga) {
+    const suo = this.pagatoSuoImpegno(id);
+    const i = riga || this.db.riga('SELECT fattura_id, ricevuta_id FROM impegni WHERE id = ?', id);
+    if (!i || (!i.fattura_id && !i.ricevuta_id)) return suo;
+    const doc = this.documentoDellaVoce(i);
+    return doc ? centesimi(suo + doc.pagato) : suo;
+  },
+
+  impegnoDaRiga(i0) {
+    // Una voce collegata senza importo suo prende quello del documento (i soldi sono quelli).
+    const doc = i0.fattura_id || i0.ricevuta_id ? this.documentoDellaVoce(i0) : null;
+    const i = doc && i0.importo === null ? Object.assign({}, i0, { importo: doc.totale }) : i0;
+    const pagato = centesimi(this.pagatoSuoImpegno(i.id) + (doc ? doc.pagato : 0));
     const ric = i.ricorrenza_id ? this.db.riga('SELECT * FROM ricorrenze WHERE id = ?', i.ricorrenza_id) : null;
     const conto = i.conto_id ? this.db.riga('SELECT * FROM conti WHERE id = ?', i.conto_id) : null;
     const soggetto = i.soggetto_id ? this.db.riga('SELECT nome FROM soggetti WHERE id = ?', i.soggetto_id) : null;
@@ -486,6 +556,8 @@ module.exports = {
       puoScrivere: this.livello('banche') >= 2 && i.annullato !== 1, creato: dataOraIso(i.creato), modificato: dataOraIso(i.modificato),
       // 29/11/2026: lo scadenziario (azioni/scadenziario.js): categoria, collegamenti, dati per pagare, documenti, promemoria.
       ...this.extraImpegno(i, stato),
+      // 30/11/2026: da dove vengono i soldi di una voce collegata ('' = dalla voce stessa).
+      soldiDi: doc ? doc.tipo : '',
     };
   },
 
@@ -709,7 +781,7 @@ module.exports = {
   togliImpegno(d) {
     const i = this.rigaImpegno(d.id);
     if (i.annullato === 1) return { ok: true, impegno: this.impegnoDaRiga(i), tolti: 0 };
-    if (this.pagatoImpegno(i.id) > 0) throw new Rifiuto('L\'impegno ha già dei pagamenti: annulla prima il movimento');
+    if (this.pagatoSuoImpegno(i.id) > 0) throw new Rifiuto('L\'impegno ha già dei pagamenti: annulla prima il movimento');
     const motivo = testo(d.motivo) || 'tolto';
     const per = testo(d.perRicorrenza) || 'questa';
     if (['questa', 'future', 'tutte'].indexOf(per) < 0) throw new Rifiuto('Quali: questa, future o tutte');
@@ -855,6 +927,9 @@ module.exports = {
     // Uscite (e qualche entrata): impegni non pagati.
     for (const i of this.db.righe('SELECT * FROM impegni WHERE annullato = 0 ORDER BY scadenza, id')) {
       if (!delConto(i.conto_id)) continue;
+      // 30/11/2026: una voce collegata a una parcella o a una fattura ricevuta gia' in cassa non si conta due volte.
+      const doc = i.fattura_id || i.ricevuta_id ? this.documentoDellaVoce(i) : null;
+      if (doc && doc.inCassa) continue;
       const x = this.impegnoDaRiga(i);
       if (x.stato === 'pagato') continue;
       righe.push({

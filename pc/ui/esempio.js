@@ -2511,9 +2511,14 @@
           quietanza: '', allegati: { iniziale: 0, disposizione: 0, quietanza: 0, altro: 0 }, quantiAllegati: 0, documentiMancanti: [], statoDocumenti: 'nessuno', statoDocumentiVisto: 'Nessun documento',
           promemoriaAttivi: 0, prossimoPromemoria: '', dichiarazioni: [], beneficiario: '', iban: '', causale: '', avvisoPagopa: '', linkPagamento: '' }, i));
         const aperta = x => x.stato === 'aperto' || x.stato === 'in_parte';
-        const conteggi = { inArrivo: voci.filter(x => aperta(x) && x.scadenza <= g(30)).length, daPagare: voci.filter(x => aperta(x) && x.verso === 'uscita').length, daIncassare: 0, scadute: 0, quietanze: 0, dichiarazione: 0 };
+        // 30/11/2026: la pagina si apre sulle aperte; "tutte" mette prima quelle da fare; le proposte di Wisper.
+        const filtri = { tutte: () => true, aperte: aperta, inArrivo: x => aperta(x) && x.scadenza >= oggi && x.scadenza <= g(30), daPagare: x => aperta(x) && x.verso === 'uscita',
+          daIncassare: x => aperta(x) && x.verso === 'entrata', scadute: x => aperta(x) && x.scadenza < oggi, proposte: x => aperta(x) && !!x.proposta };
+        const conteggi = { quietanze: 0, dichiarazione: 0 };
+        Object.keys(filtri).filter(k => k !== 'tutte').forEach(k => { conteggi[k] = voci.filter(filtri[k]).length; });
         const seg = b.segmento || 'tutte';
-        const filtro = { tutte: () => true, inArrivo: x => aperta(x) && x.scadenza <= g(30), daPagare: x => aperta(x) && x.verso === 'uscita' }[seg] || (() => false);
+        const filtro = filtri[seg] || (() => false);
+        if (seg === 'tutte') voci.sort((x, y) => (aperta(y) - aperta(x)) || (aperta(x) ? x.scadenza.localeCompare(y.scadenza) : y.scadenza.localeCompare(x.scadenza)));
         return { ok: true, oggi, segmento: seg, conteggi, voci: copia(voci.filter(filtro)), importi: { daPagare: voci.filter(aperta).reduce((x, v) => x + v.daPagare, 0), daIncassare: 0 },
           categorie: ['affitto', 'imposta'], soggetti: [], dichiarazioni: [] };
       }

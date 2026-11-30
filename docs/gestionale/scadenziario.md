@@ -128,3 +128,42 @@ toccati di `banche.js` sono segnati "29/11/2026".
   Impostazioni.
 - "Da pagare / da incassare" contano le scadute e i prossimi 3 mesi (le serie arrivano a 12 mesi: tutte
   insieme sarebbero rumore); le altre si vedono in "Tutte".
+
+## Le correzioni del 30/11/2026 (ricontrollo)
+
+Andrea ha fatto ricontrollare il ramo ("Non è che me lo ricontrolleresti?") e poi: "Sì, sistema tutto". Dieci punti
+trovati e sistemati; dove l'accordo taceva le decisioni sono queste.
+
+1. **Una voce collegata a una parcella o a una fattura ricevuta non ha soldi suoi.** Prima la cassa contava due
+   volte (la parcella e la voce) e incassare la voce non chiudeva la parcella. Ora i soldi sono quelli del documento:
+   la voce senza importo prende il totale del documento, nella previsione di cassa si conta solo il documento, "Segna
+   il pagamento" dalla voce registra UN movimento abbinato al documento (`pagaVoceCollegata` in `banche.js`), i
+   pagamenti del documento si vedono nella scheda della voce (`movimentiDellaVoce`), un movimento non si abbina a una
+   voce collegata e una voce con pagamenti suoi non si collega dopo. Campo nuovo `soldiDi` ('fattura', 'ricevuta'
+   o vuoto). Così "la stessa informazione si registra una volta sola" vale anche per i soldi.
+2. **La pagina si apre su quello che resta da fare.** Segmento nuovo `aperte` (aperte, o pagate con la quietanza
+   attesa); `tutte` mette prima quelle da fare dalla più vicina, poi le chiuse dalla più recente (prima in cima
+   c'erano le pagate più vecchie).
+3. **Le proposte di Wisper** hanno di nuovo il loro filtro (segmento `proposte`, pillola "Proposte di Wisper · N"):
+   il riquadro della Dashboard porta lì.
+4. **Il pacchetto per il commercialista** tiene l'estensione dei file anche coi nomi lunghi (`nomeFileSicuro`).
+5. **La quietanza tolta**: se era stata chiesta torna attesa e il suo promemoria riparte (da domani al più presto);
+   se non era stata chiesta (un file messo per sbaglio su una voce mai pagata) non resta niente. Colonna
+   `impegni.quietanza_chiesta`.
+6. **La raccolta riaperta** rimette da consegnare solo le voci consegnate insieme a lei, non quelle segnate a mano
+   una per una (`dichiarazione_voci.con_la_raccolta`).
+7. **Una voce che diventa una serie** coi promemoria nella stessa richiesta li dà a tutti i periodi.
+8. **Il link per pagare** è solo `https://`.
+9. **Niente frasi d'aiuto fisse** nelle pagine e nelle finestre (regola di `CLAUDE.md`): tolte; un passo nuovo
+   nella visita guidata ("Scadenze"). Prototipo delle schermate del telefono in `docs/prototipo/Scadenziario.html`.
+10. **Le prove**: la ricetta `tributo-nuovo` cliccava un pulsante che non c'è più; ricette nuove `voci`,
+    `voci-tutte`, `voci-calendario`, `voce-nuova`, `voce-scheda`, `dichiarazioni`; giro cliccato nuovo
+    `pc/prove/prova-flussi-scadenziario.js` (l'esempio dell'assicurazione dall'inizio alla fine, 10 passi).
+
+Quello che mancava rispetto alla richiesta di Manuel, aggiunto: la **ripetizione personalizzata** ("Altro…": ogni N
+mesi o anni), il **soggetto nuovo** scritto lì per lì nel modulo della voce (solo il nome, il resto in Clienti), il
+**riscontro dell'incasso** per le entrate (è la "quietanza" delle entrate: stesso ruolo, nome suo, col suo
+promemoria), i tributi riconoscibili nell'elenco (F24 · codice).
+
+Restano fuori, come prima: pagare dentro Wisper, le voci nel calendario per le altre app (`.ics`), un file di
+"Esporta tutto" per allegati, promemoria e dichiarazioni.

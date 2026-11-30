@@ -190,7 +190,9 @@ fun rottaCompito(rotta: String?): Boolean =
         rotta.startsWith("strumento-nuovo") || rotta.startsWith("incarico-nuovo/") || rotta.startsWith("incarico-lettera/") ||
         rotta.startsWith("collaboratore-nuovo") ||
         // Fase 8: l'importazione di clienti e fornitori, a passi come il rapportino.
-        rotta.startsWith("amm/importa-clienti"))
+        rotta.startsWith("amm/importa-clienti") ||
+        // 30/11/2026 (scadenziario.md): il modulo di una voce di Spese ed entrate (nuova o da cambiare).
+        rotta.startsWith("banche-voce-nuova") || rotta.startsWith("banche-voce-modifica/"))
 
 /** La sezione di una pagina interna: dice il nome piccolo accanto a "indietro" e il permesso che serve. */
 fun sezioneDiRotta(rotta: String?, base: Sezione): Sezione = when {

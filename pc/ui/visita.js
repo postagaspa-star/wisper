@@ -26,6 +26,8 @@
     { bersaglio: 'nav-attivita', titolo: 'Calendario', frase: 'Le cose da fare oggi, gli appuntamenti e la settimana di tutti sono qui.', serve: ['attivita', 1] },
     // Fase 3: Spese e trasferte (da leggere); i Rapportini più sotto.
     { bersaglio: 'nav-spese', titolo: 'Spese', frase: 'Scontrini, trasferte e rimborsi da fare stanno qui.', serve: ['spese', 1] },
+    // 30/11/2026: lo scadenziario si insegna qui, non con frasi fisse nelle sue pagine.
+    { bersaglio: 'nav-banche', titolo: 'Scadenze', frase: 'Spese ed entrate da seguire coi loro documenti: i soldi e i documenti hanno ognuno il suo stato.', serve: ['banche', 1] },
     // Fase 4: il fine mese vive in Da fatturare; poi la bozza, che emette il programma delle fatture.
     { bersaglio: 'nav-fatturazione', titolo: 'Fatture', frase: 'Quello che c\'è da fatturare, cliente per cliente. Fai clic su Fatture.', fai: true, serve: FATTURA },
     { bersaglio: 'da-fatturare', titolo: 'Da fatturare', frase: 'Qui vedi quanto c\'è di pronto: rapportini, spese e scadenze dei contratti.', serve: FATTURA },

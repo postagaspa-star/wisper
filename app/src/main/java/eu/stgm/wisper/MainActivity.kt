@@ -373,12 +373,16 @@ private fun Wisper(archivio: Archivio, attivita: ComponentActivity) {
                 "dashboard" -> { modulo = null; scope.launch { cassetto.close() }; aCasa() }
                 // Fase 3: la visita passa da Spese e trasferte (Nuova spesa) e dai Rapportini (07/11/2026: niente più timer).
                 // Fase 4: la visita passa da Fatturazione e da Banche e scadenze.
-                "fatturazione", "banche" -> {
+                "fatturazione", "banche", "banche-voci" -> {
                     modulo = null
                     scope.launch { cassetto.close() }
                     val s = if (p == "fatturazione") Sezione.FATTURAZIONE else Sezione.BANCHE
                     if (p == "fatturazione") eu.stgm.wisper.ui.RicordoFatture.segmento = eu.stgm.wisper.ui.SegmentoFatture.DA_FATTURARE
-                    else eu.stgm.wisper.ui.RicordoBanche.segmento = eu.stgm.wisper.ui.SegmentoBanche.SCADENZIARIO
+                    else if (p == "banche-voci") {
+                        // Spese ed entrate, su quello che resta da fare e senza la ricerca di prima.
+                        eu.stgm.wisper.ui.RicordoVoci.mostra(eu.stgm.wisper.rapportino.RegoleScadenze.Filtro.APERTE)
+                        eu.stgm.wisper.ui.RicordoBanche.segmento = eu.stgm.wisper.ui.SegmentoBanche.VOCI
+                    } else eu.stgm.wisper.ui.RicordoBanche.segmento = eu.stgm.wisper.ui.SegmentoBanche.SCADENZIARIO
                     mettiPila(s, emptyList())
                     sezioneNome = s.name
                     pagina = "sezioni"
@@ -956,6 +960,11 @@ private fun PaginaSezione(
         rotta == "fatture-scadenze" -> eu.stgm.wisper.ui.SchermataScadenzeCommesse(dati, nav)
         rotta.startsWith("ricevuta/") -> eu.stgm.wisper.ui.SchermataRicevuta(dati, nav, rotta.removePrefix("ricevuta/"))
         rotta == "banche-situazione" -> eu.stgm.wisper.ui.SchermataSituazione(dati, nav)
+        // 30/11/2026 (scadenziario.md): la scheda di una voce di Spese ed entrate, il suo modulo, una raccolta per la dichiarazione.
+        rotta == "banche-voce-nuova" -> eu.stgm.wisper.ui.SchermataModuloVoce(dati, nav, null)
+        rotta.startsWith("banche-voce-modifica/") -> eu.stgm.wisper.ui.SchermataModuloVoce(dati, nav, rotta.removePrefix("banche-voce-modifica/"))
+        rotta.startsWith("banche-voce/") -> eu.stgm.wisper.ui.SchermataVoce(dati, nav, rotta.removePrefix("banche-voce/"))
+        rotta.startsWith("banche-dichiarazione/") -> eu.stgm.wisper.ui.SchermataDichiarazione(dati, nav, rotta.removePrefix("banche-dichiarazione/"))
         rotta == "clienti" -> SchermataClienti(dati, nav)
         rotta == "soggetti-archiviati" -> SchermataSoggettiArchiviati(dati, nav)
         rotta.startsWith("cliente/") -> SchermataCliente(dati, nav, rotta.removePrefix("cliente/"))

@@ -54,6 +54,7 @@ import eu.stgm.wisper.rapportino.Agenda
 import eu.stgm.wisper.rapportino.Anagrafiche
 import eu.stgm.wisper.rapportino.Attivita
 import eu.stgm.wisper.rapportino.Moduli
+import eu.stgm.wisper.rapportino.RegoleScadenze
 import eu.stgm.wisper.rapportino.TipoAttivita
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -91,8 +92,15 @@ fun SchermataCalendario(dati: Dati, nav: Navigatore, giorno: String) {
     val scadenze = if (vedeScadenze) rememberLettura(meseVisto, 0) { dati.fase5.scadenzePeriodo(meseVisto.atDay(1).minusDays(7), meseVisto.atEndOfMonth().plusDays(7)) } else null
     val scadenzeAperte = (scadenze as? Lettura.Pronta)?.dato?.periodo.orEmpty().filter { it.stato == "aperta" }
     val scadenzeDelGiorno = scadenzeAperte.filter { it.data.take(10) == scelto.toString() }
-    // Anche le scadenze fanno il loro pallino nel giorno.
-    val scadenzePerGiorno: Map<String, Int> = scadenzeAperte.groupingBy { it.data.take(10) }.eachCount()
+    // Scadenziario di spese ed entrate (scadenziario.md): le voci nel loro giorno, per chi vede Banche e i soldi
+    // (`vede` di Banche chiede già i soldi). Lette da `scadenzeSoldi {segmento: tutte, da, a}`.
+    val vociL = if (perm.vede(Moduli.BANCHE)) rememberLettura("voci-$meseVisto", 0) { dati.fase4.scadenze.periodo(meseVisto.atDay(1).minusDays(7), meseVisto.atEndOfMonth().plusDays(7)) } else null
+    val vociPeriodo = (vociL as? Lettura.Pronta)?.dato.orEmpty().filter { !it.annullato }
+    val vociDelGiorno = vociPeriodo.filter { it.scadenza.take(10) == scelto.toString() }
+    val vociPerGiorno = RegoleScadenze.palliniCalendario(vociPeriodo)
+    // Anche le scadenze, e le voci ancora da pagare o da incassare, fanno il loro pallino nel giorno.
+    val scadenzePerGiorno: Map<String, Int> = (scadenzeAperte.groupingBy { it.data.take(10) }.eachCount().keys + vociPerGiorno.keys)
+        .associateWith { g -> scadenzeAperte.count { it.data.take(10) == g } + (vociPerGiorno[g] ?: 0) }
     // Fase 6 (fase6.md §6.5): le assenze sono una fascia sul giorno della persona ("Assente" per chi non vede il tipo),
     // quelle da approvare con "da approvare"; le chiusure dello studio su tutti. Lette da `assenze {da, a}`.
     val assenzeL = if (perm.vede(Moduli.PERSONE) && !dati.esempio) rememberLettura("assenze-$meseVisto", 0) { dati.fase6.assenzePeriodo(meseVisto.atDay(1).minusDays(7), meseVisto.atEndOfMonth().plusDays(7)) } else null
@@ -169,13 +177,24 @@ fun SchermataCalendario(dati: Dati, nav: Navigatore, giorno: String) {
                 }
             }
             SchedaElenco {
-                if (delGiorno.isEmpty() && scadenzeDelGiorno.isEmpty()) RigaCalma("Niente in calendario. Giornata libera.")
+                if (delGiorno.isEmpty() && scadenzeDelGiorno.isEmpty() && vociDelGiorno.isEmpty()) RigaCalma("Niente in calendario. Giornata libera.")
                 scadenzeDelGiorno.forEachIndexed { i, s ->
                     if (i > 0) LineaElenco()
                     RigaVoce("Scadenza: " + s.titolo, sotto = listOf(s.cliente.ifBlank { "Studio" }, s.impianto).filter { it.isNotBlank() }.joinToString(" · "),
                         icona = Icone.bandiera, onClick = { nav.vai("scadenza/${s.id}") })
                 }
-                if (scadenzeDelGiorno.isNotEmpty() && delGiorno.isNotEmpty()) LineaElenco()
+                // Le voci di spese ed entrate: l'icona e la prima parola dicono se si paga o si incassa; il tocco apre la scheda.
+                vociDelGiorno.forEachIndexed { i, v ->
+                    if (i > 0 || scadenzeDelGiorno.isNotEmpty()) LineaElenco()
+                    RigaVoce(
+                        RegoleScadenze.titoloCalendario(v), sotto = RegoleScadenze.sottoCalendario(v),
+                        icona = if (v.entrata) Icone.entrata else Icone.banca,
+                        titoloColore = if (v.aperta) c.testo else c.tenue,
+                        fine = if (v.scaduto) ({ PillolaSegnale(RegoleScadenze.segnaleSoldi(v)) }) else null,
+                        onClick = { nav.vai("banche-voce/${v.id}") },
+                    )
+                }
+                if ((scadenzeDelGiorno.isNotEmpty() || vociDelGiorno.isNotEmpty()) && delGiorno.isNotEmpty()) LineaElenco()
                 val pezzi = Agenda.giornata(delGiorno)
                 pezzi.forEachIndexed { i, p ->
                     if (i > 0) LineaElenco()

@@ -688,7 +688,7 @@
       preventivi: 'Apri i preventivi', preventivo: 'Apri il preventivo', attivita: 'Apri le attività', calendario: 'Apri il calendario',
       spese: 'Apri le spese',
       fattura: 'Apri la fattura', fatture: 'Apri le fatture', ricevute: 'Apri le ricevute', ricevuta: 'Apri la ricevuta', scadenziario: 'Apri lo scadenziario',
-      movimenti: 'Apri i movimenti', impegni: 'Apri i tributi', conti: 'Apri i conti', situazione: 'Apri la situazione',
+      movimenti: 'Apri i movimenti', impegni: 'Apri spese ed entrate', voce: 'Apri la voce', dichiarazione: 'Apri la raccolta', conti: 'Apri i conti', situazione: 'Apri la situazione',
       // fase 5
       ticket: 'Apri il ticket', tickets: 'Apri i ticket', contratto: 'Apri il contratto', documento: 'Apri il documento', documenti: 'Apri i documenti',
       scadenza: 'Apri la scadenza', impianto: "Apri l'impianto",
