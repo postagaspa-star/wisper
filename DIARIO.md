@@ -112,6 +112,10 @@ dell'assicurazione dall'inizio alla fine); sull'emulatore lo stesso esempio, un'
 l'annulla dopo un pagamento, una foto allegata, la raccolta col pacchetto, la notifica che apre la scheda, in chiaro e
 in scuro. Non provato: i telefoni veri e il computer di Manuel.
 
+**Versione:** [v1.6.0](https://github.com/postagaspa-star/wisper/releases/tag/v1.6.0) (telefono codice 26, computer
+1.6.0), pubblicata alle 15:04; il NAS la annuncia alle app dalle 15:08. Il server 0.16.0 è sul NAS dalle 14:58. Accordo:
+[docs/gestionale/scadenziario.md](docs/gestionale/scadenziario.md).
+
 <a id="v1-5-1"></a>
 ## 21 novembre 2026 · 1.5.1, server 0.15.4 · Le ore non sono più obbligatorie, la tariffa può essere zero, il progetto si sceglie come la commessa
 
