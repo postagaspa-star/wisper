@@ -15,6 +15,7 @@
 
 const { Rifiuto, testo, numero, numeroONull, centesimi, adesso, oggi, dataIso, dataDaIso, dataOraIso } = require('../utili');
 const C = require('../conti');
+const F = require('../fiscalita');
 const { diverso } = require('./ore');
 
 const si = v => v === true || v === 1 || v === '1' || v === 'true';
@@ -34,8 +35,10 @@ const giorniTra = (da, a) => Math.round((Date.parse(a + 'T12:00:00') - Date.pars
 /** Il motivo con cui Wisper toglie una sua proposta che non serve piu' (una tolta dalla persona ha il suo). */
 const MOTIVO_AUTO = 'proposta di Wisper che non serve più';
 /** 29/11/2026 (scadenziario.md): i campi della voce uguali in ogni periodo di una serie, e quelli di un periodo solo. */
-const CAMPI_SERIE = ['categoria', 'dettagli', 'commessa_id', 'beneficiario', 'iban', 'causale', 'link_pagamento'];
-const SOLO_PERIODO = ['avviso_pagopa', 'fattura_id', 'ricevuta_id'];
+// 30/11/2026 (fiscalita.md): sezione e tipologia sono della serie; anno di riferimento, data del documento e pagamento
+// senza la banca sono di un periodo.
+const CAMPI_SERIE = ['categoria', 'dettagli', 'commessa_id', 'beneficiario', 'iban', 'causale', 'link_pagamento', 'sezione', 'tipologia'];
+const SOLO_PERIODO = ['avviso_pagopa', 'fattura_id', 'ricevuta_id', 'anno_riferimento', 'data_documento', 'pagato_fuori', 'pagato_fuori_il'];
 const ultime = iban => (testo(iban) ? testo(iban).replace(/\s/g, '').slice(-4) : '');
 
 /** "ogni mese", "ogni 3 mesi", "ogni anno". */
@@ -272,7 +275,8 @@ module.exports = {
     }
     const i = this.db.riga('SELECT * FROM impegni WHERE id = ?', id);
     if (!i || i.annullato === 1) throw new Rifiuto('Impegno ' + id + ' non trovato');
-    return { residuo: i.importo === null ? null : Math.max(0, centesimi(numero(i.importo) - altri)), etichetta: 'L\'impegno «' + i.descrizione + '»', verbo: 'da pagare', riga: i };
+    // 30/11/2026 (fiscalita.md): conta anche quello pagato senza la banca.
+    return { residuo: i.importo === null ? null : Math.max(0, centesimi(numero(i.importo) - altri - numero(i.pagato_fuori))), etichetta: 'L\'impegno «' + i.descrizione + '»', verbo: 'da pagare', riga: i };
   },
 
   /** Controlla e scrive gli abbinamenti di un movimento (l'elenco intero). */
@@ -305,6 +309,7 @@ module.exports = {
       this.db.esegui('DELETE FROM movimento_abbinamenti WHERE id = ?', a.id);
       this.annota('movimento_abbinamenti', a.id, Object.assign({}, a), null, 'tolto');
     }
+    const impegniToccati = new Set(vecchi.filter(a => a.impegno_id).map(a => a.impegno_id).concat(nuovi.filter(a => a.tipo === 'impegno').map(a => a.id)));
     for (const a of nuovi) {
       this.inserisci('movimento_abbinamenti', { movimento_id: mov.id, [a.tipo + '_id']: a.id, importo: a.importo, creato: adesso() });
       // Un impegno senza importo prende quello pagato; una proposta pagata e' confermata.
@@ -316,6 +321,8 @@ module.exports = {
         if (Object.keys(v).length) this.aggiorna('impegni', i.id, Object.assign(v, { modificato: adesso() }), 'id', 'pagato');
       }
     }
+    // 30/11/2026 (fiscalita.md): una tassa pagata aspetta la quietanza; tolto il pagamento non la aspetta piu'.
+    for (const id of impegniToccati) this.ricontrollaQuietanza(id);
   },
 
   /**
@@ -408,6 +415,9 @@ module.exports = {
       const voce = this.rigaImpegno(id);
       const doc = voce.annullato === 1 ? null : this.documentoDellaVoce(voce);
       if (doc) return this.pagaVoceCollegata(voce, doc, d);
+      // 30/11/2026 (fiscalita.md §4): una voce di Fiscalita' si paga senza la banca: una data, niente conto ne' movimento
+      // (il conto e la modalita' che mandano le app di prima si ignorano).
+      if (voce.sezione && voce.annullato !== 1) return this.pagaFuoriBanca(voce, d);
     }
     const r = this.residuoDi(tipo, id);
     if (r.residuo !== null && !(r.residuo > 0)) throw new Rifiuto(r.etichetta + ' è già pagat' + (tipo === 'impegno' ? 'o' : 'a'));
@@ -502,11 +512,14 @@ module.exports = {
     const motivo = testo(d.motivo);
     if (!motivo) throw new Rifiuto('Motivo: scrivi perché lo annulli');
     if (m.annullato === 1) return { ok: true, movimento: this.movimentoDaRiga(m) };
+    const impegniToccati = [];
     for (const a of this.db.righe('SELECT * FROM movimento_abbinamenti WHERE movimento_id = ?', m.id)) {
       this.db.esegui('DELETE FROM movimento_abbinamenti WHERE id = ?', a.id);
       this.annota('movimento_abbinamenti', a.id, Object.assign({}, a), null, 'movimento annullato: ' + motivo);
+      if (a.impegno_id) impegniToccati.push(a.impegno_id);
     }
     this.aggiorna('movimenti', m.id, { annullato: 1, motivo, modificato: adesso() }, 'id', 'movimento annullato: ' + motivo);
+    for (const id of impegniToccati) this.ricontrollaQuietanza(id);
     this.aggiornaProposte();
     return { ok: true, movimento: this.movimentoDaRiga(this.rigaMovimento(m.id)) };
   },
@@ -514,8 +527,14 @@ module.exports = {
   // ------------------------------------------------------------------ impegni: tributi, F24, rate (§10.5)
 
   /** Quanto e' stato pagato con movimenti abbinati proprio a questo impegno. */
-  pagatoSuoImpegno(id) {
+  pagatoConMovimenti(id) {
     return centesimi(this.db.riga('SELECT COALESCE(SUM(a.importo), 0) s FROM movimento_abbinamenti a JOIN movimenti m ON m.id = a.movimento_id WHERE m.annullato = 0 AND a.impegno_id = ?', id).s);
+  },
+
+  /** Quanto e' stato pagato di suo: coi movimenti abbinati e, in Fiscalita' (30/11/2026), senza la banca. */
+  pagatoSuoImpegno(id, riga) {
+    const i = riga && riga.pagato_fuori !== undefined ? riga : this.db.riga('SELECT pagato_fuori FROM impegni WHERE id = ?', id);
+    return centesimi(this.pagatoConMovimenti(id) + numero(i ? i.pagato_fuori : 0));
   },
 
   /**
@@ -534,7 +553,8 @@ module.exports = {
     // Una voce collegata senza importo suo prende quello del documento (i soldi sono quelli).
     const doc = i0.fattura_id || i0.ricevuta_id ? this.documentoDellaVoce(i0) : null;
     const i = doc && i0.importo === null ? Object.assign({}, i0, { importo: doc.totale }) : i0;
-    const pagato = centesimi(this.pagatoSuoImpegno(i.id) + (doc ? doc.pagato : 0));
+    const conMovimenti = this.pagatoConMovimenti(i.id);
+    const pagato = centesimi(conMovimenti + numero(i.pagato_fuori) + (doc ? doc.pagato : 0));
     const ric = i.ricorrenza_id ? this.db.riga('SELECT * FROM ricorrenze WHERE id = ?', i.ricorrenza_id) : null;
     const conto = i.conto_id ? this.db.riga('SELECT * FROM conti WHERE id = ?', i.conto_id) : null;
     const soggetto = i.soggetto_id ? this.db.riga('SELECT nome FROM soggetti WHERE id = ?', i.soggetto_id) : null;
@@ -558,6 +578,8 @@ module.exports = {
       ...this.extraImpegno(i, stato),
       // 30/11/2026: da dove vengono i soldi di una voce collegata ('' = dalla voce stessa).
       soldiDi: doc ? doc.tipo : '',
+      // 30/11/2026 (fiscalita.md): la sezione di Fiscalita' coi campi della mappa e il pagamento senza la banca.
+      ...this.campiFiscali(i, { pagato, conMovimenti, doc }),
     };
   },
 
@@ -592,11 +614,15 @@ module.exports = {
     if (TIPI_IMPEGNO.indexOf(v.tipo) < 0) throw new Rifiuto('Tipo: f24, tributo, rata o altro');
     v.verso = x.verso !== undefined ? testo(x.verso) || 'uscita' : p.verso || 'uscita';
     if (['entrata', 'uscita'].indexOf(v.verso) < 0) throw new Rifiuto('Entrata o uscita?');
+    // 30/11/2026 (fiscalita.md): prima la sezione di Fiscalita' coi suoi campi: descrizione e scadenza ne dipendono.
+    Object.assign(v, this.valoriFiscali(x, prima, v));
     v.descrizione = x.descrizione !== undefined ? testo(x.descrizione) : p.descrizione || '';
+    if (!v.descrizione && v.sezione) v.descrizione = F.descrizioneProposta(v.sezione, v.categoria, v.tipologia, v.anno_riferimento);
     if (!v.descrizione) throw new Rifiuto('Descrizione: scrivi cosa si paga');
     v.codice = x.codice !== undefined ? testo(x.codice) : p.codice || '';
     v.scadenza = x.scadenza !== undefined ? (testo(x.scadenza) ? dataDaIso(x.scadenza) : '') : p.scadenza || '';
-    if (!v.scadenza) throw new Rifiuto('Scadenza: scrivi quando');
+    if (!v.scadenza && v.sezione) v.scadenza = v.data_documento || (testo(x.dataPagamento) ? dataDaIso(x.dataPagamento) : '');
+    if (!v.scadenza) throw new Rifiuto(v.sezione ? 'Data del documento: scrivi quando' : 'Scadenza: scrivi quando');
     if (x.importo !== undefined) {
       v.importo = vuoto(x.importo) ? null : centesimi(numero(x.importo));
       if (v.importo !== null && v.importo < 0) throw new Rifiuto('Importo: non può essere negativo');
@@ -610,6 +636,8 @@ module.exports = {
     v.note = x.note !== undefined ? testo(x.note) : p.note || '';
     // 29/11/2026: i campi dello scadenziario (azioni/scadenziario.js).
     Object.assign(v, this.valoriVoceScadenza(x, prima, v));
+    // 30/11/2026 (fiscalita.md §6): una spesa gia' pagata si registra in una volta, con la data del pagamento.
+    Object.assign(v, this.valoriPagamentoFuori(x, prima, v));
     return v;
   },
 
@@ -635,6 +663,10 @@ module.exports = {
       const ora = adesso();
       const extra = {};
       for (const k of CAMPI_SERIE) if (m[k] !== undefined) extra[k] = m[k];
+      if ((m.verso || 'uscita') === 'uscita') {
+        if (!extra.sezione) Object.assign(extra, F.riconosci({ tipo: m.tipo, categoria: m.categoria, descrizione: m.descrizione, codice: m.codice }));
+        extra.anno_riferimento = F.annoDi(g);
+      }
       const nuovo = this.inserisci('impegni', Object.assign({
         tipo: m.tipo || 'tributo', verso: m.verso || 'uscita', descrizione: m.descrizione || '', codice: m.codice || '', scadenza: g,
         importo: m.importo === undefined ? null : m.importo, conto_id: m.conto_id || null, soggetto_id: m.soggetto_id || '', ricorrenza_id: ric.id,
@@ -781,7 +813,8 @@ module.exports = {
   togliImpegno(d) {
     const i = this.rigaImpegno(d.id);
     if (i.annullato === 1) return { ok: true, impegno: this.impegnoDaRiga(i), tolti: 0 };
-    if (this.pagatoSuoImpegno(i.id) > 0) throw new Rifiuto('L\'impegno ha già dei pagamenti: annulla prima il movimento');
+    if (this.pagatoConMovimenti(i.id) > 0) throw new Rifiuto('L\'impegno ha già dei pagamenti: annulla prima il movimento');
+    if (numero(i.pagato_fuori) > 0) throw new Rifiuto('«' + i.descrizione + '» è segnata pagata: togli prima il pagamento');
     const motivo = testo(d.motivo) || 'tolto';
     const per = testo(d.perRicorrenza) || 'questa';
     if (['questa', 'future', 'tutte'].indexOf(per) < 0) throw new Rifiuto('Quali: questa, future o tutte');
@@ -808,7 +841,8 @@ module.exports = {
     const ora = adesso();
     if (!gia) {
       if (!(v.importo > 0)) return;
-      this.inserisci('impegni', Object.assign({ origine, periodo, verso: 'uscita', confermato: 0, conto_id: null, soggetto_id: '', note: '', creato: ora, modificato: ora }, v), 'id', 'proposta di Wisper');
+      this.inserisci('impegni', Object.assign({ origine, periodo, verso: 'uscita', confermato: 0, conto_id: null, soggetto_id: '', note: '', creato: ora, modificato: ora,
+        sezione: 'tasse', categoria: origine === 'bollo' ? 'bolli' : 'altri_pagamenti', anno_riferimento: F.annoDi(periodo + '-') || null }, v), 'id', 'proposta di Wisper');
       return;
     }
     if (gia.confermato === 1) return;
@@ -936,7 +970,7 @@ module.exports = {
         tipo: 'impegno', id: i.id, data: i.scadenza, verso: i.verso, titolo: i.descrizione,
         dettaglio: [i.codice ? 'codice ' + i.codice : '', x.ripete, x.importoDaScrivere ? 'importo da scrivere' : ''].filter(Boolean).join(' · '),
         importo: x.daPagare, stato: x.proposta ? 'proposto' : (x.pagato > 0 ? 'in_parte' : 'previsto'), proposta: x.proposta, idConto: i.conto_id || null,
-        importoDaScrivere: x.importoDaScrivere,
+        importoDaScrivere: x.importoDaScrivere, sezione: i.sezione || '',
       });
     }
     return righe;

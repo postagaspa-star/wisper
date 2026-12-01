@@ -541,6 +541,8 @@ for (const parte of ['anagrafiche', 'rapportini', 'file', 'accesso', 'amministra
   'km',
   // 29/11/2026: lo scadenziario di spese ed entrate coi documenti (docs/gestionale/scadenziario.md). Dopo banche:
   // salvaImpegno qui avvolge salvaImpegnoBase di banche.js.
-  'scadenziario']) {
+  'scadenziario',
+  // 30/11/2026: Fiscalita' (docs/gestionale/fiscalita.md): spese personali, pagamenti e tasse, la dichiarazione per anno.
+  'fiscalita']) {
   Object.assign(Wisper.prototype, require('./azioni/' + parte));
 }

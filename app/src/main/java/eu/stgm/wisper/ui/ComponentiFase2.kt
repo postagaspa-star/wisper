@@ -184,6 +184,8 @@ internal fun CampoQuando(
     onTogli: (() -> Unit)? = null,
     errore: String? = null,
     icona: androidx.compose.ui.graphics.vector.ImageVector = Icone.calendario,
+    /** Quello che si legge quando non c'e' il valore ("non pagata"). */
+    vuoto: String = "—",
 ) {
     val c = W.colori
     Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -195,7 +197,7 @@ internal fun CampoQuando(
                 .semantics(mergeDescendants = true) { contentDescription = "$etichetta: ${valore ?: "nessuna"}" },
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(valore ?: "—", style = Testi.testoGrande, color = if (valore != null) c.testo else c.moltoTenue, modifier = Modifier.weight(1f), maxLines = 1)
+            Text(valore ?: vuoto, style = Testi.testoGrande, color = if (valore != null) c.testo else c.moltoTenue, modifier = Modifier.weight(1f), maxLines = 1)
             if (valore != null && onTogli != null) {
                 Box(
                     Modifier.size(44.dp).clip(CircleShape).clickable(onClick = onTogli).semantics { contentDescription = "Togli $etichetta" },

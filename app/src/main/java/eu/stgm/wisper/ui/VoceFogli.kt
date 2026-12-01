@@ -432,7 +432,7 @@ internal fun FoglioRichiama(dati: Dati, v: VoceScadenza, allegato: AllegatoVoce?
     var inCorso by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         dati.fase4.scadenze.raccolte().onSuccess { l -> aperte = l.filter { !it.consegnata }; scelta = aperte?.firstOrNull()?.id.orEmpty() }
-            .onFailure { aperte = emptyList(); errore = spiegaErrore2(it, "Le raccolte non si leggono: riprova") }
+            .onFailure { aperte = emptyList(); errore = spiegaErrore2(it, "Le dichiarazioni non si leggono: riprova") }
     }
     FoglioDalBasso(onChiudi) {
         Text("Da richiamare per la dichiarazione", style = Testi.titoloScheda, color = c.testo)
@@ -441,10 +441,10 @@ internal fun FoglioRichiama(dati: Dati, v: VoceScadenza, allegato: AllegatoVoce?
             if (aperte == null) Segnaposto(64.dp)
             aperte?.forEach { r -> SceltaGrande(r.nome, scelta == r.id, { scelta = r.id; errore = null }, sotto = RegoleScadenze.rigaRaccolta(r)) }
             if (aperte != null) {
-                SceltaGrande("Una raccolta nuova", scelta.isBlank(), { scelta = ""; errore = null })
+                SceltaGrande("Un altro anno", scelta.isBlank(), { scelta = ""; errore = null })
                 if (scelta.isBlank()) {
-                    CampoTesto(anno, { anno = it.filter(Char::isDigit).take(4); errore = null }, "Anno d'imposta", Modifier.fillMaxWidth(), tastiera = KeyboardType.Number)
-                    RegoleScadenze.leggiAnno(anno)?.let { Text("Nasce «" + RegoleScadenze.nomeRaccolta(it) + "»", style = Testi.secondario, color = c.tenue) }
+                    CampoTesto(anno, { anno = it.filter(Char::isDigit).take(4); errore = null }, "Anno dei redditi", Modifier.fillMaxWidth(), tastiera = KeyboardType.Number)
+                    RegoleScadenze.leggiAnno(anno)?.let { Text(RegoleScadenze.nomeRaccolta(it), style = Testi.secondario, color = c.tenue) }
                 }
             }
             CampoTesto(note, { note = it }, "Note per il commercialista", Modifier.fillMaxWidth(), righe = 2)
@@ -453,7 +453,7 @@ internal fun FoglioRichiama(dati: Dati, v: VoceScadenza, allegato: AllegatoVoce?
         }
         PulsantePrincipale(if (inCorso) "Salvo…" else "Salva", {
             if (inCorso) return@PulsantePrincipale
-            val a = if (scelta.isBlank()) RegoleScadenze.leggiAnno(anno) ?: run { errore = "Anno d'imposta: scrivi l'anno"; return@PulsantePrincipale } else null
+            val a = if (scelta.isBlank()) RegoleScadenze.leggiAnno(anno) ?: run { errore = "Anno dei redditi: scrivi l'anno"; return@PulsantePrincipale } else null
             inCorso = true
             scope.launch {
                 dati.fase4.scadenze.richiama(v.id, scelta, a, note, verifica, allegato?.id.orEmpty())

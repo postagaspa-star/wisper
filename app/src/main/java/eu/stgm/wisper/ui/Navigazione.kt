@@ -80,6 +80,9 @@ enum class Sezione(val nome: String, val fondo: Long, val tratto: Long, disegno:
     SPESE("Spese", 0xFFFFE4DE, 0xFFB93815, "M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6M9 16h3", Moduli.SPESE),
     FATTURAZIONE("Fatture", 0xFFD9F4FA, 0xFF0E7090, "M6 3h12v18H6zM9 8h6M9 12h6M9 16h4", Moduli.FATTURAZIONE),
     BANCHE("Banche", 0xFFDDF3EF, 0xFF107569, "M3 10l9-6 9 6M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18", Moduli.BANCHE),
+    // 30/11/2026 (fiscalita.md): spese personali, pagamenti e tasse, dichiarazione dei redditi; subito dopo Banche, ocra,
+    // un cerchio col per cento. Non e' un modulo del server: si vede (e si spegne) con Banche ([accesa]).
+    FISCALITA("Fiscalità", 0xFFFBEFD5, 0xFF8A5A00, "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18M9 15l6-6M9.5 9.5h.01M14.5 14.5h.01", Moduli.FISCALITA),
     // Fase 6 (fase6.md §12): Persone dopo Banche, Mezzi dopo Ticket, Collaboratori dopo Mezzi.
     PERSONE("Persone", 0xFFFCE7F6, 0xFFC11574, "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8M5 20a7 7 0 0 1 14 0", Moduli.PERSONE),
     DOCUMENTI("Documenti", 0xFFEAECF0, 0xFF344054, "M3 6h6l2 2h10v11H3z", Moduli.DOCUMENTI),
@@ -107,11 +110,13 @@ enum class Sezione(val nome: String, val fondo: Long, val tratto: Long, disegno:
         when (this) {
             SERVIZI -> Moduli.CHI_VEDE_SERVIZI.any { p.vede(it) && it !in spente }
             MODELLI -> Moduli.CHI_VEDE_MODELLI.any { p.vede(it) && it !in spente }
+            // La Fiscalità non ha un permesso suo: c'è per chi vede Banche (e i soldi), finché la funzione Banche è accesa.
+            FISCALITA -> p.vedeFiscalita && Moduli.BANCHE !in spente
             else -> p.vede(modulo) && modulo !in spente
         }
 
     /** Il ruolo puo' aprire le pagine della voce (senza guardare le funzioni spente). */
-    fun vista(p: Permessi): Boolean = when (this) { SERVIZI -> p.vedeServizi; MODELLI -> p.vedeModelli; else -> p.vede(modulo) }
+    fun vista(p: Permessi): Boolean = when (this) { SERVIZI -> p.vedeServizi; MODELLI -> p.vedeModelli; FISCALITA -> p.vedeFiscalita; else -> p.vede(modulo) }
 }
 
 /** I segmenti della sezione Rapportini, come sul computer. */
@@ -192,7 +197,9 @@ fun rottaCompito(rotta: String?): Boolean =
         // Fase 8: l'importazione di clienti e fornitori, a passi come il rapportino.
         rotta.startsWith("amm/importa-clienti") ||
         // 30/11/2026 (scadenziario.md): il modulo di una voce di Spese ed entrate (nuova o da cambiare).
-        rotta.startsWith("banche-voce-nuova") || rotta.startsWith("banche-voce-modifica/"))
+        rotta.startsWith("banche-voce-nuova") || rotta.startsWith("banche-voce-modifica/") ||
+        // 30/11/2026 (fiscalita.md): il modulo di una spesa personale o di un pagamento (nuovo o da cambiare).
+        rotta.startsWith("fiscalita-voce-nuova") || rotta.startsWith("fiscalita-voce-modifica/"))
 
 /** La sezione di una pagina interna: dice il nome piccolo accanto a "indietro" e il permesso che serve. */
 fun sezioneDiRotta(rotta: String?, base: Sezione): Sezione = when {
@@ -216,6 +223,8 @@ fun sezioneDiRotta(rotta: String?, base: Sezione): Sezione = when {
     // Fase 4: fatture, ricevute, importazione; banche e situazione.
     rotta.startsWith("fattur") || rotta.startsWith("ricevut") -> Sezione.FATTURAZIONE
     rotta.startsWith("banche") -> Sezione.BANCHE
+    // 30/11/2026 (fiscalita.md): le schede e i moduli di spese personali, pagamenti e tasse, e la dichiarazione dei redditi.
+    rotta.startsWith("fiscalita") -> Sezione.FISCALITA
     // Fase 5: ticket, impianti e contratti di assistenza; documenti, scadenze, lettere e testi dei modelli.
     rotta.startsWith("ticket") || rotta.startsWith("impianto/") || rotta.startsWith("contratto-ca") -> Sezione.TICKET
     rotta.startsWith("document") || rotta.startsWith("scadenz") || rotta.startsWith("lettera") || rotta.startsWith("modello-testi") -> Sezione.DOCUMENTI

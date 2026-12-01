@@ -139,11 +139,13 @@ fun SchermataVoce(dati: Dati, nav: Navigatore, id: String) {
     // L'ultima scheda buona: molte scritture la restituiscono già aggiornata, senza rileggere.
     var scheda by remember(id) { mutableStateOf<SchedaVoce?>(null) }
     LaunchedEffect(lettura) { (lettura as? Lettura.Pronta)?.let { scheda = it.dato } }
+    // Una spesa o una tassa ha la sua scheda in Fiscalità: un collegamento di prima che porta qui la apre là.
+    LaunchedEffect(scheda?.voce?.id) { scheda?.voce?.let { v -> if (v.fiscale) { nav.indietro(); nav.vai("fiscalita-voce/${v.id}") } } }
     var foglio by remember { mutableStateOf<FoglioVoce?>(null) }
     var carico by remember { mutableStateOf(false) }
     // Il ruolo scelto per il documento che si sta per scattare o scegliere: resta mentre la fotocamera è davanti.
     var ruoloScelto by rememberSaveable { mutableStateOf("") }
-    val s = scheda
+    val s = scheda?.takeIf { !it.voce.fiscale }
     val oggi = LocalDate.now()
 
     /** Dopo una scrittura: l'elenco si rilegge quando ci si torna; la scheda è quella arrivata, o si rilegge. */
@@ -271,7 +273,7 @@ fun SchermataVoce(dati: Dati, nav: Navigatore, id: String) {
                             if (i > 0) LineaElenco()
                             val nome = v.dichiarazioni.firstOrNull { it.idVoce == d.id }?.nome.orEmpty().ifBlank { "Dichiarazione" }
                             Column(
-                                Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(RoundedCornerShape(12.dp)).clickable { nav.vai("banche-dichiarazione/${d.idDichiarazione}") }.padding(vertical = 8.dp),
+                                Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(RoundedCornerShape(12.dp)).clickable { nav.vai("fiscalita-dichiarazione/id-${d.idDichiarazione}") }.padding(vertical = 8.dp),
                                 verticalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
                                 Text(nome, style = Testi.forte, color = c.testo)
@@ -335,7 +337,7 @@ fun SchermataVoce(dati: Dati, nav: Navigatore, id: String) {
         when (f) {
             FoglioVoce.Menu -> FoglioDalBasso(chiudi) {
                 Text(v.descrizione, style = Testi.titoloScheda, color = c.testo, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                VoceMenu(Icone.matita, "Cambia la voce", { foglio = null; nav.vai("banche-voce-modifica/${v.id}") })
+                VoceMenu(Icone.matita, if (v.entrata) "Cambia l'entrata" else "Cambia la voce", { foglio = null; nav.vai("banche-voce-modifica/${v.id}") })
                 if (v.importoDaScrivere && v.aperta) VoceMenu(Icone.matita, "Scrivi l'importo", { foglio = FoglioVoce.Importo })
                 VoceMenu(Icone.graffetta, "Allega un documento", { foglio = FoglioVoce.Allega("") })
                 VoceMenu(Icone.scudo, "Da richiamare per la dichiarazione", { foglio = FoglioVoce.Richiama(null) })
@@ -416,7 +418,7 @@ private fun TestataVoce(v: VoceScadenza, oggi: LocalDate, scrive: Boolean, onImp
 
 /** Una sezione della scheda: il nome e una scheda grigia senza bordo. */
 @Composable
-private fun SezioneVoce(titolo: String, senzaMargine: Boolean = false, contenuto: @Composable ColumnScope.() -> Unit) {
+internal fun SezioneVoce(titolo: String, senzaMargine: Boolean = false, contenuto: @Composable ColumnScope.() -> Unit) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         TitoloSezione(titolo)
         if (senzaMargine) SchedaElenco(contenuto = contenuto) else Scheda(orizzontale = 16.dp, verticale = 14.dp, spazio = 10.dp, contenuto = contenuto)
@@ -454,13 +456,13 @@ private fun RigaQuietanza(s: SchedaVoce, scrive: Boolean, onAllega: () -> Unit, 
 
 /** Un documento: tocco = si apre; i tre puntini per cambiarne il ruolo, richiamarlo, toglierlo. */
 @Composable
-private fun RigaAllegato(a: AllegatoVoce, entrata: Boolean, onApri: () -> Unit, onMenu: (() -> Unit)?) {
+internal fun RigaAllegato(a: AllegatoVoce, entrata: Boolean, onApri: () -> Unit, onMenu: (() -> Unit)?, conRuolo: Boolean = true) {
     val c = W.colori
     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(RoundedCornerShape(12.dp)).clickable(onClick = onApri), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Icon(if (a.mime.startsWith("image/")) Icone.immagine else Icone.documento, null, tint = c.tenue, modifier = Modifier.size(20.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(RegoleScadenze.nomeFileInRiga(a.nome), style = Testi.forte, color = c.testo, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            PillolaSegnale(Segnale(a.ruoloNome.ifBlank { RegoleScadenze.nomeRuolo(a.ruolo, entrata) }, RegoleScadenze.coloreRuolo(a.ruolo)))
+            if (conRuolo) PillolaSegnale(Segnale(a.ruoloNome.ifBlank { RegoleScadenze.nomeRuolo(a.ruolo, entrata) }, RegoleScadenze.coloreRuolo(a.ruolo)))
         }
         if (onMenu != null) Box(
             Modifier.size(48.dp).clip(CircleShape).clickable(onClick = onMenu).semantics { contentDescription = "Azioni di ${a.nome}" },

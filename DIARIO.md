@@ -11,6 +11,7 @@ mai dati veri di clienti.
 
 | Data | Versione | In breve |
 |------|----------|----------|
+| 01/12/2026 | 1.7.0, server 0.17.0 | [Fiscalità: spese personali, pagamenti e tasse, la dichiarazione dei redditi anno per anno](#v1-7-0) |
 | 30/11/2026 | 1.6.0, server 0.16.0 | [Lo scadenziario di spese ed entrate coi documenti, la quietanza attesa, la raccolta per la dichiarazione](#v1-6-0) |
 | 21/11/2026 | 1.5.1, server 0.15.4 | [Le ore non sono più obbligatorie, la tariffa può essere zero, il progetto si sceglie come la commessa](#v1-5-1) |
 | 17/11/2026 | 1.5.0 | [I modelli dei documenti coi loro codici; il rapportino di una commessa con la descrizione del progetto](#v1-5-0) |
@@ -58,6 +59,72 @@ mai dati veri di clienti.
 | marzo–giugno 2026 | prima del repository | [Le prime versioni](#prima) |
 
 ---
+
+<a id="v1-7-0"></a>
+## 1 dicembre 2026 · 1.7.0, server 0.17.0 · Fiscalità: spese personali, pagamenti e tasse, la dichiarazione dei redditi anno per anno
+
+**Perché.** Vista la 1.6.0, Andrea: "Mio padre mi ha detto che però lui vorrebbe le Quietanze in un sistema a parte
+dalle banche, anche perché non ha senso. E già che ci siamo, secondo me è ottimo creare una sezione per la
+Dichiarazione dei Redditi a parte, prendendo come spunto la sua struttura su FlexTax". Manuel ha disegnato una mappa:
+com'è fatto FlexTax, com'è fatto Wisper oggi e le funzionalità che vuole, con un'area Fiscalità e, per ogni voce, i
+campi nell'ordine in cui li vuole scrivere. La mappa è il requisito.
+
+**Cosa cambia.**
+
+- **Una voce nuova nel menu, Fiscalità**, subito dopo Banche, con tre parti: **Spese personali**, **Pagamenti e
+  tasse**, **Dichiarazione dei redditi**. La vede chi vede Banche e i soldi. "Spese ed entrate" e "Dichiarazioni" non
+  sono più dentro Banche.
+- **I campi sono quelli della mappa, nel suo ordine**: Categoria, Anno di riferimento, Tipologia, Descrizione,
+  Importo, Data documento col documento (e la scadenza periodica), Data pagamento con la quietanza. Le categorie sono
+  elenchi fissi: tredici per le spese personali (da "Altri oneri deducibili" a "Spese sanitarie presenti in Tessera
+  Sanitaria"); per i pagamenti F24 pagamento bolli, Dichiarazione dei redditi (con le sue rate e versamenti), Tassa
+  Albo professionale, TARI, Liquidazione IVA (coi trimestri), IMU (acconto, saldo). La descrizione può restare vuota:
+  Wisper la propone da categoria, tipologia e anno.
+- **Si paga senza banca.** "Segna pagata" chiede solo la data e l'importo: niente conto, niente "come". Se era uno
+  sbaglio, "Non è pagata" è lì nella scheda. Una spesa già pagata si scrive in una volta sola, con la data del
+  pagamento nel modulo. I saldi di Banche cambiano solo coi movimenti scritti in Banche.
+- **La quietanza.** Una tassa pagata la aspetta da sola: resta fra le cose da fare con "Manca la quietanza" finché
+  non la si allega o non si dice "Non serve". Una spesa personale la aspetta solo se lo si chiede.
+- **La dichiarazione dei redditi è una pagina per anno** ("Dichiarazione 2027 · redditi 2026") con le nove parti di
+  FlexTax: Sintesi, Dati generali, Altri dati, Altri redditi, Immobili, Sintesi entrate, Spese personali, Sintesi F24,
+  Crediti imposta. Spese e pagamenti ci entrano da soli per anno di riferimento, senza richiamarli a mano; le entrate
+  vengono dalle parcelle; le cinque parti libere hanno lo stato (Da fare, Fatto, Non mi riguarda), le note per il
+  commercialista e i documenti. "Scarica documenti e riepilogo" fa lo ZIP con una cartella per parte.
+- **Banche** tiene lo Scadenziario di cassa, i Movimenti, i Conti, la Situazione e le **Entrate attese** (le entrate
+  da seguire coi loro documenti, come nella 1.6.0).
+- **Le voci scritte con la 1.6.0** passano da sole in Fiscalità: ogni spesa prende la parte, la categoria e l'anno
+  dalle sue parole; chi ha ancora la 1.6.0 continua a lavorare finché non si aggiorna.
+- **Corretto strada facendo** (c'era dalla fase 4): sul computer, nelle finestre di Banche con l'importo già scritto
+  (Segna incassato, Segna pagata, un movimento, la soglia del conto), un importo tondo sopra i mille veniva riletto
+  diviso per mille: 1.840 € diventava 1,84 €. Con i centesimi no. Ora si rilegge giusto.
+
+**Dove guardare.** Menu › Fiscalità. L'accordo è in `docs/gestionale/fiscalita.md`, il prototipo del telefono in
+`docs/prototipo/Fiscalita.html`.
+
+![Fiscalità sul computer: le spese personali dell'anno coi totali](docs/diario/2026-12-01-fiscalita-spese.png)
+![Pagamenti e tasse: quello che resta da fare, con la proposta di Wisper](docs/diario/2026-12-01-fiscalita-tasse.png)
+![Nuovo pagamento: i campi nell'ordine della mappa di Manuel](docs/diario/2026-12-01-fiscalita-nuova.png)
+![La scheda di una tassa pagata: manca la quietanza, il pulsante giallo è Allega la quietanza](docs/diario/2026-12-01-fiscalita-scheda.png)
+![La dichiarazione dei redditi di un anno con le nove parti](docs/diario/2026-12-01-fiscalita-dichiarazione.png)
+![Una parte libera: stato, note per il commercialista, documenti](docs/diario/2026-12-01-fiscalita-parte.png)
+![Banche › Entrate attese](docs/diario/2026-12-01-fiscalita-banche-entrate.png)
+![Il menu del telefono con Fiscalità dopo Banche](docs/diario/2026-12-01-fiscalita-telefono-menu.png)
+![Le spese personali da fare sul telefono](docs/diario/2026-12-01-fiscalita-telefono-elenco.png)
+![Pagamenti e tasse sul telefono](docs/diario/2026-12-01-fiscalita-telefono-tasse.png)
+![Nuova spesa sul telefono](docs/diario/2026-12-01-fiscalita-telefono-modulo.png)
+![La scheda sul telefono: pagata, Non è pagata in vista, manca la quietanza](docs/diario/2026-12-01-fiscalita-telefono-scheda-quietanza.png)
+![La dichiarazione sul telefono: una riga per parte](docs/diario/2026-12-01-fiscalita-telefono-dichiarazione.png)
+![Banche › Entrate attese sul telefono](docs/diario/2026-12-01-fiscalita-telefono-entrate-attese.png)
+
+**Provato.** Le prove del server (743), del computer (413), del telefono (518), dello script (93) e del portale (22); i
+dodici giri cliccati del computer, col giro nuovo di Fiscalità (una spesa già pagata, un pagamento segnato pagato con la
+sola data, la quietanza che manca e "Non serve", "Non è pagata", la dichiarazione con le nove parti e lo ZIP, le Entrate
+attese, i vecchi indirizzi di Banche che portano in Fiscalità); sull'emulatore le stesse cose a mano, in chiaro e in
+scuro, e i permessi (chi non vede Banche non vede Fiscalità). Non provato: i telefoni veri e il computer di Manuel; sul
+telefono la foto come allegato, la conferma di una proposta e la notifica di una voce di Fiscalità.
+
+**Versione:** [v1.7.0](https://github.com/postagaspa-star/wisper/releases/tag/v1.7.0) (telefono codice 27, computer
+1.7.0). Accordo: [docs/gestionale/fiscalita.md](docs/gestionale/fiscalita.md).
 
 <a id="v1-6-0"></a>
 ## 30 novembre 2026 · 1.6.0, server 0.16.0 · Lo scadenziario di spese ed entrate coi documenti, la quietanza attesa, la raccolta per la dichiarazione

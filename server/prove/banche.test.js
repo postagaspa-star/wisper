@@ -132,9 +132,14 @@ test('segnaIncasso e segnaPagamento: la strada corta (importo di base = residuo;
   // Un impegno senza importo prende quello pagato.
   const sen = (await manuel('salvaImpegno', { impegno: { tipo: 'tributo', descrizione: 'Diritto camerale', scadenza: oggi() } })).impegno;
   assert.equal((await manuel('segnaPagamento', { idImpegno: sen.id })).errore, 'Importo: scrivi quanto');
+  // 30/11/2026 (fiscalita.md): una spesa si paga senza la banca: niente movimento, una data; il pagamento si toglie.
   const pi = await manuel('segnaPagamento', { idImpegno: sen.id, importo: 53, data: oggi() });
-  assert.deepEqual([pi.impegno.importo, pi.impegno.stato, pi.impegno.statoVisto, pi.movimento.categoria], [53, 'pagato', 'Pagato', 'tributo']);
-  await manuel('annullaMovimento', { id: pi.movimento.id, motivo: 'prova' });
+  assert.deepEqual([pi.impegno.importo, pi.impegno.stato, pi.impegno.statoVisto, pi.movimento, pi.impegno.pagatoFuori, pi.impegno.dataPagamento, pi.impegno.pagatoConMovimento],
+    [53, 'pagato', 'Pagato', undefined, 53, oggi(), false]);
+  assert.equal((await manuel('togliImpegno', { id: sen.id })).errore, '«Diritto camerale» è segnata pagata: togli prima il pagamento');
+  const tolto = await manuel('togliPagamento', { idImpegno: sen.id });
+  assert.deepEqual([tolto.ok, tolto.impegno.stato, tolto.impegno.pagatoFuori, tolto.impegno.dataPagamento], [true, 'aperto', 0, '']);
+  assert.equal((await manuel('togliPagamento', { idImpegno: sen.id })).errore, '«Diritto camerale» non è segnata pagata');
   await manuel('togliImpegno', { id: sen.id });
 });
 
@@ -233,8 +238,13 @@ test('impegni ricorrenti: 12 mesi avanti; questa, future, tutte; cambiare il gio
   const anno = await manuel('salvaImpegno', { impegno: { tipo: 'f24', descrizione: 'Diritto annuale', codice: '3850', scadenza: piuGiorni(oggi(), 10), importo: 53, ricorrenza: { regola: 'anni', ogni: 1 } } });
   assert.deepEqual([anno.occorrenze, anno.impegno.ripete], [1, 'ogni anno']);
   assert.equal((await manuel('salvaImpegno', { impegno: { descrizione: 'x', scadenza: oggi(), ricorrenza: { regola: 'giorni' } } })).errore, 'Ripeti: ogni N mesi o anni');
-  assert.equal((await manuel('salvaImpegno', { impegno: { descrizione: '', scadenza: oggi() } })).errore, 'Descrizione: scrivi cosa si paga');
-  assert.equal((await manuel('salvaImpegno', { impegno: { descrizione: 'x' } })).errore, 'Scadenza: scrivi quando');
+  // 30/11/2026 (fiscalita.md): una spesa senza descrizione prende quella proposta (categoria e anno); un'entrata la vuole.
+  const proposta = await manuel('salvaImpegno', { impegno: { descrizione: '', scadenza: oggi() } });
+  assert.deepEqual([proposta.impegno.descrizione, proposta.impegno.sezione, proposta.impegno.categoria], ['Altri pagamenti · ' + oggi().slice(0, 4), 'tasse', 'altri_pagamenti']);
+  await manuel('togliImpegno', { id: proposta.impegno.id });
+  assert.equal((await manuel('salvaImpegno', { impegno: { verso: 'entrata', descrizione: '', scadenza: oggi() } })).errore, 'Descrizione: scrivi cosa si paga');
+  assert.equal((await manuel('salvaImpegno', { impegno: { descrizione: 'x' } })).errore, 'Data del documento: scrivi quando');
+  assert.equal((await manuel('salvaImpegno', { impegno: { verso: 'entrata', descrizione: 'x' } })).errore, 'Scadenza: scrivi quando');
   // L'allungamento notturno non fa doppioni.
   assert.equal(s.wisper.allungaImpegni(), 0);
 });

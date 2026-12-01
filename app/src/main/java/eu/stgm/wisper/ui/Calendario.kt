@@ -191,7 +191,8 @@ fun SchermataCalendario(dati: Dati, nav: Navigatore, giorno: String) {
                         icona = if (v.entrata) Icone.entrata else Icone.banca,
                         titoloColore = if (v.aperta) c.testo else c.tenue,
                         fine = if (v.scaduto) ({ PillolaSegnale(RegoleScadenze.segnaleSoldi(v)) }) else null,
-                        onClick = { nav.vai("banche-voce/${v.id}") },
+                        // Una spesa o una tassa ha la scheda in Fiscalità, un'entrata attesa in Banche.
+                        onClick = { nav.vai(rottaVoce(v.id, v.sezione)) },
                     )
                 }
                 if ((scadenzeDelGiorno.isNotEmpty() || vociDelGiorno.isNotEmpty()) && delGiorno.isNotEmpty()) LineaElenco()

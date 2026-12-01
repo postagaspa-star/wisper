@@ -1,0 +1,105 @@
+{
+  "nota": "Fiscalità (docs/gestionale/fiscalita.md): i casi condivisi fra il server (src/fiscalita.js), il computer (pc/ui/regole-fiscalita.js) e il telefono (rapportino/Fiscalita.kt). Le parti in soloServer valgono solo per il server.",
+  "categorie": {
+    "spese": [
+      ["oneri_deducibili", "Altri oneri deducibili"],
+      ["previdenza_obbligatoria", "Contributi e previdenza obbligatoria"],
+      ["previdenza_volontaria", "Contributi e previdenza volontaria"],
+      ["erogazioni", "Erogazioni liberali"],
+      ["finanziamenti", "Finanziamenti"],
+      ["investimenti", "Investimenti"],
+      ["assicurazioni", "Assicurazioni"],
+      ["trasporto", "Spese di trasporto"],
+      ["istruzione", "Spese istruzione famiglia"],
+      ["attivita", "Spese per attività"],
+      ["immobili", "Spese per immobili"],
+      ["sanitarie_fuori_ts", "Spese sanitarie non presenti in Tessera Sanitaria"],
+      ["sanitarie_ts", "Spese sanitarie presenti in Tessera Sanitaria"],
+      ["altre_spese", "Altre spese"]
+    ],
+    "tasse": [
+      ["bolli", "F24 pagamento bolli", []],
+      ["redditi", "Dichiarazione dei redditi", ["Versamento unico giugno", "Rata luglio", "Rata agosto", "Rata settembre", "Rata ottobre", "Rata novembre", "Rata dicembre", "Versamento unico novembre", "Versamento (tardivo)", "Integrazione dichiarazione dei redditi"]],
+      ["albo", "Tassa Albo professionale", []],
+      ["tari", "TARI", []],
+      ["iva", "Liquidazione IVA", ["I trimestre", "II trimestre", "III trimestre", "IV trimestre", "Acconto IV trimestre"]],
+      ["imu", "IMU", ["IMU acconto", "IMU acconto + saldo", "IMU saldo"]],
+      ["altri_pagamenti", "Altri pagamenti", []]
+    ]
+  },
+  "parti": ["Sintesi", "Dati generali", "Altri dati", "Altri redditi", "Immobili", "Sintesi entrate", "Spese personali", "Sintesi F24", "Crediti imposta"],
+  "descrizione": [
+    { "sezione": "tasse", "categoria": "iva", "tipologia": "III trimestre", "anno": 2026, "atteso": "Liquidazione IVA · III trimestre · 2026" },
+    { "sezione": "tasse", "categoria": "tari", "tipologia": "", "anno": 2026, "atteso": "TARI · 2026" },
+    { "sezione": "tasse", "categoria": "imu", "tipologia": "IMU acconto + saldo", "anno": 2025, "atteso": "IMU · IMU acconto + saldo · 2025" },
+    { "sezione": "spese", "categoria": "sanitarie_ts", "tipologia": " Farmacia ", "anno": 2026, "atteso": "Spese sanitarie presenti in Tessera Sanitaria · Farmacia · 2026" },
+    { "sezione": "spese", "categoria": "assicurazioni", "tipologia": "", "anno": 0, "atteso": "Assicurazioni" },
+    { "sezione": "spese", "categoria": "non_esiste", "tipologia": "", "anno": 2026, "atteso": "2026" }
+  ],
+  "nomeDichiarazione": [
+    { "anno": 2026, "atteso": "Dichiarazione 2027 · redditi 2026" },
+    { "anno": 2024, "atteso": "Dichiarazione 2025 · redditi 2024" }
+  ],
+  "annoDiBase": [
+    { "nota": "in marzo si sta preparando quella dell'anno scorso", "oggi": "2027-03-10", "anni": [{ "anno": 2027, "voci": 2, "consegnata": false }, { "anno": 2026, "voci": 14, "consegnata": false }], "atteso": 2026 },
+    { "nota": "consegnata: si torna a quella di quest'anno", "oggi": "2027-07-02", "anni": [{ "anno": 2027, "voci": 6, "consegnata": false }, { "anno": 2026, "voci": 14, "consegnata": true }], "atteso": 2027 },
+    { "nota": "l'anno scorso non ha niente (Wisper e' cominciato quest'anno)", "oggi": "2026-11-30", "anni": [{ "anno": 2026, "voci": 9, "consegnata": false }], "atteso": 2026 },
+    { "nota": "l'anno scorso c'e' ma vuoto", "oggi": "2027-01-05", "anni": [{ "anno": 2027, "voci": 0, "consegnata": false }, { "anno": 2026, "voci": 0, "consegnata": false }], "atteso": 2027 },
+    { "nota": "due anni fa non conta", "oggi": "2028-02-01", "anni": [{ "anno": 2028, "voci": 1, "consegnata": false }, { "anno": 2026, "voci": 5, "consegnata": false }], "atteso": 2028 }
+  ],
+  "azione": [
+    { "nota": "una proposta di Wisper si conferma", "voce": { "annullato": false, "proposta": true, "stato": "aperto", "importo": 120.5, "quietanza": "" }, "atteso": "conferma" },
+    { "nota": "manca l'importo", "voce": { "annullato": false, "proposta": false, "stato": "aperto", "importo": null, "quietanza": "" }, "atteso": "importo" },
+    { "nota": "da pagare", "voce": { "annullato": false, "proposta": false, "stato": "aperto", "importo": 480, "quietanza": "" }, "atteso": "paga" },
+    { "nota": "pagata in parte: si paga il resto", "voce": { "annullato": false, "proposta": false, "stato": "in_parte", "importo": 480, "quietanza": "attesa" }, "atteso": "paga" },
+    { "nota": "pagata, manca la quietanza", "voce": { "annullato": false, "proposta": false, "stato": "pagato", "importo": 480, "quietanza": "attesa" }, "atteso": "quietanza" },
+    { "nota": "pagata, la quietanza c'e'", "voce": { "annullato": false, "proposta": false, "stato": "pagato", "importo": 480, "quietanza": "arrivata" }, "atteso": "" },
+    { "nota": "pagata, la quietanza non serve", "voce": { "annullato": false, "proposta": false, "stato": "pagato", "importo": 480, "quietanza": "" }, "atteso": "" },
+    { "nota": "annullata", "voce": { "annullato": true, "proposta": false, "stato": "aperto", "importo": 480, "quietanza": "" }, "atteso": "" },
+    { "nota": "importo zero si paga (non e' vuoto)", "voce": { "annullato": false, "proposta": false, "stato": "aperto", "importo": 0, "quietanza": "" }, "atteso": "paga" }
+  ],
+  "mancano": [
+    { "mancano": [], "atteso": "" },
+    { "mancano": ["Documento"], "atteso": "Manca il documento" },
+    { "mancano": ["Quietanza"], "atteso": "Manca la quietanza" },
+    { "mancano": ["Documento", "Quietanza"], "atteso": "Mancano documento e quietanza" }
+  ],
+  "soloServer": {
+    "riconosci": [
+      { "tipo": "f24", "categoria": "", "descrizione": "IVA del 3° trimestre", "atteso": { "sezione": "tasse", "categoria": "iva", "tipologia": "III trimestre" } },
+      { "tipo": "altro", "categoria": "imposta", "descrizione": "Liquidazione IVA IV trimestre", "atteso": { "sezione": "tasse", "categoria": "iva", "tipologia": "IV trimestre" } },
+      { "tipo": "f24", "categoria": "", "descrizione": "Acconto IVA di dicembre", "atteso": { "sezione": "tasse", "categoria": "iva", "tipologia": "Acconto IV trimestre" } },
+      { "tipo": "tributo", "categoria": "", "descrizione": "IMU saldo", "atteso": { "sezione": "tasse", "categoria": "imu", "tipologia": "IMU saldo" } },
+      { "tipo": "tributo", "categoria": "", "descrizione": "IMU acconto e saldo in una volta", "atteso": { "sezione": "tasse", "categoria": "imu", "tipologia": "IMU acconto + saldo" } },
+      { "tipo": "altro", "categoria": "imposta", "descrizione": "Tari del capannone", "atteso": { "sezione": "tasse", "categoria": "tari", "tipologia": "" } },
+      { "tipo": "f24", "categoria": "", "descrizione": "Bollo delle fatture del 2° trimestre (stima: controlla nel portale)", "atteso": { "sezione": "tasse", "categoria": "bolli", "tipologia": "" } },
+      { "tipo": "altro", "categoria": "", "descrizione": "Tassa dell'albo", "atteso": { "sezione": "tasse", "categoria": "albo", "tipologia": "" } },
+      { "tipo": "f24", "categoria": "", "descrizione": "Secondo acconto IRPEF", "atteso": { "sezione": "tasse", "categoria": "redditi", "tipologia": "" } },
+      { "tipo": "f24", "categoria": "", "descrizione": "Ritenute sui compensi pagati a ottobre", "atteso": { "sezione": "tasse", "categoria": "altri_pagamenti", "tipologia": "" } },
+      { "tipo": "tributo", "categoria": "", "descrizione": "Diritto camerale", "atteso": { "sezione": "tasse", "categoria": "altri_pagamenti", "tipologia": "" } },
+      { "tipo": "altro", "categoria": "assicurazione", "descrizione": "Assicurazione auto", "atteso": { "sezione": "spese", "categoria": "assicurazioni", "tipologia": "" } },
+      { "tipo": "altro", "categoria": "", "descrizione": "Bollo dell'auto", "atteso": { "sezione": "spese", "categoria": "trasporto", "tipologia": "" } },
+      { "tipo": "rata", "categoria": "", "descrizione": "Affitto ufficio", "atteso": { "sezione": "spese", "categoria": "immobili", "tipologia": "" } },
+      { "tipo": "rata", "categoria": "rata", "descrizione": "Mutuo della casa", "atteso": { "sezione": "spese", "categoria": "finanziamenti", "tipologia": "" } },
+      { "tipo": "altro", "categoria": "utenza", "descrizione": "Luce e gas dell'ufficio", "atteso": { "sezione": "spese", "categoria": "attivita", "tipologia": "" } },
+      { "tipo": "altro", "categoria": "", "descrizione": "Contributi EPPI", "atteso": { "sezione": "spese", "categoria": "previdenza_obbligatoria", "tipologia": "" } },
+      { "tipo": "altro", "categoria": "", "descrizione": "Fondo pensione", "atteso": { "sezione": "spese", "categoria": "previdenza_volontaria", "tipologia": "" } },
+      { "tipo": "altro", "categoria": "salute", "descrizione": "Visita specialistica", "atteso": { "sezione": "spese", "categoria": "sanitarie_ts", "tipologia": "" } },
+      { "tipo": "altro", "categoria": "", "descrizione": "Retta dell'università", "atteso": { "sezione": "spese", "categoria": "istruzione", "tipologia": "" } },
+      { "tipo": "altro", "categoria": "", "descrizione": "Donazione alla onlus", "atteso": { "sezione": "spese", "categoria": "erogazioni", "tipologia": "" } },
+      { "tipo": "altro", "categoria": "", "descrizione": "Cancelleria", "atteso": { "sezione": "spese", "categoria": "altre_spese", "tipologia": "" } }
+    ],
+    "categoriaDi": [
+      { "sezione": "spese", "scritto": "assicurazioni", "atteso": "assicurazioni" },
+      { "sezione": "spese", "scritto": "Spese per immobili", "atteso": "immobili" },
+      { "sezione": "spese", "scritto": "assicurazione", "atteso": "assicurazioni" },
+      { "sezione": "spese", "scritto": "abbonamento", "atteso": "attivita" },
+      { "sezione": "spese", "scritto": "imposta", "atteso": "altre_spese" },
+      { "sezione": "spese", "scritto": "qualcosa", "atteso": "altre_spese" },
+      { "sezione": "tasse", "scritto": "IMU", "atteso": "imu" },
+      { "sezione": "tasse", "scritto": "liquidazione iva", "atteso": "iva" },
+      { "sezione": "tasse", "scritto": "assicurazione", "atteso": "altri_pagamenti" },
+      { "sezione": "tasse", "scritto": "", "atteso": "altri_pagamenti" }
+    ]
+  }
+}

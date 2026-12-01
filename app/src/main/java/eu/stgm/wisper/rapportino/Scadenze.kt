@@ -82,8 +82,26 @@ data class VoceScadenza(
     val dichiarazioni: List<RichiamoVoce> = emptyList(),
     /** fattura | ricevuta: i soldi sono quelli del documento collegato; vuoto = della voce. */
     val soldiDi: String = "",
+    /** Fiscalità (fiscalita.md): spese | tasse; vuoto = una voce di Banche (un'entrata attesa). */
+    val sezione: String = "",
+    val sezioneNome: String = "",
+    val annoRiferimento: Int? = null,
+    val tipologia: String = "",
+    val dataDocumento: String = "",
+    /** Il giorno in cui è stata pagata (vuoto = non pagata). */
+    val dataPagamento: String = "",
+    /** Quanto è segnato pagato senza la banca. */
+    val pagatoFuori: Double = 0.0,
+    /** Pagata con un movimento in Banche: il pagamento si cambia da lì. */
+    val pagatoConMovimento: Boolean = false,
+    val quietanzaNonServe: Boolean = false,
+    /** "Documento", "Quietanza": quello che manca (vuoto = niente). */
+    val documentiMancanti: List<String> = emptyList(),
 ) {
     val entrata: Boolean get() = verso == "entrata"
+
+    /** Una voce di Fiscalità (spese personali, pagamenti e tasse): ha la sua scheda e il suo modulo. */
+    val fiscale: Boolean get() = sezione.isNotBlank()
 
     /** Ci sono ancora soldi da pagare o da incassare. */
     val aperta: Boolean get() = (stato == "aperto" || stato == "in_parte") && !annullato
@@ -143,6 +161,16 @@ data class VoceScadenza(
                     RichiamoVoce(it.testo("idVoce"), it.testo("idDichiarazione"), it.testo("nome"), it.testo("idAllegato"), it.vero("consegnata"))
                 },
                 soldiDi = o.testo("soldiDi"),
+                sezione = o.testo("sezione"),
+                sezioneNome = o.testo("sezioneNome"),
+                annoRiferimento = o.numero("annoRiferimento")?.toInt()?.takeIf { it > 0 },
+                tipologia = o.testo("tipologia"),
+                dataDocumento = o.testo("dataDocumento"),
+                dataPagamento = o.testo("dataPagamento"),
+                pagatoFuori = o.numero("pagatoFuori") ?: 0.0,
+                pagatoConMovimento = o.vero("pagatoConMovimento"),
+                quietanzaNonServe = o.vero("quietanzaNonServe"),
+                documentiMancanti = o.testiS("documentiMancanti"),
             )
         }
     }
@@ -215,6 +243,8 @@ data class SchedaVoce(
     val dichiarazioni: List<VoceDichiarazione> = emptyList(),
     val serie: List<PeriodoSerie> = emptyList(),
     val categorie: List<String> = emptyList(),
+    /** Gli elenchi di Fiscalità (categorie e tipologie), per il modulo. */
+    val fiscale: ListeFiscali = Fiscalita.LISTE,
 ) {
     /** I promemoria della scadenza, quelli che si cambiano coi giorni. */
     val promemoriaScadenza: List<PromemoriaVoce> get() = promemoria.filter { it.tipo == "scadenza" && it.attivo }
@@ -235,6 +265,7 @@ data class SchedaVoce(
                     PeriodoSerie(it.testo("id"), it.testo("scadenza"), it.numero("importo"), it.testo("statoVisto"), it.testo("stato"), it.interoS("quantiAllegati"), it.vero("questa"))
                 },
                 categorie = o.optJSONObject("proposte")?.testiS("categorie").orEmpty(),
+                fiscale = ListeFiscali.daJson(o.optJSONObject("proposte")?.optJSONObject("fiscale")),
             )
         }
     }
@@ -258,11 +289,19 @@ data class ElencoVoci(
     val conteggi: ConteggiVoci = ConteggiVoci(),
     val voci: List<VoceScadenza> = emptyList(),
     val categorie: List<String> = emptyList(),
+    /** Fiscalità: la parte chiesta (spese | tasse | banche), gli anni che hanno qualcosa, i totali delle voci in vista, gli elenchi. */
+    val sezione: String = "",
+    val anni: List<Int> = emptyList(),
+    val totali: TotaliVoci = TotaliVoci(),
+    val fiscale: ListeFiscali = Fiscalita.LISTE,
 ) {
     companion object {
         fun daJson(o: JSONObject) = ElencoVoci(
             oggi = o.testo("oggi"), segmento = o.testo("segmento"), conteggi = ConteggiVoci.daJson(o.optJSONObject("conteggi")),
             voci = o.optJSONArray("voci").oggetti().map(VoceScadenza::daJson), categorie = o.testiS("categorie"),
+            sezione = o.testo("sezione"),
+            anni = o.optJSONArray("anni")?.let { a -> (0 until a.length()).mapNotNull { i -> a.optInt(i, 0).takeIf { it > 0 } } }.orEmpty(),
+            totali = TotaliVoci.daJson(o.optJSONObject("totali")), fiscale = ListeFiscali.daJson(o.optJSONObject("fiscale")),
         )
     }
 }
@@ -385,6 +424,28 @@ object RegoleScadenze {
             add(f to if (n > 0 && f != Filtro.APERTE && f != Filtro.TUTTE) "${f.nome} · $n" else f.nome)
         }
         if (c.proposte > 0 || scelto == Filtro.PROPOSTE) add(Filtro.PROPOSTE to if (c.proposte > 0) "${Filtro.PROPOSTE.nome} · ${c.proposte}" else Filtro.PROPOSTE.nome)
+    }
+
+    /**
+     * I filtri di Banche › Entrate attese (fiscalita.md): le spese e le tasse stanno in Fiscalità, qui restano le
+     * entrate. Niente "Da pagare" né "Da incassare" (sono tutte da incassare), niente proposte (nascono fra le tasse).
+     */
+    val FILTRI_ENTRATE = listOf(Filtro.APERTE, Filtro.SCADUTE, Filtro.QUIETANZE, Filtro.DICHIARAZIONE, Filtro.TUTTE)
+
+    /** Le pillole delle entrate attese: la quietanza di un'entrata è il riscontro dell'incasso. */
+    fun pilloleEntrate(c: ConteggiVoci): List<Pair<Filtro, String>> = FILTRI_ENTRATE.map { f ->
+        val nome = if (f == Filtro.QUIETANZE) "Riscontri" else f.nome
+        val n = quante(f, c)
+        f to if (n > 0 && f != Filtro.APERTE && f != Filtro.TUTTE) "$nome · $n" else nome
+    }
+
+    /** Il filtro delle entrate da usare: uno di prima che qui non c'è più torna su Aperte. */
+    fun filtroEntrate(f: Filtro): Filtro = if (f in FILTRI_ENTRATE) f else Filtro.APERTE
+
+    fun vuotoEntrate(f: Filtro): String = when (f) {
+        Filtro.APERTE -> "Nessuna entrata attesa."
+        Filtro.TUTTE -> "Nessuna entrata."
+        else -> "Niente qui."
     }
 
     /** La frase dell'elenco vuoto. */
@@ -743,6 +804,15 @@ object RegoleScadenze {
 
     fun categorie(usate: List<String>): List<String> = (CATEGORIE + usate.map { it.trim().lowercase() }).filter { it.isNotBlank() && it != "altro" }.distinct()
 
+    /**
+     * Le categorie da proporre per un'entrata attesa di Banche: quelle che hanno senso per dei soldi che arrivano, più
+     * quelle già usate. Le spese hanno le categorie fisse di Fiscalità: "utenza" o "imposta" qui non si propongono più.
+     */
+    val CATEGORIE_ENTRATE = listOf("compenso", "affitto", "canone", "rimborso", "contributo")
+
+    fun categorieEntrate(usate: List<String>): List<String> =
+        (CATEGORIE_ENTRATE + usate.map { it.trim().lowercase() }.filter { it !in CATEGORIE }).filter { it.isNotBlank() && it != "altro" }.distinct()
+
     // -------------------------------------------------- i promemoria
 
     /** Quelli di una voce nuova: 15 giorni prima e il giorno. */
@@ -818,8 +888,8 @@ object RegoleScadenze {
     /** L'anno d'imposta proposto per una voce: quello della sua scadenza (il costo è di quell'anno). */
     fun annoImpostaVoce(scadenza: String, oggi: LocalDate): Int = dataDi(scadenza)?.year ?: annoImpostaDiBase(oggi)
 
-    /** Il nome che il server dà a una raccolta nuova. */
-    fun nomeRaccolta(annoImposta: Int): String = "Redditi PF ${annoImposta + 1} – anno d'imposta $annoImposta"
+    /** Il nome che il server dà alla dichiarazione di un anno (30/11/2026, fiscalita.md: "Dichiarazione 2027 · redditi 2026"). */
+    fun nomeRaccolta(annoImposta: Int): String = Fiscalita.nomeDichiarazione(annoImposta)
 
     fun leggiAnno(testo: String): Int? = testo.trim().toIntOrNull()?.takeIf { it in 2000..2100 }
 

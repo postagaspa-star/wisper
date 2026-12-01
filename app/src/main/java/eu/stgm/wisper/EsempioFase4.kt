@@ -1,6 +1,7 @@
 package eu.stgm.wisper
 
 import eu.stgm.wisper.rapportino.ContiFattura
+import eu.stgm.wisper.rapportino.Fiscalita
 import eu.stgm.wisper.rapportino.ParametriFattura
 import eu.stgm.wisper.rapportino.PonteServer
 import eu.stgm.wisper.rapportino.RegoleFattura
@@ -151,6 +152,7 @@ class EsempioFase4(private val oggi: LocalDate = LocalDate.now()) : TrasportoFas
                 "impegni" -> put("impegni", JSONArray(impegni()))
                 "scadenzeSoldi" -> scadenzeSoldi(this, p)
                 "voce" -> schedaVoce(this, p["id"].orEmpty())
+                "dichiarazioneAnno" -> dichiarazioneAnno(this, p)
                 "dichiarazioni" -> put("dichiarazioni", JSONArray().put(raccolta()))
                 "dichiarazione" -> {
                     if (p["id"] != RACCOLTA) throw PonteServer.Rifiutato("Raccolta non trovata")
@@ -258,6 +260,8 @@ class EsempioFase4(private val oggi: LocalDate = LocalDate.now()) : TrasportoFas
     private fun voceSoldi(
         id: String, descrizione: String, giorni: Long, importo: Double?, categoria: String, soggetto: String = "", tipo: String = "altro", entrata: Boolean = false,
         ripete: String = "", proposta: Boolean = false, pagato: Double = 0.0, quietanza: String = "", allegati: Int = 0, codice: String = "", inRaccolta: Boolean = false,
+        // Fiscalità (fiscalita.md): la parte (spese | tasse; vuota = un'entrata attesa di Banche), la tipologia e, se c'è, da quanti giorni è arrivato il documento.
+        sezione: String = "", tipologia: String = "", documentoDa: Long? = null,
     ): JSONObject {
         val resta = importo?.let { RegoleFattura.centesimi((it - pagato).coerceAtLeast(0.0)) }
         val stato = when {
@@ -266,6 +270,7 @@ class EsempioFase4(private val oggi: LocalDate = LocalDate.now()) : TrasportoFas
             else -> "aperto"
         }
         val scaduto = stato != "pagato" && giorni < 0
+        val fiscale = sezione.isNotBlank()
         val visto = when {
             stato == "pagato" -> if (entrata) "Incassato" else "Pagato"
             proposta -> "Proposta"
@@ -273,23 +278,31 @@ class EsempioFase4(private val oggi: LocalDate = LocalDate.now()) : TrasportoFas
             stato == "in_parte" -> if (entrata) "Incassato in parte" else "Pagato in parte"
             else -> if (entrata) "Da incassare" else "Da pagare"
         }
-        val manca = quietanza == "attesa"
-        val promemoria = if (stato == "pagato") (if (manca) 1 else 0) else 2
+        // In Fiscalità ogni voce ha il suo documento e, pagata, la quietanza che si aspetta: quello che manca si dice.
+        val mancano = (if (fiscale && allegati == 0) listOf("Documento") else emptyList()) +
+            (if (quietanza == "attesa") listOf(if (entrata) "Riscontro dell'incasso" else "Quietanza") else emptyList())
+        val promemoria = if (stato == "pagato") (if (quietanza == "attesa") 1 else 0) else 2
         return JSONObject().put("id", id).put("tipo", tipo).put("verso", if (entrata) "entrata" else "uscita").put("descrizione", descrizione).put("codice", codice)
             .put("scadenza", d(giorni)).put("importo", importo ?: JSONObject.NULL).put("importoDaScrivere", importo == null)
             .put("idConto", 1).put("conto", "Conto studio …3456").put("soggetto", soggetto).put("ripete", ripete)
             .put("confermato", !proposta).put("proposta", proposta).put("pagato", pagato).put("daPagare", resta ?: JSONObject.NULL)
             .put("stato", stato).put("statoVisto", visto).put("scaduto", scaduto).put("giorniScaduto", if (scaduto) -giorni else 0).put("annullato", false)
-            .put("note", "").put("puoScrivere", true).put("categoria", categoria).put("categoriaNome", categoria.replaceFirstChar { it.uppercase() })
-            .put("quietanza", quietanza).put("quantiAllegati", allegati)
-            .put("statoDocumenti", if (manca) "mancano" else if (allegati > 0) "completi" else "nessuno")
+            .put("note", "").put("puoScrivere", true).put("categoria", categoria)
+            .put("categoriaNome", if (fiscale) Fiscalita.nomeCategoria(sezione, categoria) else categoria.replaceFirstChar { it.uppercase() })
+            .put("sezione", sezione).put("sezioneNome", Fiscalita.nomeSezione(sezione)).put("annoRiferimento", if (fiscale) oggi.year else JSONObject.NULL).put("tipologia", tipologia)
+            .put("dataDocumento", documentoDa?.let { d(-it) }.orEmpty())
+            // Una voce di Fiscalità si paga senza la banca: il giorno prima della scadenza, nell'esempio.
+            .put("dataPagamento", if (fiscale && pagato > 0) d(giorni - 1) else "").put("pagatoFuori", if (fiscale) pagato else 0.0)
+            .put("pagatoConMovimento", false).put("quietanzaNonServe", false)
+            .put("quietanza", quietanza).put("quantiAllegati", allegati).put("documentiMancanti", JSONArray(mancano))
+            .put("statoDocumenti", if (mancano.isNotEmpty()) "mancano" else if (allegati > 0) "completi" else "nessuno")
             .put("statoDocumentiVisto", when {
-                manca -> if (entrata) "Manca riscontro dell'incasso" else "Manca quietanza"
+                mancano.isNotEmpty() -> if (fiscale) Fiscalita.fraseMancano(mancano) else "Manca " + mancano.joinToString(", ").lowercase()
                 allegati == 1 -> "1 documento"
                 allegati > 1 -> "$allegati documenti"
                 else -> "Nessun documento"
             })
-            .put("promemoriaAttivi", promemoria).put("prossimoPromemoria", if (promemoria == 0) "" else if (manca) d(2) else d((giorni - 7).coerceAtLeast(1)))
+            .put("promemoriaAttivi", promemoria).put("prossimoPromemoria", if (promemoria == 0) "" else if (quietanza == "attesa") d(2) else d((giorni - 7).coerceAtLeast(1)))
             .put("dichiarazioni", JSONArray().apply {
                 if (inRaccolta) put(JSONObject().put("idVoce", "7$id").put("idDichiarazione", RACCOLTA).put("nome", nomeRaccolta()).put("idAllegato", "").put("consegnata", false))
             })
@@ -307,26 +320,51 @@ class EsempioFase4(private val oggi: LocalDate = LocalDate.now()) : TrasportoFas
             .put("idFattura", idFattura).put("fattura", f.testo("numero")).put("soldiDi", "fattura").put("promemoriaAttivi", 0).put("prossimoPromemoria", "")
     }
 
-    /** Le voci della visita: gli impegni di sempre coi campi nuovi, una polizza pagata che aspetta la quietanza, una bolletta senza importo, due parcelle. */
+    /**
+     * Le voci della visita. In Fiscalità (fiscalita.md) le spese personali (una polizza pagata che aspetta la quietanza,
+     * l'affitto, una bolletta senza importo e una coi dati per pagare) e i pagamenti e tasse (il contributo all'ordine
+     * pagato con la sua quietanza, l'IVA, l'acconto, una proposta di Wisper); in Banche le entrate attese: due
+     * parcelle e l'affitto di un garage, richiamato a mano per la dichiarazione. Tutto inventato.
+     */
     private fun voci(): List<JSONObject> = listOfNotNull(
-        voceSoldi("50", "Contributo all'ordine professionale", -20, 180.0, "contributo", "Ordine dei Periti di Esempio", pagato = 180.0, quietanza = "arrivata", allegati = 2, inRaccolta = true),
-        voceSoldi("51", "Polizza RC professionale", -6, 640.0, "assicurazione", "Assicurazioni Esempio Spa", ripete = "ogni anno", pagato = 640.0, quietanza = "attesa", allegati = 1, inRaccolta = true),
+        voceSoldi("50", "Contributo all'ordine professionale", -20, 180.0, "albo", "Ordine dei Periti di Esempio", pagato = 180.0, quietanza = "arrivata", allegati = 2,
+            sezione = Fiscalita.TASSE, documentoDa = 40),
+        voceSoldi("51", "Polizza RC professionale", -6, 640.0, "assicurazioni", "Assicurazioni Esempio Spa", ripete = "ogni anno", pagato = 640.0, quietanza = "attesa", allegati = 1,
+            sezione = Fiscalita.SPESE, tipologia = "RC professionale", documentoDa = 25),
         voceDiParcella("54", "12"),
-        voceSoldi("2", "Affitto ufficio", 4, 850.0, "affitto", "Immobiliare Esempio Srl", tipo = "rata", ripete = "ogni mese"),
-        voceSoldi("53", "Telefono e internet dell'ufficio", 9, null, "utenza", "Telefonia Esempio Spa", ripete = "ogni mese"),
-        voceSoldi("14", "Luce e gas dell'ufficio", 14, 142.3, "utenza", "Luce e Gas Esempio Spa", ripete = "ogni mese", allegati = 1)
+        voceSoldi("2", "Affitto ufficio", 4, 850.0, "immobili", "Immobiliare Esempio Srl", tipo = "rata", ripete = "ogni mese", allegati = 1,
+            sezione = Fiscalita.SPESE, tipologia = "Affitto", documentoDa = 12),
+        voceSoldi("53", "Telefono e internet dell'ufficio", 9, null, "attivita", "Telefonia Esempio Spa", ripete = "ogni mese", sezione = Fiscalita.SPESE, tipologia = "Telefono"),
+        voceSoldi("55", "Affitto del garage", 12, 120.0, "affitto", "Mario Bianchi", entrata = true, inRaccolta = true),
+        voceSoldi("14", "Luce e gas dell'ufficio", 14, 142.3, "attivita", "Luce e Gas Esempio Spa", ripete = "ogni mese", allegati = 1,
+            sezione = Fiscalita.SPESE, tipologia = "Luce e gas", documentoDa = 5)
             .put("beneficiario", "Luce e Gas Esempio Spa").put("iban", "IT60X0542811101000000123456").put("causale", "Bolletta di esempio n. 2026/1187"),
-        voceSoldi("26", "IVA del 3° trimestre", 25, 2380.0, "imposta", tipo = "f24", codice = "6033"),
-        voceSoldi("40", "Ritenute sui compensi pagati a ottobre", 25, 100.0, "imposta", tipo = "f24", codice = "1040", proposta = true),
+        voceSoldi("26", "IVA del 3° trimestre", 25, 2380.0, "iva", tipo = "f24", codice = "6033", allegati = 1, sezione = Fiscalita.TASSE, tipologia = "III trimestre", documentoDa = 3),
+        voceSoldi("40", "Ritenute sui compensi pagati a ottobre", 25, 100.0, "altri_pagamenti", tipo = "f24", codice = "1040", proposta = true, sezione = Fiscalita.TASSE),
         voceDiParcella("52", "13"),
-        voceSoldi("27", "Secondo acconto IRPEF", 39, 3400.0, "imposta", tipo = "f24", codice = "4034"),
+        voceSoldi("27", "Secondo acconto IRPEF", 39, 3400.0, "redditi", tipo = "f24", codice = "4034", sezione = Fiscalita.TASSE, tipologia = "Versamento unico novembre"),
     )
+
+    /** Gli elenchi di categorie e tipologie come li manda il server (`fiscale`). */
+    private fun listeFiscali(): JSONObject {
+        fun lista(sezione: String) = JSONArray(Fiscalita.categorie(sezione).map { k ->
+            JSONObject().put("id", k.id).put("nome", k.nome).put("tipologieFisse", k.tipologieFisse)
+                .put("tipologie", JSONArray(if (k.tipologieFisse) k.tipologie else voci().filter { it.testo("sezione") == sezione && it.testo("categoria") == k.id }.map { it.testo("tipologia") }.filter { it.isNotBlank() }.distinct()))
+        })
+        return JSONObject().put(Fiscalita.SPESE, lista(Fiscalita.SPESE)).put(Fiscalita.TASSE, lista(Fiscalita.TASSE))
+    }
 
     private fun apertaSoldi(v: JSONObject) = v.testo("stato") != "pagato"
 
-    /** `scadenzeSoldi`: le voci di un filtro e i conteggi di tutti, come il server. */
+    /**
+     * `scadenzeSoldi`: le voci di un filtro e i conteggi di tutti, come il server. Con `sezione` (spese, tasse, o
+     * banche = le entrate attese) solo quella parte, coi suoi conteggi; in "tutte" l'`anno` di riferimento.
+     */
     private fun scadenzeSoldi(o: JSONObject, p: Map<String, String>) {
-        val tutte = voci().sortedBy { it.testo("scadenza") }
+        val sezione = p["sezione"]?.takeIf { it.isNotBlank() }?.let { s ->
+            if (s == "banche") "" else s.also { if (it !in Fiscalita.SEZIONI) throw PonteServer.Rifiutato("Sezione: spese, tasse o banche") }
+        }
+        val tutte = voci().filter { sezione == null || it.testo("sezione") == sezione }.sortedBy { it.testo("scadenza") }
         val t = oggi.toString()
         val prove: Map<String, (JSONObject) -> Boolean> = linkedMapOf(
             "tutte" to { _: JSONObject -> true },
@@ -347,12 +385,20 @@ class EsempioFase4(private val oggi: LocalDate = LocalDate.now()) : TrasportoFas
             scelte = scelte.filter(aperte) + scelte.filterNot(aperte).reversed()
             p["da"]?.takeIf { it.isNotBlank() }?.let { da -> scelte = scelte.filter { it.testo("scadenza") >= da } }
             p["a"]?.takeIf { it.isNotBlank() }?.let { a -> scelte = scelte.filter { it.testo("scadenza") <= a } }
+            p["anno"]?.takeIf { it.isNotBlank() && it != Fiscalita.TUTTI_GLI_ANNI }?.let { anno -> scelte = scelte.filter { it.testo("annoRiferimento") == anno } }
         }
+        p["categoria"]?.takeIf { it.isNotBlank() }?.let { k -> scelte = scelte.filter { it.testo("categoria") == k.lowercase() } }
         val cerca = p["testo"].orEmpty().trim().lowercase()
-        if (cerca.isNotBlank()) scelte = scelte.filter { x -> listOf("descrizione", "soggetto", "categoria", "causale").any { x.testo(it).lowercase().contains(cerca) } }
+        if (cerca.isNotBlank()) scelte = scelte.filter { x -> listOf("descrizione", "soggetto", "categoria", "categoriaNome", "tipologia", "causale").any { x.testo(it).lowercase().contains(cerca) } }
+        fun totale(campo: String) = RegoleFattura.centesimi(scelte.sumOf { it.numero(campo) ?: 0.0 })
         o.put("segmento", segmento).put("voci", JSONArray(scelte))
             .put("conteggi", JSONObject().apply { prove.filterKeys { it != "tutte" }.forEach { (k, f) -> put(k, tutte.count(f)) } })
-            .put("categorie", JSONArray(tutte.map { it.testo("categoria") }.filter { it.isNotBlank() }.distinct().sorted()))
+            // Le categorie libere sono quelle delle entrate di Banche; in Fiscalità sono elenchi fissi (`fiscale`).
+            .put("categorie", JSONArray(voci().filter { it.testo("sezione").isBlank() }.map { it.testo("categoria") }.filter { it.isNotBlank() }.distinct().sorted()))
+            .put("sezione", if (sezione == null) JSONObject.NULL else sezione.ifBlank { "banche" })
+            .put("anni", JSONArray((tutte.mapNotNull { it.numero("annoRiferimento")?.toInt() } + (if (sezione.isNullOrBlank()) emptyList() else listOf(oggi.year))).distinct().sortedDescending()))
+            .put("totali", JSONObject().put("importo", totale("importo")).put("pagato", totale("pagato")).put("daPagare", totale("daPagare")))
+            .put("fiscale", listeFiscali())
     }
 
     private fun allegato(id: String, ruolo: String, nome: String, giorni: Long, entrata: Boolean = false) = JSONObject().put("id", id).put("idFile", "es-$id").put("ruolo", ruolo)
@@ -371,7 +417,9 @@ class EsempioFase4(private val oggi: LocalDate = LocalDate.now()) : TrasportoFas
     private fun allegatiDi(v: JSONObject): List<JSONObject> = when (v.testo("id")) {
         "50" -> listOf(allegato("501", "iniziale", "Avviso di pagamento dell'ordine.pdf", -40), allegato("502", "quietanza", "Quietanza del contributo.pdf", -19))
         "51" -> listOf(allegato("511", "iniziale", "Avviso di scadenza della polizza.pdf", -25))
+        "2" -> listOf(allegato("21", "iniziale", "Avviso dell'affitto.pdf", -12))
         "14" -> listOf(allegato("141", "iniziale", "Bolletta di esempio 2026-1187.pdf", -5))
+        "26" -> listOf(allegato("261", "iniziale", "Liquidazione IVA del trimestre.pdf", -3))
         else -> emptyList()
     }
 
@@ -386,7 +434,8 @@ class EsempioFase4(private val oggi: LocalDate = LocalDate.now()) : TrasportoFas
                 pagamenti.put(JSONObject().put("id", i.testo("idMovimento")).put("data", i.testo("data")).put("importo", i.numero("importo")).put("conto", i.testo("conto"))
                     .put("modalita", "bonifico").put("verificato", i.optBoolean("verificato")).put("descrizione", "Incasso " + v.testo("soggetto")))
             }
-        } else if ((v.numero("pagato") ?: 0.0) > 0) {
+        } else if ((v.numero("pagato") ?: 0.0) > 0 && v.testo("sezione").isBlank()) {
+            // Solo per le voci di Banche: una voce di Fiscalità è pagata senza la banca, non ha un movimento.
             pagamenti.put(JSONObject().put("id", "8$id").put("data", scadenza.minusDays(1).toString()).put("importo", v.numero("pagato")).put("conto", "Conto studio …3456")
                 .put("modalita", "bonifico").put("verificato", true).put("descrizione", v.testo("descrizione")))
         }
@@ -405,20 +454,24 @@ class EsempioFase4(private val oggi: LocalDate = LocalDate.now()) : TrasportoFas
         }
         o.put("impegno", v).put("pagamenti", pagamenti).put("allegati", JSONArray(allegatiDi(v))).put("promemoria", promemoria)
             .put("dichiarazioni", JSONArray(vociRaccolta().filter { it.testo("idImpegno") == id })).put("serie", serie)
-            .put("proposte", JSONObject().put("categorie", JSONArray(voci().map { it.testo("categoria") }.filter { it.isNotBlank() }.distinct().sorted())))
+            .put("proposte", JSONObject().put("categorie", JSONArray(voci().filter { it.testo("sezione").isBlank() }.map { it.testo("categoria") }.filter { it.isNotBlank() }.distinct().sorted()))
+                .put("fiscale", listeFiscali()))
     }
 
-    private fun nomeRaccolta() = "Redditi PF ${oggi.year + 1} – anno d'imposta ${oggi.year}"
+    private fun nomeRaccolta() = Fiscalita.nomeDichiarazione(oggi.year)
 
-    /** Le voci richiamate per la dichiarazione: la polizza aspetta la quietanza, il contributo è pronto. */
+    /**
+     * Le entrate richiamate a mano per la dichiarazione ("Da richiamare"): l'affitto del garage, senza documenti. Le
+     * spese e le tasse non passano di qui: entrano da sole nella dichiarazione del loro anno di riferimento.
+     */
     private fun vociRaccolta(): List<JSONObject> = voci().filter { it.optJSONArray("dichiarazioni").oggetti().isNotEmpty() }.map { v ->
         val allegati = allegatiDi(v)
-        val mancano = if (v.testo("quietanza") == "attesa") listOf("Quietanza") else emptyList()
+        val mancano = if (v.testo("quietanza") == "attesa") listOf("Quietanza") else if (allegati.isEmpty()) listOf("Nessun documento allegato") else emptyList()
         JSONObject().put("id", "7" + v.testo("id")).put("idDichiarazione", RACCOLTA).put("idImpegno", v.testo("id")).put("idAllegato", "")
             .put("voce", JSONObject().put("id", v.testo("id")).put("descrizione", v.testo("descrizione")).put("categoria", v.testo("categoria")).put("categoriaNome", v.testo("categoriaNome"))
                 .put("soggetto", v.testo("soggetto")).put("verso", v.testo("verso")).put("scadenza", v.testo("scadenza")).put("importo", v.numero("importo") ?: JSONObject.NULL)
                 .put("pagato", v.numero("pagato")).put("statoVisto", v.testo("statoVisto")).put("stato", v.testo("stato")))
-            .put("allegati", JSONArray(allegati)).put("note", if (mancano.isEmpty()) "" else "Detraibile: chiedere la quietanza all'agenzia").put("daVerificare", mancano.isNotEmpty())
+            .put("allegati", JSONArray(allegati)).put("note", if (mancano.isEmpty()) "" else "Contratto registrato: portare le ricevute dell'anno").put("daVerificare", mancano.isNotEmpty())
             .put("consegnata", false).put("consegnataIl", "").put("completa", mancano.isEmpty()).put("mancano", JSONArray(mancano))
             .put("statoRaccolta", if (mancano.isEmpty()) "Pronta" else "Mancano documenti")
     }.sortedBy { it.optBoolean("completa") }
@@ -430,13 +483,115 @@ class EsempioFase4(private val oggi: LocalDate = LocalDate.now()) : TrasportoFas
             .put("mancano", voci.count { !it.optBoolean("completa") }).put("daVerificare", voci.count { it.optBoolean("daVerificare") }).put("prossimoPromemoria", d(160))
     }
 
+    /**
+     * `dichiarazioneAnno {anno? | id?}`: la dichiarazione dei redditi di un anno con le nove parti (fiscalita.md §8),
+     * come la manda il server. Quella di quest'anno è in raccolta, con le voci di Fiscalità, gli Immobili fatti, i
+     * Crediti che non riguardano e l'affitto del garage fra gli Altri redditi; quella dell'anno scorso è consegnata e vuota.
+     */
+    private fun dichiarazioneAnno(o: JSONObject, p: Map<String, String>) {
+        val anno = p["anno"]?.toIntOrNull() ?: oggi.year
+        if (p["anno"] == null && !p["id"].isNullOrBlank() && p["id"] != RACCOLTA) throw PonteServer.Rifiutato("Dichiarazione non trovata")
+        val questo = anno == oggi.year
+        val scorso = anno == oggi.year - 1
+        val fiscali = if (questo) voci().filter { it.testo("sezione").isNotBlank() }.sortedBy { it.testo("dataDocumento").ifBlank { it.testo("scadenza") } } else emptyList()
+        val spese = fiscali.filter { it.testo("sezione") == Fiscalita.SPESE }
+        val tasse = fiscali.filter { it.testo("sezione") == Fiscalita.TASSE }
+        fun somma(l: List<JSONObject>, campo: String) = RegoleFattura.centesimi(l.sumOf { it.numero(campo) ?: 0.0 })
+        fun manca(cosa: String) = fiscali.count { v -> v.optJSONArray("documentiMancanti")?.let { a -> (0 until a.length()).any { a.optString(it) == cosa } } == true }
+        fun euro(n: Double) = eu.stgm.wisper.rapportino.Numeri.euro(n)
+        fun quanti(n: Int, uno: String, tanti: String) = "$n " + if (n == 1) uno else tanti
+        fun breve(v: JSONObject) = JSONObject().apply {
+            listOf("id", "sezione", "descrizione", "categoria", "categoriaNome", "tipologia", "soggetto", "dataDocumento", "scadenza", "importo", "pagato", "daPagare", "dataPagamento",
+                "stato", "statoVisto", "proposta", "quietanza", "quantiAllegati", "documentiMancanti", "statoDocumentiVisto", "note").forEach { k -> put(k, v.opt(k) ?: JSONObject.NULL) }
+        }
+        fun libera(note: String = "", stato: String = "", allegati: List<JSONObject> = emptyList()) = JSONObject().put("note", note).put("stato", stato).put("allegati", JSONArray(allegati))
+        val libere = linkedMapOf(
+            "generali" to libera(),
+            "altri_dati" to libera(),
+            "altri_redditi" to if (questo) libera("L'affitto del garage è da dichiarare.") else libera(),
+            "immobili" to if (questo) libera("Abitazione e garage: nessuna variazione dall'anno scorso.", "fatto", listOf(
+                JSONObject().put("id", "901").put("parte", "immobili").put("idFile", "es-901").put("nome", "Visura catastale di esempio.pdf").put("mime", "application/pdf")
+                    .put("byte", 96_240).put("nota", "").put("caricatoIl", d(-9) + "T10:15:00"),
+            )) else libera(),
+            "crediti" to if (questo) libera(stato = "non_serve") else libera(),
+        )
+        fun rigaLibera(l: JSONObject): String = when {
+            l.testo("stato") == "fatto" -> "Fatto"
+            l.testo("stato") == "non_serve" -> "Non mi riguarda"
+            l.getJSONArray("allegati").length() > 0 -> quanti(l.getJSONArray("allegati").length(), "documento", "documenti")
+            l.testo("note").isNotBlank() -> "Con note"
+            else -> "Da fare"
+        }
+        val entrate = JSONObject()
+        riepilogo(entrate)
+        val mesi = if (questo) entrate.optJSONArray("righe").oggetti() else emptyList()
+        val fatturato = if (questo) entrate.numero("fatturato") ?: 0.0 else 0.0
+        val incassato = if (questo) entrate.numero("incassato") ?: 0.0 else 0.0
+        val fatture = mesi.sumOf { it.optInt("fatture") }
+        val mancaDocumento = manca("Documento")
+        val mancaQuietanza = manca("Quietanza")
+        val cosaManca = listOfNotNull(
+            if (mancaDocumento > 0) quanti(mancaDocumento, "documento", "documenti") else null, if (mancaQuietanza > 0) quanti(mancaQuietanza, "quietanza", "quietanze") else null,
+        )
+        // Quella dell'anno scorso è già dal commercialista: a giugno, o da qualche giorno se giugno deve ancora venire.
+        val consegnataIl = if (scorso) LocalDate.of(oggi.year, 6, 20).let { g -> if (g.isAfter(oggi)) oggi.minusDays(10) else g }.toString() else ""
+        val righe = mapOf(
+            "sintesi" to when {
+                consegnataIl.isNotBlank() -> "Consegnata il " + dataIt(consegnataIl)
+                cosaManca.isNotEmpty() -> (if (mancaDocumento + mancaQuietanza == 1) "Manca " else "Mancano ") + cosaManca.joinToString(" e ")
+                fiscali.isNotEmpty() -> "In raccolta"
+                else -> "Ancora vuota"
+            },
+            "generali" to rigaLibera(libere.getValue("generali")).let { if (it == "Da fare") "Dalle Impostazioni dello studio" else it },
+            "entrate" to if (fatture > 0) "Fatturato " + euro(fatturato) + " · incassato " + euro(incassato) else "Nessuna parcella emessa",
+            "spese" to if (spese.isNotEmpty()) quanti(spese.size, "spesa", "spese") + " · " + euro(somma(spese, "importo")) else "Nessuna spesa",
+            "f24" to if (tasse.isNotEmpty()) quanti(tasse.size, "pagamento", "pagamenti") + " · " + euro(somma(tasse, "importo")) else "Nessun pagamento",
+        )
+        val promemoriaIl = LocalDate.of(anno + 1, 5, 15).toString()
+        o.put("anno", anno).put("annoDiBase", oggi.year)
+            .put("anni", JSONArray().put(JSONObject().put("anno", oggi.year).put("voci", voci().count { it.testo("sezione").isNotBlank() }).put("consegnata", false))
+                .put(JSONObject().put("anno", oggi.year - 1).put("voci", 0).put("consegnata", true)))
+            .put("dichiarazione", JSONObject().put("id", if (questo) RACCOLTA else if (scorso) "2" else JSONObject.NULL).put("annoImposta", anno).put("nome", Fiscalita.nomeDichiarazione(anno))
+                .put("note", "").put("consegnata", consegnataIl.isNotBlank()).put("consegnataIl", consegnataIl).put("prossimoPromemoria", if (questo) promemoriaIl else ""))
+            .put("parti", JSONArray(Fiscalita.PARTI.map { parte ->
+                val l = libere[parte.id]
+                JSONObject().put("id", parte.id).put("nome", parte.nome).put("libera", parte.libera).put("riga", righe[parte.id] ?: l?.let(::rigaLibera).orEmpty())
+                    .put("stato", l?.testo("stato").orEmpty()).put("quantiAllegati", l?.getJSONArray("allegati")?.length() ?: 0)
+            }))
+            .put("sintesi", JSONObject()
+                .put("spese", JSONObject().put("quante", spese.size).put("importo", somma(spese, "importo")).put("pagato", somma(spese, "pagato")))
+                .put("tasse", JSONObject().put("quante", tasse.size).put("importo", somma(tasse, "importo")).put("pagato", somma(tasse, "pagato")))
+                .put("mancaDocumento", mancaDocumento).put("mancaQuietanza", mancaQuietanza).put("daPagare", fiscali.count(::apertaSoldi)).put("fatturato", fatturato).put("incassato", incassato))
+            .put("generali", JSONObject(libere.getValue("generali").toString()).put("studio", JSONArray(listOf(
+                "Nome" to "Studio Tecnico GM", "Qualifica" to "Perito industriale", "Partita IVA" to "00000000000", "Indirizzo" to "Via Esempio 1, Marostica (VI)", "Email" to "studio@esempio.it",
+            ).map { (etichetta, valore) -> JSONObject().put("etichetta", etichetta).put("valore", valore) })))
+            .put("altriDati", libere.getValue("altri_dati"))
+            .put("altriRedditi", JSONObject(libere.getValue("altri_redditi").toString()).put("voci", JSONArray(if (questo) vociRaccolta() else emptyList())))
+            .put("immobili", libere.getValue("immobili")).put("crediti", libere.getValue("crediti"))
+            .put("entrate", JSONObject().put("fatture", fatture).put("fatturato", fatturato).put("totale", RegoleFattura.centesimi(mesi.sumOf { it.numero("totale") ?: 0.0 })).put("ritenute", 0)
+                .put("incassato", incassato).put("mesi", JSONArray(mesi.map { m ->
+                    JSONObject().put("mese", m.testo("chiave")).put("nome", m.testo("nome")).put("fatture", m.optInt("fatture")).put("fatturato", m.numero("compenso") ?: 0.0)
+                        .put("totale", m.numero("totale") ?: 0.0).put("incassato", m.numero("incassato") ?: 0.0)
+                })))
+            .put("spese", JSONObject().put("quante", spese.size).put("importo", somma(spese, "importo")).put("pagato", somma(spese, "pagato"))
+                .put("categorie", JSONArray(Fiscalita.CATEGORIE_SPESE.mapNotNull { k ->
+                    val l = spese.filter { it.testo("categoria") == k.id }
+                    if (l.isEmpty()) null else JSONObject().put("id", k.id).put("nome", k.nome).put("quante", l.size).put("importo", somma(l, "importo")).put("pagato", somma(l, "pagato")).put("voci", JSONArray(l.map(::breve)))
+                })))
+            .put("f24", JSONObject().put("quante", tasse.size).put("importo", somma(tasse, "importo")).put("pagato", somma(tasse, "pagato")).put("voci", JSONArray(tasse.map(::breve))))
+            .put("promemoria", JSONArray().apply { if (questo) put(promemoria("90", "dichiarazione", 0, promemoriaIl, "Dichiarazione: il ${dataIt(promemoriaIl)}")) })
+    }
+
     private fun scadenziario(o: JSONObject) {
         data class R(val giorni: Long, val j: JSONObject)
         val righe = ArrayList<R>()
+        // La parte di Fiscalità di ogni impegno: il tocco sulla riga apre la scheda là (una riga senza sezione è di Banche).
+        val sezioni = voci().associate { it.testo("id") to it.testo("sezione") }
         impegni().forEach { i ->
             righe.add(R(java.time.temporal.ChronoUnit.DAYS.between(oggi, LocalDate.parse(i.testo("scadenza"))), JSONObject().put("tipo", "impegno").put("id", i.testo("id")).put("verso", "uscita")
                 .put("titolo", i.testo("descrizione")).put("dettaglio", i.testo("ripete").ifBlank { "codice " + i.testo("codice") }).put("importo", i.numero("importo"))
-                .put("stato", if (i.optBoolean("proposta")) "proposto" else "previsto").put("proposta", i.optBoolean("proposta")).put("contaNelSaldo", true)))
+                .put("stato", if (i.optBoolean("proposta")) "proposto" else "previsto").put("proposta", i.optBoolean("proposta")).put("contaNelSaldo", true)
+                .put("sezione", sezioni[i.testo("id")].orEmpty())))
         }
         ricevute().forEach { r ->
             righe.add(R(java.time.temporal.ChronoUnit.DAYS.between(oggi, LocalDate.parse(r.getJSONArray("scadenze").getJSONObject(0).testo("data"))), JSONObject().put("tipo", "ricevuta").put("id", r.testo("id")).put("verso", "uscita")

@@ -56,14 +56,16 @@ import org.json.JSONObject
 import java.time.LocalDate
 
 /*
- * Nuova voce / Cambia la voce (scadenziario.md): una spesa o un'entrata con la sua
- * scadenza. L'importo può restare vuoto (la bolletta che non è ancora arrivata); la voce
- * può ripetersi; i promemoria si scelgono solo alla nascita (dopo, dalla scheda). I dati
- * per pagare e i collegamenti stanno in due parti che si aprono, per non allungare la
- * pagina a chi non li usa. Salva si nasconde a tastiera aperta, come negli altri moduli.
+ * Nuova entrata / Cambia l'entrata (scadenziario.md, poi fiscalita.md): un'entrata attesa
+ * di Banche con la sua scadenza. Fino alla 1.6.0 da qui nascevano anche le spese e i
+ * tributi: ora hanno il loro modulo in Fiscalità (ui/FiscalitaModulo.kt), e qui il verso
+ * è sempre "entrata". L'importo può restare vuoto; la voce può ripetersi; i promemoria si
+ * scelgono solo alla nascita (dopo, dalla scheda). I dati per incassare e i collegamenti
+ * stanno in due parti che si aprono, per non allungare la pagina a chi non li usa. Salva
+ * si nasconde a tastiera aperta, come negli altri moduli.
  */
 
-/** Il modulo di una voce: [id] nullo per una nuova. */
+/** Il modulo di un'entrata: [id] nullo per una nuova. Una spesa o una tassa si cambia dal modulo di Fiscalità. */
 @Composable
 fun SchermataModuloVoce(dati: Dati, nav: Navigatore, id: String?) {
     val c = W.colori
@@ -72,19 +74,20 @@ fun SchermataModuloVoce(dati: Dati, nav: Navigatore, id: String?) {
         return
     }
     var giro by remember { mutableStateOf(0) }
-    when (val lettura = rememberLettura(id, giro) { dati.fase4.scadenze.scheda(id) }) {
-        is Lettura.Pronta -> ModuloVoce(dati, nav, lettura.dato)
-        else -> Column(Modifier.fillMaxSize().background(c.fondo).padding(MarginePagina), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Testata(onIndietro = { nav.indietro() }, chiudi = true)
-            TitoloPagina("Cambia la voce")
-            if (lettura is Lettura.Errore) SchedaErrore(lettura.messaggio) { giro++ } else { Segnaposto(120.dp); Segnaposto(200.dp) }
-        }
+    val lettura = rememberLettura(id, giro) { dati.fase4.scadenze.scheda(id) }
+    val letta = (lettura as? Lettura.Pronta)?.dato
+    LaunchedEffect(letta?.voce?.id) { if (letta != null && letta.voce.fiscale) { nav.indietro(); nav.vai("fiscalita-voce-modifica/$id") } }
+    if (letta != null && !letta.voce.fiscale) ModuloVoce(dati, nav, letta)
+    else Column(Modifier.fillMaxSize().background(c.fondo).padding(MarginePagina), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Testata(onIndietro = { nav.indietro() }, chiudi = true)
+        TitoloPagina("Cambia l'entrata")
+        if (lettura is Lettura.Errore) SchedaErrore(lettura.messaggio) { giro++ } else { Segnaposto(120.dp); Segnaposto(200.dp) }
     }
 }
 
 /** Una parte del modulo che si apre e si richiude ("Dati per pagare", "Collegata a"). */
 @Composable
-private fun ParteRichiudibile(titolo: String, riassunto: String, aperta: Boolean, onCambia: () -> Unit, contenuto: @Composable ColumnScope.() -> Unit) {
+internal fun ParteRichiudibile(titolo: String, riassunto: String, aperta: Boolean, onCambia: () -> Unit, contenuto: @Composable ColumnScope.() -> Unit) {
     val c = W.colori
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(c.scheda)) {
         Row(
@@ -103,7 +106,7 @@ private fun ParteRichiudibile(titolo: String, riassunto: String, aperta: Boolean
 
 /** A chi si paga o da chi si incassa: i soggetti dell'anagrafica (per una spesa prima i fornitori), o uno nuovo. */
 @Composable
-private fun FoglioSceltaSoggetto(dati: Dati, ana: Anagrafiche, entrata: Boolean, scelto: String, onScelto: (Cliente?) -> Unit, onChiudi: () -> Unit) {
+internal fun FoglioSceltaSoggetto(dati: Dati, ana: Anagrafiche, entrata: Boolean, scelto: String, onScelto: (Cliente?) -> Unit, onChiudi: () -> Unit) {
     val c = W.colori
     val avvisi = LocalAvvisi.current
     val scope = rememberCoroutineScope()
@@ -181,8 +184,9 @@ private fun ModuloVoce(dati: Dati, nav: Navigatore, scheda: SchedaVoce?) {
     val x0: VoceScadenza? = scheda?.voce
     val nuovo = x0 == null
 
-    var verso by remember { mutableStateOf(x0?.verso ?: "uscita") }
-    var tipo by remember { mutableStateOf(x0?.tipo ?: "altro") }
+    // In Banche restano solo le entrate attese: il verso non si sceglie più (le spese nascono in Fiscalità).
+    val verso = x0?.verso ?: "entrata"
+    val tipo = x0?.tipo ?: "altro"
     var titolo by remember { mutableStateOf(x0?.descrizione.orEmpty()) }
     var categoria by remember { mutableStateOf(x0?.categoria.orEmpty()) }
     var idSoggetto by remember { mutableStateOf(x0?.idSoggetto.orEmpty()) }
@@ -208,21 +212,19 @@ private fun ModuloVoce(dati: Dati, nav: Navigatore, scheda: SchedaVoce?) {
     var ricevuta by remember { mutableStateOf(x0?.ricevuta.orEmpty()) }
     var note by remember { mutableStateOf(x0?.note.orEmpty()) }
 
-    var categorie by remember { mutableStateOf(RegoleScadenze.categorie(scheda?.categorie.orEmpty())) }
+    var categorie by remember { mutableStateOf(RegoleScadenze.categorieEntrate(scheda?.categorie.orEmpty())) }
     var pagareAperto by remember { mutableStateOf(x0 != null && listOf(x0.beneficiario, x0.iban, x0.causale, x0.avvisoPagopa, x0.linkPagamento).any { it.isNotBlank() }) }
     var collegataAperto by remember { mutableStateOf(x0 != null && listOf(x0.idCommessa, x0.idFattura, x0.idRicevuta).any { it.isNotBlank() }) }
     var errori by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var foglio by remember { mutableStateOf("") }
     var salvo by remember { mutableStateOf(false) }
 
-    // Le categorie già usate nello studio: per una voce nuova si chiedono al server (la scheda le ha già).
+    // Le categorie già usate per le entrate: per una voce nuova si chiedono al server (la scheda le ha già).
     LaunchedEffect(Unit) {
-        if (nuovo) dati.fase4.scadenze.elenco(RegoleScadenze.Filtro.PROPOSTE.segmento).onSuccess { categorie = RegoleScadenze.categorie(it.categorie) }
+        if (nuovo) dati.fase4.scadenze.entrate(RegoleScadenze.Filtro.APERTE.segmento).onSuccess { categorie = RegoleScadenze.categorieEntrate(it.categorie) }
     }
 
     val entrata = verso == "entrata"
-    // Con soldi già registrati il verso non si cambia: un pagamento non diventa un incasso.
-    val versoFermo = !nuovo && (x0?.pagato ?: 0.0) > 0
     fun togliErrore(campo: String) { if (campo in errori) errori = errori - campo }
 
     fun manda(perRicorrenza: String?) {
@@ -251,15 +253,15 @@ private fun ModuloVoce(dati: Dati, nav: Navigatore, scheda: SchedaVoce?) {
                 .onSuccess { r ->
                     RicordoBanche.giro++
                     if (nuovo) {
-                        avvisi.mostra(if (r.periodi > 1) "Voce aggiunta: ${r.periodi} periodi nei prossimi 12 mesi" else "Voce aggiunta")
+                        avvisi.mostra(if (r.periodi > 1) "Entrata aggiunta: ${r.periodi} periodi nei prossimi 12 mesi" else "Entrata aggiunta")
                         nav.indietro()
-                        nav.vai("banche-voce/${r.voce.id}")
+                        nav.vai(rottaVoce(r.voce.id, r.voce.sezione))
                     } else {
                         avvisi.mostra("Salvata")
                         nav.indietro()
                     }
                 }
-                .onFailure { avvisi.mostra(spiegaErrore2(it, "La voce non si è salvata: riprova")) }
+                .onFailure { avvisi.mostra(spiegaErrore2(it, "L'entrata non si è salvata: riprova")) }
             salvo = false
         }
     }
@@ -292,13 +294,7 @@ private fun ModuloVoce(dati: Dati, nav: Navigatore, scheda: SchedaVoce?) {
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             Testata(onIndietro = { nav.indietro() }, chiudi = true)
-            TitoloPagina(if (nuovo) "Nuova voce" else "Cambia la voce")
-
-            if (versoFermo) Text((if (entrata) "Entrata" else "Spesa") + " · ci sono già soldi registrati", style = Testi.secondarioGrande, color = c.tenue)
-            else Segmenti(listOf("uscita" to "Spesa", "entrata" to "Entrata"), verso, { v ->
-                if (v != verso) { verso = v; idFattura = ""; fattura = ""; idRicevuta = ""; ricevuta = "" }
-            }, Modifier.bersaglio("voce-verso"))
-            Segmenti(listOf("altro" to "Voce", "tributo" to "Tributo", "f24" to "F24", "rata" to "Rata"), tipo, { tipo = it })
+            TitoloPagina(if (nuovo) "Nuova entrata" else "Cambia l'entrata")
 
             CampoTesto(titolo, { titolo = it; togliErrore("titolo") }, "Titolo", Modifier.fillMaxWidth().bersaglio("voce-titolo"), segnaposto = if (entrata) "Rimborso, affitto, contributo" else "Polizza, bolletta, canone", errore = errori["titolo"])
 

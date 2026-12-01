@@ -264,6 +264,12 @@ const AZIONI = {
   cambiaVoceDichiarazione: conCosti(scrive('banche', 'scrivere le dichiarazioni dei redditi', (w, d) => w.cambiaVoceDichiarazione(d))),
   togliVoceDichiarazione: conCosti(scrive('banche', 'scrivere le dichiarazioni dei redditi', (w, d) => w.togliVoceDichiarazione(d))),
   consegnaDichiarazione: conCosti(scrive('banche', 'scrivere le dichiarazioni dei redditi', (w, d) => w.consegnaDichiarazione(d))),
+  // 30/11/2026: Fiscalita' (azioni/fiscalita.js): il pagamento senza la banca si toglie, la dichiarazione per anno con le sue parti.
+  togliPagamento: conCosti(scrive('banche', 'segnare i pagamenti', (w, d) => w.togliPagamento(d))),
+  dichiarazioneAnno: conCosti(legge('banche', 'vedere le dichiarazioni dei redditi', (w, d) => w.dichiarazioneAnno(d))),
+  salvaParteDichiarazione: conCosti(scrive('banche', 'scrivere le dichiarazioni dei redditi', (w, d) => w.salvaParteDichiarazione(d))),
+  allegaDichiarazione: conCosti(scrive('banche', 'scrivere le dichiarazioni dei redditi', (w, d) => w.allegaDichiarazione(d))),
+  togliAllegatoDichiarazione: conCosti(scrive('banche', 'scrivere le dichiarazioni dei redditi', (w, d) => w.togliAllegatoDichiarazione(d))),
   // Il pacchetto si prepara leggendo i file: solo lettura, ma lascia una riga nel registro (chi l'ha scaricato).
   pacchettoDichiarazione: conCosti({ modulo: 'banche', livello: 1, cosa: 'scaricare le dichiarazioni dei redditi', scrive: true, fn: (w, d) => w.pacchettoDichiarazione(d) }),
 

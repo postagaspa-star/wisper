@@ -205,6 +205,21 @@ invoice has no money of its own: the cash forecast counts the document once and 
 page opens on what is still to do; "Banche › Spese ed entrate" and "Dichiarazioni" exist on the computer and on the
 phone, where the list is grouped by urgency and the single yellow button of an entry changes with what is needed now.
 
+Version 1.7.0 with server 0.17.0 (1 December, `docs/gestionale/fiscalita.md`) takes that work out of Banche, as
+Manuel asked ("receipts in a system apart from the banks"), and follows the mind map he drew from the tool he uses
+with his accountant. A new menu entry, **Fiscalità**, has three parts: **Spese personali**, **Pagamenti e tasse** and
+**Dichiarazione dei redditi**. An entry has the fields of the map, in its order: category (fixed lists), reference
+year, type, description (proposed when left empty), amount, document date with the document, due date with its
+repetition, payment date with the receipt. **Paying here needs no bank account**: a date and an amount, undone with
+"Non è pagata"; no bank movement is written, so the balances in Banche change only when a movement is recorded there.
+A paid tax waits for its receipt on its own until the file is attached or "Non serve" is chosen; a personal expense
+waits only when asked. **The tax return is a page per year** with nine parts (summary, general data, other data, other
+income, properties, income summary, personal expenses, F24 summary, tax credits): entries enter by their reference
+year, five parts are free (state, notes for the accountant, documents), and the ZIP for the accountant has a folder per
+part. Banche keeps the cash schedule, the movements, the accounts and the expected income ("Entrate attese"). Entries
+created with 1.6.0 are moved by migration 016, which reads section, category and type from their words; the 1.6.0
+apps keep working against the new server. Rules shared by server, computer and phone: `server/prove/casi-fiscalita.json`.
+
 Phase 1 (October 2026) replaces the Google Sheet with a small server on
 the home NAS (`server/`: Node.js 24 with its built-in SQLite, no npm dependencies, in
 Docker). It speaks the same protocol as the sheet script, so the phone and the office

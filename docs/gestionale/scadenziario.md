@@ -167,3 +167,12 @@ promemoria), i tributi riconoscibili nell'elenco (F24 · codice).
 
 Restano fuori, come prima: pagare dentro Wisper, le voci nel calendario per le altre app (`.ics`), un file di
 "Esporta tutto" per allegati, promemoria e dichiarazioni.
+
+## Dal 01/12/2026 (1.7.0): le spese e la dichiarazione sono in Fiscalità
+
+Manuel ha chiesto le quietanze "in un sistema a parte dalle banche". Dalla 1.7.0 le uscite di questo accordo stanno
+nella voce di menu **Fiscalità** (Spese personali, Pagamenti e tasse, Dichiarazione dei redditi anno per anno) e si
+pagano senza la banca; in Banche restano lo scadenziario di cassa e le **Entrate attese**, che seguono ancora le regole
+scritte qui (incasso col conto e il movimento, riscontro dell'incasso, richiamo a mano per la dichiarazione). Le pagine
+"Spese ed entrate" e "Dichiarazioni" di Banche, le loro ricette e il giro `prova-flussi-scadenziario.js` non ci sono
+più: il giro è `pc/prove/prova-flussi-fiscalita.js`. Accordo: [fiscalita.md](fiscalita.md).

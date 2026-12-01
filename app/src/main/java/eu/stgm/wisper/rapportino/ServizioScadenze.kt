@@ -32,9 +32,14 @@ class AzioniScadenze(private val t: TrasportoFase4) {
     // -------------------------------------------------- le voci
 
     /** scadenzeSoldi: le voci di un filtro ([da] e [a] valgono solo per "tutte": il calendario). */
-    suspend fun elenco(segmento: String, testo: String = "", da: String = "", a: String = ""): ElencoVoci =
+    suspend fun elenco(segmento: String, testo: String = "", da: String = "", a: String = "", sezione: String = "", anno: String = "", categoria: String = ""): ElencoVoci =
         ElencoVoci.daJson(t.leggiAzione("scadenzeSoldi", buildList {
             add("segmento" to segmento)
+            // 30/11/2026 (fiscalita.md): spese | tasse | banche (le entrate attese); senza, tutte le voci (il calendario).
+            if (sezione.isNotBlank()) add("sezione" to sezione)
+            // L'anno di riferimento (un numero, o "tutti") conta solo in "tutte"; la categoria è il suo codice.
+            if (anno.isNotBlank()) add("anno" to anno)
+            if (categoria.isNotBlank()) add("categoria" to categoria)
             if (testo.isNotBlank()) add("testo" to testo.trim())
             if (da.isNotBlank()) add("da" to da)
             if (a.isNotBlank()) add("a" to a)
@@ -76,6 +81,24 @@ class AzioniScadenze(private val t: TrasportoFase4) {
         t.scriviAzione(corpo("annullaMovimento").put("id", id(idMovimento)).put("motivo", "segnato per sbaglio, annullato subito"))
     }
 
+    /**
+     * Fiscalità: "Segna pagata" senza la banca (segnaPagamento su una voce con la sezione: niente conto, niente
+     * movimento). Con [ricordaQuietanza] parte il promemoria fra cinque giorni; senza, non si manda niente (una tassa
+     * pagata aspetta comunque la quietanza: lo decide il server).
+     */
+    suspend fun pagaFuori(idVoce: String, data: LocalDate, importo: Double, ricordaQuietanza: Boolean): VoceScadenza {
+        val c = corpo("segnaPagamento").put("idImpegno", id(idVoce)).put("data", data.toString()).put("importo", importo)
+        if (ricordaQuietanza) c.put("quietanza", JSONObject().put("attesa", true).put("fraGiorni", Fiscalita.QUIETANZA_FRA_GIORNI))
+        return voce(t.scriviAzione(c))
+    }
+
+    /** "Non è pagata": toglie il pagamento senza la banca. */
+    suspend fun togliPagamento(idVoce: String): SchedaVoce = scheda(t.scriviAzione(corpo("togliPagamento").put("idImpegno", id(idVoce))))
+
+    /** "Aspetto la quietanza" in Fiscalità: il promemoria fra cinque giorni. */
+    suspend fun aspettaQuietanza(idVoce: String): SchedaVoce =
+        scheda(t.scriviAzione(corpo("quietanza").put("idImpegno", id(idVoce)).put("attesa", true).put("fraGiorni", Fiscalita.QUIETANZA_FRA_GIORNI)))
+
     // -------------------------------------------------- i documenti e la quietanza
 
     /** Lega alla voce un file già caricato con /carica (per=impegno). Allegare non segna pagato. */
@@ -116,7 +139,55 @@ class AzioniScadenze(private val t: TrasportoFase4) {
         t.scriviAzione(c)
     }
 
-    // -------------------------------------------------- le dichiarazioni dei redditi
+    // -------------------------------------------------- la dichiarazione dei redditi di un anno (fiscalita.md)
+
+    /** dichiarazioneAnno: senza anno il server apre quella che si sta preparando; [idDichiarazione] per i collegamenti. */
+    suspend fun dichiarazioneAnno(anno: Int? = null, idDichiarazione: String = ""): DichiarazioneAnno =
+        DichiarazioneAnno.daJson(t.leggiAzione("dichiarazioneAnno", buildList {
+            if (anno != null) add("anno" to anno.toString()) else if (idDichiarazione.isNotBlank()) add("id" to idDichiarazione)
+        }))
+
+    /** Le note e lo stato ("" | fatto | non_serve) di una parte libera: si manda solo quello che cambia. */
+    suspend fun salvaParte(anno: Int, parte: String, note: String? = null, stato: String? = null): DichiarazioneAnno {
+        val c = corpo("salvaParteDichiarazione").put("anno", anno).put("parte", parte)
+        if (note != null) c.put("note", note.trim())
+        if (stato != null) c.put("stato", stato)
+        return DichiarazioneAnno.daJson(t.scriviAzione(c))
+    }
+
+    /** Lega a una parte libera un file già caricato con /carica (per=impegno). */
+    suspend fun allegaParte(anno: Int, parte: String, idFile: String): DichiarazioneAnno =
+        DichiarazioneAnno.daJson(t.scriviAzione(corpo("allegaDichiarazione").put("anno", anno).put("parte", parte).put("idFile", idFile)))
+
+    suspend fun togliAllegatoParte(idAllegato: String): DichiarazioneAnno =
+        DichiarazioneAnno.daJson(t.scriviAzione(corpo("togliAllegatoDichiarazione").put("id", id(idAllegato))))
+
+    /** "Segna consegnata" e "Riapri": la risposta è quella di prima (la raccolta), la pagina si rilegge. */
+    suspend fun consegnaAnno(anno: Int, consegnata: Boolean) {
+        t.scriviAzione(corpo("consegnaDichiarazione").put("anno", anno).put("consegnata", consegnata))
+    }
+
+    /** Il promemoria per prepararla: nuovo per l'anno, o quello che c'è già spostato. */
+    suspend fun promemoriaAnno(anno: Int, idPromemoria: String, data: LocalDate) {
+        val c = corpo("promemoriaData").put("data", data.toString())
+        if (idPromemoria.isNotBlank()) c.put("id", id(idPromemoria)) else c.put("tipo", "dichiarazione").put("anno", anno)
+        t.scriviAzione(c)
+    }
+
+    /** Lo ZIP dell'anno coi documenti e il riepilogo: nome e byte. */
+    suspend fun pacchettoAnno(anno: Int): Pair<String, ByteArray> = zip(t.scriviAzione(corpo("pacchettoDichiarazione").put("anno", anno)), Fiscalita.nomeZip(anno))
+
+    private fun zip(r: JSONObject, nomeDiBase: String): Pair<String, ByteArray> {
+        val byte = try {
+            Base64.getMimeDecoder().decode(r.testo("base64"))
+        } catch (_: IllegalArgumentException) {
+            throw PonteServer.Rifiutato("Il file arrivato dal server non si legge")
+        }
+        if (byte.isEmpty()) throw PonteServer.Rifiutato("Il file arrivato dal server è vuoto")
+        return RegoleScadenze.nomeZip(r.testo("nome").ifBlank { nomeDiBase }) to byte
+    }
+
+    // -------------------------------------------------- le raccolte di prima: restano per le entrate richiamate da Banche
 
     suspend fun raccolte(): List<Raccolta> = t.leggiAzione("dichiarazioni").optJSONArray("dichiarazioni").oggetti().map(Raccolta::daJson)
 
@@ -154,16 +225,7 @@ class AzioniScadenze(private val t: TrasportoFase4) {
         SchedaRaccolta.daJson(t.scriviAzione(corpo("consegnaDichiarazione").put("id", id(idRaccolta)).put("consegnata", consegnata)))
 
     /** Lo ZIP coi documenti e il riepilogo: nome e byte. */
-    suspend fun pacchetto(idRaccolta: String): Pair<String, ByteArray> {
-        val r = t.scriviAzione(corpo("pacchettoDichiarazione").put("id", id(idRaccolta)))
-        val byte = try {
-            Base64.getMimeDecoder().decode(r.testo("base64"))
-        } catch (_: IllegalArgumentException) {
-            throw PonteServer.Rifiutato("Il file arrivato dal server non si legge")
-        }
-        if (byte.isEmpty()) throw PonteServer.Rifiutato("Il file arrivato dal server è vuoto")
-        return RegoleScadenze.nomeZip(r.testo("nome")) to byte
-    }
+    suspend fun pacchetto(idRaccolta: String): Pair<String, ByteArray> = zip(t.scriviAzione(corpo("pacchettoDichiarazione").put("id", id(idRaccolta))), "Dichiarazione")
 }
 
 /**
@@ -183,6 +245,13 @@ class ServizioScadenze(
 
     suspend fun elenco(segmento: String, testo: String = "") = leggi { elenco(segmento, testo) }
 
+    /** Banche › Entrate attese: le voci senza sezione (le entrate), coi loro conteggi. */
+    suspend fun entrate(segmento: String, testo: String = "") = leggi { elenco(segmento, testo, sezione = "banche") }
+
+    /** Fiscalità: le voci di una parte (spese | tasse). L'anno ("2026" o "tutti") vale solo in "tutte"; la categoria è il codice. */
+    suspend fun fiscali(sezione: String, segmento: String, anno: String = "", categoria: String = "", testo: String = "") =
+        leggi { elenco(segmento, testo, sezione = sezione, anno = if (segmento == "tutte") anno else "", categoria = categoria) }
+
     /** Le voci di un periodo, chiuse comprese: per il calendario. */
     suspend fun periodo(da: LocalDate, a: LocalDate) = leggi { elenco("tutte", da = da.toString(), a = a.toString()).voci }
     suspend fun scheda(idVoce: String) = leggi { scheda(idVoce) }
@@ -193,6 +262,9 @@ class ServizioScadenze(
     suspend fun paga(idVoce: String, importo: Double, data: LocalDate, idConto: String, modalita: String, verificato: Boolean, quietanza: RichiestaQuietanza?) =
         scrivi { paga(idVoce, importo, data, idConto, modalita, verificato, quietanza) }
     suspend fun annullaPagamento(idMovimento: String) = scrivi { annullaPagamento(idMovimento) }
+    suspend fun pagaFuori(idVoce: String, data: LocalDate, importo: Double, ricordaQuietanza: Boolean) = scrivi { pagaFuori(idVoce, data, importo, ricordaQuietanza) }
+    suspend fun togliPagamento(idVoce: String) = scrivi { togliPagamento(idVoce) }
+    suspend fun aspettaQuietanza(idVoce: String) = scrivi { aspettaQuietanza(idVoce) }
 
     suspend fun allega(idVoce: String, idFile: String, ruolo: String) = scrivi { allega(idVoce, idFile, ruolo) }
     suspend fun cambiaRuolo(idAllegato: String, ruolo: String) = scrivi { cambiaRuolo(idAllegato, ruolo) }
@@ -215,10 +287,29 @@ class ServizioScadenze(
     suspend fun togliVoceRaccolta(idVoceRaccolta: String) = scrivi { togliVoceRaccolta(idVoceRaccolta) }
     suspend fun consegna(idRaccolta: String, consegnata: Boolean) = scrivi { consegna(idRaccolta, consegnata) }
 
+    private fun salvaZip(nome: String, byte: ByteArray): File {
+        val dir = File(cartella ?: throw PonteServer.Rifiutato("Il file qui non si salva"), "pdf").apply { mkdirs() }
+        return File(dir, nome).apply { writeBytes(byte) }
+    }
+
     /** Lo ZIP della raccolta salvato in cacheDir/pdf, pronto per il foglio Condividi. */
     suspend fun pacchetto(idRaccolta: String): Result<File> = esecutore.esegui {
         val (nome, byte) = azioni.pacchetto(idRaccolta)
-        val dir = File(cartella ?: throw PonteServer.Rifiutato("Il file qui non si salva"), "pdf").apply { mkdirs() }
-        File(dir, nome).apply { writeBytes(byte) }
+        salvaZip(nome, byte)
+    }
+
+    // -------------------------------------------------- la dichiarazione dei redditi di un anno (fiscalita.md)
+
+    suspend fun dichiarazioneAnno(anno: Int? = null, idDichiarazione: String = "") = leggi { dichiarazioneAnno(anno, idDichiarazione) }
+    suspend fun salvaParte(anno: Int, parte: String, note: String? = null, stato: String? = null) = scrivi { salvaParte(anno, parte, note, stato) }
+    suspend fun allegaParte(anno: Int, parte: String, idFile: String) = scrivi { allegaParte(anno, parte, idFile) }
+    suspend fun togliAllegatoParte(idAllegato: String) = scrivi { togliAllegatoParte(idAllegato) }
+    suspend fun consegnaAnno(anno: Int, consegnata: Boolean) = scrivi { consegnaAnno(anno, consegnata) }
+    suspend fun promemoriaAnno(anno: Int, idPromemoria: String, data: LocalDate) = scrivi { promemoriaAnno(anno, idPromemoria, data) }
+
+    /** Lo ZIP dell'anno (documenti e riepilogo) salvato in cacheDir/pdf, pronto per il foglio Condividi. */
+    suspend fun pacchettoAnno(anno: Int): Result<File> = esecutore.esegui {
+        val (nome, byte) = azioni.pacchettoAnno(anno)
+        salvaZip(nome, byte)
     }
 }

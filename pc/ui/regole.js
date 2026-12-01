@@ -50,7 +50,9 @@
     { modulo: 'spese', nome: 'Spese e trasferte', spiega: 'Spese, trasferte, rimborsi', icona: 'scontrino' },
     { modulo: 'fatturazione', nome: 'Fatturazione', spiega: 'Da fatturare, fatture, ricevute, riepilogo', icona: 'fatturazione' },
     // Fase 4 (docs/gestionale/fase4.md §12): voce 9, subito dopo Fatturazione.
-    { modulo: 'banche', nome: 'Banche e scadenze', spiega: 'Scadenziario, movimenti, tributi, conti', icona: 'banca' },
+    { modulo: 'banche', nome: 'Banche e scadenze', spiega: 'Scadenziario, entrate attese, movimenti, conti', icona: 'banca' },
+    // 30/11/2026 (fiscalita.md): Fiscalità subito dopo Banche; non è un permesso, la vede chi vede Banche e i soldi.
+    { modulo: 'fiscalita', nome: 'Fiscalità', spiega: 'Spese personali, pagamenti e tasse, dichiarazione dei redditi', icona: 'scudo' },
     // Fase 6 (fase6.md §12): voce 10, dopo Banche e scadenze.
     { modulo: 'persone', nome: 'Persone e risorse umane', spiega: 'Organico, ferie e permessi, presenze, formazione', icona: 'persona' },
     // Fase 5 (docs/gestionale/fase5.md §12): voci 11 e 12, dopo Banche e scadenze.
@@ -74,7 +76,9 @@
    * 1.4.0: le voci del menu che non sono un permesso, ma si vedono con uno di questi moduli (il server legge il listino
    * con preventivi, rapportini o fatturazione: richieste.js).
    */
-  const VEDE_CON = { servizi: ['preventivi', 'rapportini', 'fatturazione'], modelli: ['rapportini', 'preventivi', 'fatturazione', 'documenti', 'ticket', 'collaboratori'] };
+  const VEDE_CON = { servizi: ['preventivi', 'rapportini', 'fatturazione'], modelli: ['rapportini', 'preventivi', 'fatturazione', 'documenti', 'ticket', 'collaboratori'],
+    // 30/11/2026 (fiscalita.md): Fiscalità segue Banche (col permesso dei soldi, come Banche); scrive chi ha Banche 2.
+    fiscalita: ['banche'] };
 
   /** Le righe di Ruoli e permessi: i moduli del menu più i soldi. */
   const RIGHE_PERMESSI = VOCI_MENU.filter(v => !VEDE_CON[v.modulo]).map(v => ({ modulo: v.modulo, nome: v.nome, spiega: v.spiega }))
@@ -612,10 +616,13 @@
       case 'ricevuta': return { hash: '#fatturazione/ricevute', filtro: Object.assign({ apri: c.id }, c.filtro || {}) };
       case 'scadenziario': return { hash: '#banche', filtro: c.filtro || null };
       case 'movimenti': return { hash: '#banche/movimenti', filtro: c.filtro || null };
-      case 'impegni': return { hash: '#banche/tributi', filtro: Object.assign(c.id ? { id: c.id } : {}, c.filtro || {}) };
-      // 29/11/2026 (scadenziario.md): una voce dello scadenziario (si apre la sua scheda) e una raccolta per la dichiarazione.
-      case 'voce': return { hash: '#banche/voci', filtro: { voce: c.id } };
-      case 'dichiarazione': return { hash: '#banche/dichiarazioni', filtro: { id: c.id } };
+      // 30/11/2026 (fiscalita.md): tributi, F24 e proposte di Wisper stanno in Fiscalità › Pagamenti e tasse.
+      case 'impegni': return { hash: '#fiscalita/tasse', filtro: Object.assign(c.id ? { id: c.id } : {}, c.filtro || {}) };
+      // Una voce apre la sua scheda: un'entrata (sezione vuota) in Banche › Entrate attese, le altre in Fiscalità (senza
+      // sezione nel collegamento, la scheda guarda la voce e si apre al posto giusto). La dichiarazione è una pagina per anno.
+      case 'voce': return c.sezione === '' ? { hash: '#banche/entrate', filtro: { voce: c.id } } : { hash: '#fiscalita/voce/' + id, filtro: null };
+      case 'dichiarazione': return c.anno ? { hash: '#fiscalita/dichiarazione/' + encodeURIComponent(c.anno), filtro: null }
+        : { hash: '#fiscalita/dichiarazione', filtro: c.id ? { id: c.id } : null };
       case 'conti': return { hash: '#banche/conti', filtro: c.id ? { id: c.id } : (c.filtro || null) };
       case 'situazione': return { hash: '#banche/situazione', filtro: null };
       // Fase 5: ticket, contratti di assistenza, documenti, scadenze, impianti (architettura.md §16.18).
@@ -688,7 +695,7 @@
       preventivi: 'Apri i preventivi', preventivo: 'Apri il preventivo', attivita: 'Apri le attività', calendario: 'Apri il calendario',
       spese: 'Apri le spese',
       fattura: 'Apri la fattura', fatture: 'Apri le fatture', ricevute: 'Apri le ricevute', ricevuta: 'Apri la ricevuta', scadenziario: 'Apri lo scadenziario',
-      movimenti: 'Apri i movimenti', impegni: 'Apri spese ed entrate', voce: 'Apri la voce', dichiarazione: 'Apri la raccolta', conti: 'Apri i conti', situazione: 'Apri la situazione',
+      movimenti: 'Apri i movimenti', impegni: 'Apri pagamenti e tasse', voce: 'Apri la voce', dichiarazione: 'Apri la dichiarazione', conti: 'Apri i conti', situazione: 'Apri la situazione',
       // fase 5
       ticket: 'Apri il ticket', tickets: 'Apri i ticket', contratto: 'Apri il contratto', documento: 'Apri il documento', documenti: 'Apri i documenti',
       scadenza: 'Apri la scadenza', impianto: "Apri l'impianto",

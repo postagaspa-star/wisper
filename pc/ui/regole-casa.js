@@ -24,6 +24,8 @@
     spese: { breve: 'Spese', f: '#FFE4DE', t: '#B93815', d: 'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6M9 16h3' },
     fatturazione: { breve: 'Fatture', f: '#D9F4FA', t: '#0E7090', d: 'M6 3h12v18H6zM9 8h6M9 12h6M9 16h4' },
     banche: { breve: 'Banche', f: '#DDF3EF', t: '#107569', d: 'M3 10l9-6 9 6M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18' },
+    // 30/11/2026 (fiscalita.md): Fiscalità, ocra, il cerchio col per cento.
+    fiscalita: { breve: 'Fiscalità', f: '#FBEFD5', t: '#8A5A00', d: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18M15.2 8.8l-6.4 6.4M9.2 8.2a1 1 0 1 0 0 2 1 1 0 0 0 0-2M14.8 13.8a1 1 0 1 0 0 2 1 1 0 0 0 0-2' },
     persone: { breve: 'Persone', f: '#FCE7F6', t: '#C11574', d: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8M5 20a7 7 0 0 1 14 0' },
     documenti: { breve: 'Documenti', f: '#EAECF0', t: '#344054', d: 'M3 6h6l2 2h10v11H3z' },
     // 1.5.0: i Modelli dei documenti, il foglio con l'intestazione e il riquadro.

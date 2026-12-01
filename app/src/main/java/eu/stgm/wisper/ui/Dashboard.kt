@@ -42,6 +42,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import eu.stgm.wisper.Dati
 import eu.stgm.wisper.Riepiloghi
 import eu.stgm.wisper.rapportino.Collegamento
+import eu.stgm.wisper.rapportino.Fiscalita
 import eu.stgm.wisper.rapportino.Moduli
 import eu.stgm.wisper.rapportino.NumeriCommesse
 import eu.stgm.wisper.rapportino.Numeri
@@ -303,24 +304,43 @@ fun apriCollegamento(col: Collegamento?, nav: Navigatore, rapportini: List<Rappo
         "ricevuta" -> if (col.id.isNotBlank()) nav.vai("ricevuta/${col.id}") else { RicordoFatture.segmento = SegmentoFatture.RICEVUTE; nav.sezione(Sezione.FATTURAZIONE) }
         "scadenziario" -> { RicordoBanche.segmento = SegmentoBanche.SCADENZIARIO; RicordoBanche.giorno = p["giorno"].orEmpty(); nav.sezione(Sezione.BANCHE) }
         "movimenti" -> { RicordoBanche.segmento = SegmentoBanche.MOVIMENTI; nav.sezione(Sezione.BANCHE) }
-        // 30/11/2026 (scadenziario.md): gli impegni sono le voci di Spese ed entrate. Con l'id si apre la scheda della
-        // voce (anche dai promemoria: pagina "voce"); senza, l'elenco, sulle proposte di Wisper se lo chiede il filtro.
+        // Fiscalità (fiscalita.md): tributi, F24 e proposte di Wisper stanno in Fiscalità › Pagamenti e tasse. Una voce
+        // apre la sua scheda (anche dai promemoria: pagina "voce"): un'entrata, cioè un collegamento con la `sezione`
+        // scritta e vuota, in Banche; le altre in Fiscalità (senza `sezione` la scheda guarda la voce e si apre al
+        // posto giusto). Senza id l'elenco, sulle proposte di Wisper se lo chiede il filtro.
         "impegni", "voci", "voce" -> {
-            RicordoBanche.segmento = SegmentoBanche.VOCI
-            // Con l'id solo `vai`, come per una fattura: la scheda si apre sopra la pagina in cui si è e Indietro ci torna
-            // (`sezione` e subito `vai` metterebbe la scheda nella pila della sezione di prima).
-            if (col.id.isNotBlank()) nav.vai("banche-voce/${col.id}")
-            else {
-                RicordoVoci.mostra(
-                    if (p["proposte"] == "true") RegoleScadenze.Filtro.PROPOSTE
-                    else RegoleScadenze.Filtro.entries.firstOrNull { it.segmento == p["segmento"] } ?: RegoleScadenze.Filtro.APERTE,
-                )
-                nav.sezione(Sezione.BANCHE)
+            val sezione = col.altri["sezione"]
+            val entrata = sezione != null && sezione.isBlank()
+            when {
+                // Con l'id solo `vai`, come per una fattura: la scheda si apre sopra la pagina in cui si è e Indietro ci
+                // torna (`sezione` e subito `vai` metterebbe la scheda nella pila della sezione di prima).
+                col.id.isNotBlank() -> nav.vai(if (entrata) "banche-voce/${col.id}" else "fiscalita-voce/${col.id}")
+                entrata -> {
+                    RicordoBanche.segmento = SegmentoBanche.ENTRATE
+                    RicordoVoci.mostra(RegoleScadenze.FILTRI_ENTRATE.firstOrNull { it.segmento == p["segmento"] } ?: RegoleScadenze.Filtro.APERTE)
+                    nav.sezione(Sezione.BANCHE)
+                }
+                else -> {
+                    RicordoFiscalita.mostra(
+                        if (sezione == Fiscalita.SPESE) ParteFiscalita.SPESE else ParteFiscalita.TASSE,
+                        when {
+                            p["proposte"] == "true" || p["segmento"] == "proposte" -> Fiscalita.Filtro.PROPOSTE
+                            p["segmento"] == "tutte" -> Fiscalita.Filtro.TUTTE
+                            else -> Fiscalita.Filtro.DA_FARE
+                        },
+                    )
+                    nav.sezione(Sezione.FISCALITA)
+                }
             }
         }
+        // La dichiarazione dei redditi è una pagina per anno, in Fiscalità: con l'anno (o l'id di prima) si apre quella.
         "dichiarazione", "dichiarazioni" -> {
-            RicordoBanche.segmento = SegmentoBanche.DICHIARAZIONI
-            if (col.id.isNotBlank()) nav.vai("banche-dichiarazione/${col.id}") else nav.sezione(Sezione.BANCHE)
+            val anno = (col.altri["anno"] ?: p["anno"])?.toIntOrNull()
+            when {
+                anno != null -> nav.vai("fiscalita-dichiarazione/$anno")
+                col.id.isNotBlank() -> nav.vai("fiscalita-dichiarazione/id-${col.id}")
+                else -> { RicordoFiscalita.mostraDichiarazione(null); nav.sezione(Sezione.FISCALITA) }
+            }
         }
         "conti" -> { RicordoBanche.segmento = SegmentoBanche.CONTI; nav.sezione(Sezione.BANCHE) }
         "situazione" -> { nav.sezione(Sezione.BANCHE); nav.vai("banche-situazione") }
@@ -420,8 +440,12 @@ internal fun azioneDi(col: Collegamento?): String = when (col?.pagina?.lowercase
     "fatture" -> "Vedi le fatture"
     "ricevuta", "ricevute" -> "Vedi le fatture ricevute"
     "scadenziario" -> "Apri lo scadenziario"
-    "impegni", "voci", "voce" -> if (!col?.id.isNullOrBlank()) "Apri la voce" else "Vedi spese ed entrate"
-    "dichiarazione", "dichiarazioni" -> if (!col?.id.isNullOrBlank()) "Apri la raccolta" else "Vedi le dichiarazioni"
+    "impegni", "voci", "voce" -> when {
+        !col?.id.isNullOrBlank() -> "Apri la voce"
+        col?.altri?.get("sezione")?.isBlank() == true -> "Vedi le entrate attese"
+        else -> "Vedi pagamenti e tasse"
+    }
+    "dichiarazione", "dichiarazioni" -> "Apri la dichiarazione"
     "conti" -> "Aggiorna il saldo"
     "movimenti" -> "Vedi i movimenti"
     "situazione" -> "Vedi la situazione"

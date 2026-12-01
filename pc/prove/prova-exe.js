@@ -126,7 +126,9 @@ async function main() {
       '#rapportini/ore', '#rapportini/elenco', '#rapportini/approvare', '#rapportini/statistiche', '#spese', '#spese/riepiloghi', '#amministrazione/veicoli',
       // fase 4: fatturazione, banche e scadenze
       '#fatturazione/fatture', '#fatturazione/bozza/15', '#fatturazione/ricevute', '#fatturazione/scadenze', '#fatturazione/riepilogo',
-      '#banche', '#banche/movimenti', '#banche/tributi', '#banche/conti', '#banche/situazione', '#amministrazione/fiscale', '#commesse/26ST003',
+      '#banche', '#banche/entrate', '#banche/movimenti', '#banche/conti', '#banche/situazione', '#amministrazione/fiscale', '#commesse/26ST003',
+      // Fiscalità (30/11/2026): le tre parti, e un indirizzo di prima che ci porta
+      '#fiscalita', '#fiscalita/tasse', '#fiscalita/dichiarazione', '#banche/tributi',
       // fase 5: documenti, ticket e assistenza
       '#documenti', '#documenti/doc/1', '#documenti/approvare', '#documenti/scadenze', '#documenti/modelli', '#ticket', '#ticket/tk/12', '#ticket/programmati', '#ticket/chiusi',
       '#ticket/contratti', '#ticket/contratto/2', '#ticket/statistiche', '#ticket/impianto/4', '#amministrazione/categorie', '#amministrazione/spazio']) {

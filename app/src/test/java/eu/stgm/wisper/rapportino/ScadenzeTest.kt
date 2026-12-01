@@ -432,6 +432,13 @@ class ScadenzeTest {
         assertEquals(RegoleScadenze.CATEGORIE + "contributo", RegoleScadenze.categorie(listOf("Utenza", " contributo ", "altro", "")))
     }
 
+    @Test
+    fun `per un'entrata attesa si propongono le categorie dei soldi che arrivano, più quelle usate`() {
+        assertEquals(listOf("compenso", "affitto", "canone", "rimborso", "contributo"), RegoleScadenze.categorieEntrate(emptyList()))
+        // Quelle di sempre che arrivano dal server (utenza, imposta…) sono delle spese: qui non si propongono.
+        assertEquals(RegoleScadenze.CATEGORIE_ENTRATE + "provvigione", RegoleScadenze.categorieEntrate(RegoleScadenze.CATEGORIE + listOf(" Provvigione ", "altro", "", "affitto")))
+    }
+
     // ---------------------------------------------------------------- i promemoria
 
     @Test
@@ -507,7 +514,8 @@ class ScadenzeTest {
         assertEquals(2026, RegoleScadenze.annoImpostaDiBase(oggi))
         assertEquals(2027, RegoleScadenze.annoImpostaVoce("2027-01-15", oggi))
         assertEquals(2026, RegoleScadenze.annoImpostaVoce("", oggi))
-        assertEquals("Redditi PF 2027 – anno d'imposta 2026", RegoleScadenze.nomeRaccolta(2026))
+        // Fiscalità (fiscalita.md): il nome è quello della dichiarazione dell'anno, l'anno è quello dei redditi.
+        assertEquals("Dichiarazione 2027 · redditi 2026", RegoleScadenze.nomeRaccolta(2026))
         assertEquals(2026, RegoleScadenze.leggiAnno(" 2026 "))
         assertNull(RegoleScadenze.leggiAnno("26"))
         assertNull(RegoleScadenze.leggiAnno("duemila"))

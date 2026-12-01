@@ -13,6 +13,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
+const { chiudiEdge, togliCartella } = require('./edge-prova');
 
 const arg = process.argv.slice(2);
 const opz = (n, d) => { const i = arg.indexOf(n); return i >= 0 ? arg[i + 1] : d; };
@@ -161,14 +162,15 @@ const PAGINE = [
   { nome: 'scadenziario-90', hash: '#banche', fai: "[...document.querySelectorAll('.segmenti button')].find(b => b.textContent === '90 giorni').click(); await new Promise(r => setTimeout(r, 1200)); const g = document.querySelector('.intesta-giorno.sotto-soglia'); if (g) document.querySelector('#principale').scrollTop = g.getBoundingClientRect().top + document.querySelector('#principale').scrollTop - 300" },
   { nome: 'movimenti', hash: '#banche/movimenti' },
   { nome: 'movimento-nuovo', hash: '#banche/movimenti', fai: "[...document.querySelectorAll('.btn.giallo')].find(b => /Nuovo movimento/.test(b.textContent)).click()", dopo: "document.querySelectorAll('.velo').forEach(v => v.remove())" },
-  { nome: 'tributi', hash: '#banche/tributi' },
-  // 30/11/2026: lo scadenziario di spese ed entrate (i tributi stanno lì dentro: «Nuovo tributo» non c'è più).
-  { nome: 'voci', hash: '#banche/voci' },
-  { nome: 'voci-tutte', hash: '#banche/voci', fai: "[...document.querySelectorAll('.filtri-voci .segmenti button')].find(b => b.textContent === 'Tutte').click(); await new Promise(r => setTimeout(r, 1200))", dopo: "[...document.querySelectorAll('.filtri-voci .segmenti button')].find(b => b.textContent === 'Aperte').click()" },
-  { nome: 'voci-calendario', hash: '#banche/voci', fai: "[...document.querySelectorAll('.segmenti button')].find(b => b.textContent === 'Calendario').click(); await new Promise(r => setTimeout(r, 1200))", dopo: "[...document.querySelectorAll('.segmenti button')].find(b => b.textContent === 'Elenco').click()" },
-  { nome: 'voce-nuova', hash: '#banche/voci', fai: "[...document.querySelectorAll('.btn.giallo')].find(b => /Nuova voce/.test(b.textContent)).click()", dopo: "document.querySelectorAll('.velo').forEach(v => v.remove())" },
-  { nome: 'voce-scheda', hash: '#banche/voci', fai: "document.querySelector('.tab-voci .r.cliccabile').click(); await new Promise(r => setTimeout(r, 1200))", dopo: "document.querySelectorAll('.velo').forEach(v => v.remove())" },
-  { nome: 'dichiarazioni', hash: '#banche/dichiarazioni' },
+  // 30/11/2026 (fiscalita.md): in Banche restano le entrate attese; le spese coi documenti e la dichiarazione dei redditi
+  // stanno in Fiscalità (le ricette voci, voce-*, dichiarazioni e tributi di prima non ci sono più).
+  { nome: 'banche-entrate', hash: '#banche/entrate', fai: ATTENDI(900) },
+  { nome: 'fiscalita-spese', hash: '#fiscalita/spese', fai: ATTENDI(900) + "; [...document.querySelectorAll('.filtri-voci .segmenti button')].find(b => b.textContent === 'Tutte').click(); " + ATTENDI(1200), dopo: "[...document.querySelectorAll('.filtri-voci .segmenti button')].find(b => b.textContent === 'Da fare').click()" },
+  { nome: 'fiscalita-tasse', hash: '#fiscalita/tasse', fai: ATTENDI(900) },
+  { nome: 'fiscalita-nuova', hash: '#fiscalita/tasse', fai: ATTENDI(900) + "; " + GIALLO('Nuovo pagamento') + "; " + ATTENDI(500) + "; const c = document.querySelector('.finestra select[aria-label=Categoria]'); c.value = 'iva'; c.dispatchEvent(new Event('change', { bubbles: true })); " + ATTENDI(300) + "; const t = document.querySelector('.finestra select[aria-label=Tipologia]'); t.value = 'IV trimestre'; t.dispatchEvent(new Event('change', { bubbles: true })); const i = [...document.querySelectorAll('.finestra .campo')].find(x => x.querySelector('label') && x.querySelector('label').textContent === 'Importo').querySelector('input'); i.value = '1.840,00'; i.dispatchEvent(new Event('input', { bubbles: true })); document.activeElement.blur()", dopo: CHIUDI },
+  { nome: 'fiscalita-scheda', hash: '#fiscalita/tasse', fai: ATTENDI(900) + "; const r = [...document.querySelectorAll('.tab-fisc .r.cliccabile')].find(x => /Manca la quietanza/.test(x.textContent)) || document.querySelector('.tab-fisc .r.cliccabile'); r.click(); " + ATTENDI(1200), dopo: CHIUDI },
+  { nome: 'fiscalita-dichiarazione', hash: '#fiscalita/dichiarazione', fai: ATTENDI(1200) },
+  { nome: 'fiscalita-parte', hash: '#fiscalita/dichiarazione', fai: ATTENDI(1200) + "; document.querySelector('.dich-parte[data-parte=immobili]').click(); " + ATTENDI(400) },
   { nome: 'conti', hash: '#banche/conti' },
   { nome: 'situazione', hash: '#banche/situazione' },
   { nome: 'fiscale', hash: '#amministrazione/fiscale' },
@@ -376,9 +378,8 @@ async function main() {
     if (errori.length) process.exitCode = 1;
   } finally {
     if (ws) ws.close();
-    edge.kill();
-    await aspetta(500);
-    try { fs.rmSync(profilo, { recursive: true, force: true }); } catch (e) { /* Edge a volte tiene un file ancora un attimo */ }
+    await chiudiEdge(porta, edge);
+    await togliCartella(profilo);
   }
 }
 

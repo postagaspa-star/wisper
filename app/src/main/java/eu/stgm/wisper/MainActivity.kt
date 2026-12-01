@@ -373,15 +373,15 @@ private fun Wisper(archivio: Archivio, attivita: ComponentActivity) {
                 "dashboard" -> { modulo = null; scope.launch { cassetto.close() }; aCasa() }
                 // Fase 3: la visita passa da Spese e trasferte (Nuova spesa) e dai Rapportini (07/11/2026: niente più timer).
                 // Fase 4: la visita passa da Fatturazione e da Banche e scadenze.
-                "fatturazione", "banche", "banche-voci" -> {
+                // Fiscalità (fiscalita.md): la visita passa anche da lì, sulle Spese personali.
+                "fatturazione", "banche", "fiscalita" -> {
                     modulo = null
                     scope.launch { cassetto.close() }
-                    val s = if (p == "fatturazione") Sezione.FATTURAZIONE else Sezione.BANCHE
+                    val s = when (p) { "fatturazione" -> Sezione.FATTURAZIONE; "fiscalita" -> Sezione.FISCALITA; else -> Sezione.BANCHE }
                     if (p == "fatturazione") eu.stgm.wisper.ui.RicordoFatture.segmento = eu.stgm.wisper.ui.SegmentoFatture.DA_FATTURARE
-                    else if (p == "banche-voci") {
-                        // Spese ed entrate, su quello che resta da fare e senza la ricerca di prima.
-                        eu.stgm.wisper.ui.RicordoVoci.mostra(eu.stgm.wisper.rapportino.RegoleScadenze.Filtro.APERTE)
-                        eu.stgm.wisper.ui.RicordoBanche.segmento = eu.stgm.wisper.ui.SegmentoBanche.VOCI
+                    else if (p == "fiscalita") {
+                        // Le Spese personali, su quello che resta da fare e senza la ricerca di prima.
+                        eu.stgm.wisper.ui.RicordoFiscalita.mostra(eu.stgm.wisper.ui.ParteFiscalita.SPESE)
                     } else eu.stgm.wisper.ui.RicordoBanche.segmento = eu.stgm.wisper.ui.SegmentoBanche.SCADENZIARIO
                     mettiPila(s, emptyList())
                     sezioneNome = s.name
@@ -857,6 +857,7 @@ private fun PaginaSezione(
             Sezione.SPESE -> SchermataSpese(dati, nav)
             Sezione.FATTURAZIONE -> eu.stgm.wisper.ui.SchermataFatturazione(dati, nav)
             Sezione.BANCHE -> eu.stgm.wisper.ui.SchermataBanche(dati, nav)
+            Sezione.FISCALITA -> eu.stgm.wisper.ui.SchermataFiscalita(dati, nav)
             Sezione.DOCUMENTI -> eu.stgm.wisper.ui.SchermataDocumenti(dati, nav)
             Sezione.MODELLI -> eu.stgm.wisper.ui.SchermataModelliDocumenti(dati, nav)
             Sezione.TICKET -> eu.stgm.wisper.ui.SchermataTicket(dati, nav)
@@ -960,11 +961,21 @@ private fun PaginaSezione(
         rotta == "fatture-scadenze" -> eu.stgm.wisper.ui.SchermataScadenzeCommesse(dati, nav)
         rotta.startsWith("ricevuta/") -> eu.stgm.wisper.ui.SchermataRicevuta(dati, nav, rotta.removePrefix("ricevuta/"))
         rotta == "banche-situazione" -> eu.stgm.wisper.ui.SchermataSituazione(dati, nav)
-        // 30/11/2026 (scadenziario.md): la scheda di una voce di Spese ed entrate, il suo modulo, una raccolta per la dichiarazione.
+        // 30/11/2026 (scadenziario.md): la scheda di una voce di Banche (un'entrata attesa) e il suo modulo.
         rotta == "banche-voce-nuova" -> eu.stgm.wisper.ui.SchermataModuloVoce(dati, nav, null)
         rotta.startsWith("banche-voce-modifica/") -> eu.stgm.wisper.ui.SchermataModuloVoce(dati, nav, rotta.removePrefix("banche-voce-modifica/"))
         rotta.startsWith("banche-voce/") -> eu.stgm.wisper.ui.SchermataVoce(dati, nav, rotta.removePrefix("banche-voce/"))
-        rotta.startsWith("banche-dichiarazione/") -> eu.stgm.wisper.ui.SchermataDichiarazione(dati, nav, rotta.removePrefix("banche-dichiarazione/"))
+        // Fiscalità (fiscalita.md): la scheda e il modulo di una spesa o di una tassa, la dichiarazione di un anno
+        // (l'anno, o "id-<id>" da un collegamento di prima) e una sua parte a tutta pagina.
+        rotta.startsWith("fiscalita-voce-nuova/") -> eu.stgm.wisper.ui.SchermataModuloFiscale(dati, nav, rotta.removePrefix("fiscalita-voce-nuova/"), null)
+        rotta.startsWith("fiscalita-voce-modifica/") -> eu.stgm.wisper.ui.SchermataModuloFiscale(dati, nav, "", rotta.removePrefix("fiscalita-voce-modifica/"))
+        rotta.startsWith("fiscalita-voce/") -> eu.stgm.wisper.ui.SchermataVoceFiscale(dati, nav, rotta.removePrefix("fiscalita-voce/"))
+        rotta.startsWith("fiscalita-dichiarazione/") -> eu.stgm.wisper.ui.SchermataDichiarazioneAnno(dati, nav, rotta.removePrefix("fiscalita-dichiarazione/"))
+        rotta.startsWith("banche-dichiarazione/") -> eu.stgm.wisper.ui.SchermataDichiarazioneAnno(dati, nav, "id-" + rotta.removePrefix("banche-dichiarazione/"))
+        rotta.startsWith("fiscalita-parte/") -> {
+            val pezzi = rotta.removePrefix("fiscalita-parte/").split('/')
+            eu.stgm.wisper.ui.SchermataParteDichiarazione(dati, nav, pezzi.getOrNull(0)?.toIntOrNull() ?: java.time.LocalDate.now().year, pezzi.getOrNull(1).orEmpty())
+        }
         rotta == "clienti" -> SchermataClienti(dati, nav)
         rotta == "soggetti-archiviati" -> SchermataSoggettiArchiviati(dati, nav)
         rotta.startsWith("cliente/") -> SchermataCliente(dati, nav, rotta.removePrefix("cliente/"))
@@ -981,6 +992,8 @@ private fun vociVere(s: eu.stgm.wisper.rapportino.Sessione): List<Sezione> =
     Sezione.entries.filter { it.accesa(s.permessi, s.interfaccia.funzioniSpente) }
         // 1.5.0: i Modelli dei documenti sono dello studio, non dell'esterno (come sul computer: non sono nel suo menu).
         .filter { it != Sezione.MODELLI || s.utente.ruolo != eu.stgm.wisper.rapportino.Ruoli.ESTERNO }
+        // Fiscalità non è un permesso: la vede chi vede Banche e i soldi, mai l'esterno.
+        .filter { it != Sezione.FISCALITA || s.utente.ruolo != eu.stgm.wisper.rapportino.Ruoli.ESTERNO }
 
 /** Le voci del menu: quelle vere, piu' Amministrazione per il titolare quando e' spenta (con la sola pagina Funzioni). */
 private fun vociMenu(s: eu.stgm.wisper.rapportino.Sessione): List<Sezione> {

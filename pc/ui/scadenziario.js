@@ -1,13 +1,15 @@
 /*
- * Wisper Ufficio: lo scadenziario di spese ed entrate coi documenti (docs/gestionale/scadenziario.md, 29/11/2026).
+ * Wisper Ufficio: le entrate attese di Banche e scadenze (docs/gestionale/scadenziario.md del 29/11/2026, poi
+ * docs/gestionale/fiscalita.md del 30/11/2026).
  *
- * Due segmenti di Banche e scadenze: "Spese ed entrate" (le voci: elenco o calendario, i riquadri di quello che chiede
- * attenzione, i filtri) e "Dichiarazioni" (le raccolte per la dichiarazione dei redditi). La scheda di una voce è il
- * punto d'accesso a tutto: importi e date, pagamento o incasso, i dati per pagare, i documenti col loro ruolo, la
- * quietanza, i promemoria, la dichiarazione, lo storico degli altri periodi. Stato dei soldi e stato dei documenti si
- * vedono sempre separati: una spesa può essere pagata con la quietanza che manca.
+ * Dal 30/11/2026 le spese coi loro documenti stanno in Fiscalità (fiscalita.js): qui restano le entrate da seguire
+ * (rimborsi, contributi, compensi fuori dalle parcelle), il segmento "Entrate attese" di Banche. La scheda di
+ * un'entrata è quella di sempre: importo e scadenza, l'incasso su un conto (un movimento), i documenti col loro ruolo, il
+ * riscontro dell'incasso, i promemoria, "Da richiamare per la dichiarazione", gli altri periodi. Stato dei soldi e stato
+ * dei documenti si vedono separati.
  *
- * Le voci sono gli impegni di Banche (salvaImpegno, segnaPagamento): niente si registra due volte.
+ * Le voci sono gli impegni di Banche (salvaImpegno, segnaPagamento): niente si registra due volte. I pezzi che servono
+ * anche a Fiscalità (i promemoria, i documenti, la finestra dell'importo) si esportano in fondo.
  */
 (function (radice) {
   'use strict';
@@ -15,7 +17,8 @@
   radice.WisperScadenziario = function (W, Bn) {
     const { S, C, B, Rete } = W;
     const RF = radice.WisperRegoleFatture;
-    const { h, aggiungi, svuota, icona, pillola, avviso, lavora, finestra, conferma, apriMenu, campo, selezione, segmenti, cerca, quadrato } = B;
+    const RFi = radice.WisperRegoleFiscalita;
+    const { h, aggiungi, svuota, icona, pillola, avviso, lavora, finestra, conferma, apriMenu, campo, selezione, segmenti, cerca } = B;
     const scrive = () => W.puo('banche', 2) && W.soldi();
     const oggi = () => C.oggiIso();
     const euro = n => C.euro(n);
@@ -29,17 +32,17 @@
       ['quietanza', 'Quietanza', 'la prova che è pagato'], ['altro', 'Altro', '']];
     const nomeRuolo = r => (RUOLI.find(x => x[0] === r) || ['', r])[1];
     const SEGMENTI = [['aperte', 'Aperte'], ['tutte', 'Tutte'], ['inArrivo', 'In arrivo'], ['daPagare', 'Da pagare'], ['daIncassare', 'Da incassare'], ['scadute', 'Scadute'],
-      ['quietanze', 'Quietanze da caricare'], ['dichiarazione', 'Per la dichiarazione'], ['proposte', 'Proposte di Wisper']];
+      ['quietanze', 'Riscontri da caricare'], ['dichiarazione', 'Per la dichiarazione'], ['proposte', 'Proposte di Wisper']];
     // 30/11/2026: la pagina si apre su quello che resta da fare (le chiuse si vedono con "Tutte").
     const DI_BASE = ['aperte', 'tutte'];
     const TIPI = { tributo: 'Tributo', f24: 'F24', rata: 'Rata' };
     const ruoliPer = ent => RUOLI.map(r => (ent && r[0] === 'quietanza' ? ['quietanza', 'Riscontro dell\'incasso', 'contabile, ricevuta'] : r));
 
     const M = {
-      vista: 'elenco', segmento: 'aperte', mese: oggi().slice(0, 7), periodo: 'tutte', da: '', a: '', verso: '', categoria: '', idSoggetto: '', idDichiarazione: '', testo: '',
-      dati: null, dich: null, apriDich: null, apriVoce: null,
+      vista: 'elenco', segmento: 'aperte', mese: oggi().slice(0, 7), periodo: 'tutte', da: '', a: '', categoria: '', idSoggetto: '', idDichiarazione: '', testo: '',
+      dati: null, apriVoce: null,
     };
-    function daRileggere() { M.dati = null; M.dich = null; }
+    function daRileggere() { M.dati = null; }
 
     const coloreSoldi = parola => (/^(Pagato|Incassato)$/.test(parola) ? 'verde' : /Scadut/.test(parola) ? 'rosso' : /in parte/.test(parola) ? 'ambra' : parola === 'Proposta' ? 'giallo' : RF.coloreStato(parola));
     const coloreDoc = x => (x.statoDocumenti === 'mancano' ? 'rosso' : x.statoDocumenti === 'completi' ? 'verde' : 'grigio');
@@ -47,10 +50,11 @@
     const verbo = x => (x.verso === 'entrata' ? { segna: 'Segna l\'incasso', fatto: 'Incasso segnato', da: 'da incassare', titolo: 'Registra l\'incasso' } : { segna: 'Segna il pagamento', fatto: 'Pagamento segnato', da: 'da pagare', titolo: 'Registra il pagamento' });
     const aperta = x => x && (x.stato === 'aperto' || x.stato === 'in_parte') && !x.annullato;
 
-    // ===================================================================== la pagina: Spese ed entrate
+    // ===================================================================== la pagina: Entrate attese
 
     function filtriQuery() {
-      const q = { segmento: M.segmento };
+      // 30/11/2026 (fiscalita.md): sezione banche = le voci senza sezione, cioè le entrate.
+      const q = { sezione: 'banche', segmento: M.segmento };
       if (M.vista === 'calendario') {
         const [a, m] = M.mese.split('-').map(Number);
         q.segmento = 'tutte';
@@ -63,7 +67,7 @@
         if (M.periodo === 'anno') { q.da = t.slice(0, 4) + '-01-01'; q.a = t.slice(0, 4) + '-12-31'; }
         if (M.periodo === 'scelto') { if (M.da) q.da = M.da; if (M.a) q.a = M.a; }
       }
-      ['verso', 'categoria', 'idSoggetto', 'idDichiarazione', 'testo'].forEach(k => { if (M[k]) q[k] = M[k]; });
+      ['categoria', 'idSoggetto', 'idDichiarazione', 'testo'].forEach(k => { if (M[k]) q[k] = M[k]; });
       return '?' + new URLSearchParams(q).toString();
     }
 
@@ -75,9 +79,9 @@
       if (f.id) M.apriVoce = f.id;
       const destra = [
         segmenti([['elenco', 'Elenco'], ['calendario', 'Calendario']], M.vista, x => { M.vista = x; M.dati = null; W.disegnaPagina(); }),
-        scrive() ? h('button', { type: 'button', class: 'btn giallo', onclick: () => moduloVoce(null, voceSalvata) }, icona('piu', 18, 2.6), 'Nuova voce') : null,
+        scrive() ? h('button', { type: 'button', class: 'btn giallo', onclick: () => moduloVoce(null, voceSalvata) }, icona('piu', 18, 2.6), 'Nuova entrata') : null,
       ];
-      aggiungi(pagina, [Bn.testataBanche('Spese ed entrate', destra), Bn.segmentiBanche('voci')]);
+      aggiungi(pagina, [Bn.testataBanche('Entrate attese', destra), Bn.segmentiBanche('entrate')]);
       Bn.conDati(pagina, async () => { await Bn.leggiConti().catch(() => null); M.dati = await Rete.get('/server/scadenzeSoldi' + filtriQuery()); }, () => {
         corpoVoci(pagina);
         if (M.apriVoce) { const id = M.apriVoce; M.apriVoce = null; apriVoce(id); }
@@ -94,14 +98,13 @@
         onclick: () => { M.segmento = M.segmento === seg ? 'aperte' : seg; M.vista = 'elenco'; M.dati = null; W.disegnaPagina(); },
         onkeydown: e => { if (e.key === 'Enter') e.currentTarget.click(); },
       });
-      aggiungi(pagina, [h('div', { class: 'riquadri-voci' },
+      aggiungi(pagina, [h('div', { class: 'riquadri-voci cinque' },
         riq('inArrivo', 'In arrivo', String(c.inArrivo || 0), 'nei prossimi 30 giorni'),
-        riq('daPagare', 'Spese da pagare', String(c.daPagare || 0), euro(d.importi && d.importi.daPagare) + ' entro 3 mesi'),
-        riq('daIncassare', 'Entrate da incassare', String(c.daIncassare || 0), euro(d.importi && d.importi.daIncassare) + ' entro 3 mesi'),
+        riq('daIncassare', 'Da incassare', String(c.daIncassare || 0), euro(d.importi && d.importi.daIncassare) + ' entro 3 mesi'),
         riq('scadute', 'Scadute', String(c.scadute || 0), c.scadute ? 'ancora aperte' : 'nessuna', !!c.scadute),
-        riq('quietanze', 'Quietanze da caricare', String(c.quietanze || 0), 'pagate, manca la prova', !!c.quietanze),
+        riq('quietanze', 'Riscontri da caricare', String(c.quietanze || 0), 'incassate, manca la prova', !!c.quietanze),
         riq('dichiarazione', 'Per la dichiarazione', String(c.dichiarazione || 0), 'documenti da preparare'))]);
-      // I filtri: periodo (nell'elenco di tutte), entrate o spese, categoria, soggetto, dichiarazione, cerca.
+      // I filtri: periodo (nell'elenco di tutte), categoria, soggetto, dichiarazione, cerca.
       const cambia = (k, v) => { M[k] = v; M.dati = null; W.disegnaPagina(); };
       const diBase = DI_BASE.indexOf(M.segmento) >= 0;
       const seconda = h('div', { class: 'filtri filtri-voci' },
@@ -112,18 +115,19 @@
         M.vista === 'elenco' && M.segmento === 'tutte' ? selezione([['tutte', 'Ogni periodo'], ['mese', 'Questo mese'], ['tre', 'Prossimi 3 mesi'], ['anno', 'Quest\'anno'], ['scelto', 'Dal… al…']], M.periodo, x => cambia('periodo', x), { 'aria-label': 'Periodo' }) : null,
         M.vista === 'elenco' && M.segmento === 'tutte' && M.periodo === 'scelto' ? [h('input', { type: 'date', value: M.da, 'aria-label': 'Dal', onchange: e => cambia('da', e.target.value) }),
           h('input', { type: 'date', value: M.a, 'aria-label': 'Al', onchange: e => cambia('a', e.target.value) })] : null,
-        selezione([['', 'Spese ed entrate'], ['uscita', 'Solo spese'], ['entrata', 'Solo entrate']], M.verso, x => cambia('verso', x), { 'aria-label': 'Spese o entrate' }),
         selezione([['', 'Ogni categoria']].concat((d.categorie || []).map(k => [k, k.charAt(0).toUpperCase() + k.slice(1)])), M.categoria, x => cambia('categoria', x), { 'aria-label': 'Categoria' }),
         (d.soggetti || []).length ? selezione([['', 'Ogni soggetto']].concat(d.soggetti.map(s => [s.id, s.nome])), M.idSoggetto, x => cambia('idSoggetto', x), { 'aria-label': 'Soggetto' }) : null,
         (d.dichiarazioni || []).length ? selezione([['', 'Ogni dichiarazione']].concat(d.dichiarazioni.map(x => [String(x.id), x.nome])), M.idDichiarazione, x => cambia('idDichiarazione', x), { 'aria-label': 'Dichiarazione' }) : null,
-        cerca(M.testo, 'Cerca una voce', x => { M.testo = x; clearTimeout(M.timer); M.timer = setTimeout(() => { M.dati = null; W.disegnaPagina(); }, 400); }));
+        cerca(M.testo, 'Cerca un\'entrata', x => { M.testo = x; clearTimeout(M.timer); M.timer = setTimeout(() => { M.dati = null; W.disegnaPagina(); }, 400); }));
       aggiungi(pagina, [seconda]);
       if (M.vista === 'calendario') calendario(pagina); else elenco(pagina);
     }
 
     function elenco(pagina) {
       const voci = M.dati.voci || [];
-      const colonne = '74px minmax(0, 2fr) 130px 150px 170px 90px';
+      // L'ultima colonna è larga solo quanto serve (il Conferma c'è solo con una proposta): così "Manca riscontro dell'incasso" sta su una riga.
+      const conProposte = scrive() && voci.some(x => x.proposta);
+      const colonne = '74px minmax(0, 1fr) 120px 140px 228px ' + (conProposte ? '104px' : '48px');
       const tab = h('div', { class: 'tab tab-voci' }, h('div', { class: 'r testa', style: { gridTemplateColumns: colonne } },
         h('span', null, 'Scadenza'), h('span', null, 'Voce'), h('span', { class: 'n' }, 'Importo'), h('span', null, 'Soldi'), h('span', null, 'Documenti'), h('span', null, '')));
       voci.forEach(x => {
@@ -140,7 +144,7 @@
           (x.dichiarazioni || []).length ? h('span', { class: 'tenue', title: 'Da richiamare: ' + x.dichiarazioni.map(v => v.nome).join(', ') }, icona('scudo', 16, 2.2)) : null,
           x.proposta && scrive() ? h('button', { type: 'button', class: 'btn piccolo', onclick: e => { e.stopPropagation(); Bn.confermaProposta(x); } }, 'Conferma') : null))]);
       });
-      if (!voci.length) aggiungi(tab, [h('p', { class: 'vuoto' }, M.segmento === 'tutte' ? 'Nessuna voce.' : M.segmento === 'aperte' ? 'Niente di aperto.' : 'Niente qui.')]);
+      if (!voci.length) aggiungi(tab, [h('p', { class: 'vuoto' }, M.segmento === 'tutte' ? 'Nessuna entrata.' : M.segmento === 'aperte' ? 'Niente di aperto.' : 'Niente qui.')]);
       aggiungi(pagina, [tab]);
     }
 
@@ -180,9 +184,11 @@
 
     // ===================================================================== la scheda di una voce
 
-    async function apriVoce(id) {
-      const s = await lavora('Apro la voce', () => Rete.get('/server/voce?id=' + encodeURIComponent(id)));
+    /** La scheda di una voce. 30/11/2026: una spesa (ha la sezione) si apre nella scheda di Fiscalità, da qualunque parte arrivi. */
+    async function apriVoce(id, pronta) {
+      const s = pronta || await lavora('Apro la voce', () => Rete.get('/server/voce?id=' + encodeURIComponent(id)));
       if (!s) return;
+      if (s.impegno && s.impegno.sezione && W.Fiscalita) { W.Fiscalita.apriScheda(id, s); return; }
       let chiudi;
       const zona = h('div', { class: 'scheda-voce' });
       const rileggi = async (nuova) => {
@@ -269,7 +275,7 @@
           h('span', { class: 'tenue' }, !aperta(x) ? 'non serve più: ' + (x.verso === 'entrata' ? 'incassata' : 'pagata') : p.prossimo ? (p.prossimo <= oggi() ? 'oggi' : 'prossimo ' + lunga(p.prossimo)) : 'già partito')))) : h('p', { class: 'tenue' }, 'Nessun promemoria della scadenza.'));
       // La dichiarazione dei redditi.
       const dich = sezione('Dichiarazione dei redditi', sc ? h('button', { type: 'button', class: 'btn piccolo', onclick: () => richiama(x, null, fatto) }, icona('scudo', 16, 2.2), 'Da richiamare per la dichiarazione') : null,
-        s.dichiarazioni.length ? h('div', { class: 'lista-voce' }, s.dichiarazioni.map(vd => h('div', { class: 'riga-voce cliccabile', role: 'button', tabindex: '0', onclick: () => { chiudiScheda(); apriDichiarazione(vd.idDichiarazione); } },
+        s.dichiarazioni.length ? h('div', { class: 'lista-voce' }, s.dichiarazioni.map(vd => h('div', { class: 'riga-voce cliccabile', role: 'button', tabindex: '0', onclick: () => { chiudiScheda(); W.vaiA({ pagina: 'dichiarazione', id: vd.idDichiarazione }); } },
           h('b', null, (x.dichiarazioni.find(z => z.idVoce === vd.id) || {}).nome || 'Dichiarazione'),
           vd.idAllegato ? h('span', { class: 'tenue' }, 'solo: ' + (vd.allegati[0] ? vd.allegati[0].nome : 'allegato tolto')) : null,
           vd.daVerificare ? pillola('Da verificare col commercialista', 'giallo') : null,
@@ -296,7 +302,7 @@
       if (x.quietanza === 'arrivata') return h('div', { class: 'banda calma' }, icona('spunta', 18, 2.4), h('span', { class: 'spazio' }, ent ? 'Riscontro dell\'incasso allegato' : 'Quietanza allegata'));
       if (x.quietanza === 'attesa') {
         return h('div', { class: 'banda giallina banda-quietanza' }, icona('avviso', 18), h('span', { class: 'spazio' }, (ent ? 'Manca il riscontro dell\'incasso' : 'Manca la quietanza') + (q ? ' · promemoria il ' + lunga(q.prossimo || q.data) + (q.ripetiGiorni ? ', poi ogni ' + q.ripetiGiorni + ' giorni' : '') : '')),
-          sc ? h('button', { type: 'button', class: 'btn piccolo giallo', onclick: () => allegaDocumento(x, 'quietanza', fatto) }, ent ? 'Allega il riscontro' : 'Allega la quietanza') : null,
+          sc ? h('button', { type: 'button', class: 'btn piccolo' + (aperta(x) ? '' : ' giallo'), onclick: () => allegaDocumento(x, 'quietanza', fatto) }, ent ? 'Allega il riscontro' : 'Allega la quietanza') : null,
           sc && q ? h('button', { type: 'button', class: 'btn piccolo', onclick: () => rimanda(q, fatto) }, 'Rimanda') : null,
           sc && !q ? h('button', { type: 'button', class: 'btn piccolo', onclick: () => chiediQuietanza(x, fatto) }, 'Ricordamelo') : null,
           sc ? h('button', { type: 'button', class: 'btn testo piccolo', onclick: async () => { const r = await lavora('Salvo', () => Rete.post('/server/quietanza', { idImpegno: x.id, attesa: false })); if (r) fatto(r); } }, 'Non serve') : null);
@@ -312,7 +318,7 @@
         apriMenu(menu, [
           { testo: 'Apri', fn: () => W.apriFile({ id: a.idFile, nome: a.nome, mime: a.mime }) },
           sc ? { testo: 'Che documento è…', fn: () => scegliRuolo(a.ruolo, x.verso === 'entrata').then(async r => { if (!r || r === a.ruolo) return; const ris = await lavora('Salvo', () => Rete.post('/server/cambiaAllegatoVoce', { id: a.id, ruolo: r })); if (ris) { avviso(r === 'quietanza' ? 'Quietanza: la richiesta è chiusa' : 'Ora è: ' + nomeRuolo(r)); fatto(ris); } }) } : null,
-          sc ? { testo: 'Da richiamare per la dichiarazione (solo questo)', fn: () => richiama(x, a, fatto) } : null,
+          sc && !x.sezione ? { testo: 'Da richiamare per la dichiarazione (solo questo)', fn: () => richiama(x, a, fatto) } : null,
           sc ? { testo: 'Togli', pericolo: true, fn: async () => { if (!(await conferma('Togliere il documento?', a.nome + ': va nel cestino dei file.', 'Togli', true))) return; const r = await lavora('Tolgo', () => Rete.post('/server/togliAllegatoVoce', { id: a.id })); if (r) fatto(r); } } : null,
         ]);
       });
@@ -422,7 +428,7 @@
       if (!conti.length) { avviso('Prima scrivi il conto in Banche › Conti: il pagamento si registra su un conto', true); return; }
       const v = verbo(x);
       const residuo = x.importo === null ? null : Number(x.daPagare);
-      const importo = h('input', { type: 'text', inputmode: 'decimal', class: 'importo-grande', value: residuo ? C.numero(residuo) : '', 'aria-label': 'Importo' });
+      const importo = h('input', { type: 'text', inputmode: 'decimal', class: 'importo-grande', value: residuo ? W.R.numeroCampo(residuo) : '', 'aria-label': 'Importo' });
       const data = h('input', { type: 'date', value: oggi(), max: oggi() });
       let idConto = (x.idConto && conti.find(c => c.id === x.idConto) ? x.idConto : (Bn.predefinito() || conti[0]).id);
       let modalita = x.avvisoPagopa ? 'pagoPA' : x.tipo === 'f24' ? 'F24' : 'bonifico';
@@ -531,11 +537,11 @@
       pulsanti: ['spazio', h('button', { type: 'button', class: 'btn testo grande', onclick: () => chiudi() }, 'Annulla'), h('button', { type: 'button', class: 'btn giallo grande', onclick: salva }, 'Salva')] });
     }
 
-    // ===================================================================== il modulo della voce (nuova o da cambiare)
+    // ===================================================================== il modulo dell'entrata (nuova o da cambiare)
 
     function moduloVoce(x0, dopo) {
       const nuovo = !x0;
-      const x = x0 ? JSON.parse(JSON.stringify(x0)) : { verso: 'uscita', tipo: 'altro', descrizione: '', categoria: '', scadenza: oggi(), importo: null, idSoggetto: '', idConto: null, note: '', ricorrenza: null };
+      const x = x0 ? JSON.parse(JSON.stringify(x0)) : { verso: 'entrata', tipo: 'altro', descrizione: '', categoria: '', scadenza: oggi(), importo: null, idSoggetto: '', idConto: null, note: '', ricorrenza: null };
       const RIPETI = [['mai', 'Mai'], ['mese', 'Ogni mese'], ['tremesi', 'Ogni 3 mesi'], ['seimesi', 'Ogni 6 mesi'], ['anno', 'Ogni anno'], ['altro', 'Altro…']];
       const REGOLE = { mese: { regola: 'mesi', ogni: 1 }, tremesi: { regola: 'mesi', ogni: 3 }, seimesi: { regola: 'mesi', ogni: 6 }, anno: { regola: 'anni', ogni: 1 } };
       // 30/11/2026: "Altro…" = ogni N mesi o anni (la ripetizione personalizzata).
@@ -544,10 +550,10 @@
       let ogniCosa = x.ricorrenza && x.ricorrenza.regola === 'anni' ? 'anni' : 'mesi';
       const inp = (val, attr) => h('input', Object.assign({ type: 'text', value: val || '' }, attr || {}));
       const v = {
-        descrizione: inp(x.descrizione, { placeholder: 'Assicurazione auto, luce dello studio…' }),
-        categoria: inp(x.categoria, { list: 'categorie-voci', placeholder: 'assicurazione, utenza, imposta…' }),
+        descrizione: inp(x.descrizione, { placeholder: 'Rimborso, contributo, affitto…' }),
+        categoria: inp(x.categoria, { list: 'categorie-voci', placeholder: 'rimborso, contributo, compenso…' }),
         scadenza: h('input', { type: 'date', value: x.scadenza || oggi() }),
-        importo: inp(x.importo === null || x.importo === undefined ? '' : C.numero(x.importo), { inputmode: 'decimal', placeholder: 'se non lo sai ancora, lascia vuoto' }),
+        importo: inp(x.importo === null || x.importo === undefined ? '' : W.R.numeroCampo(x.importo), { inputmode: 'decimal', placeholder: 'se non lo sai ancora, lascia vuoto' }),
         codice: inp(x.codice, { placeholder: '1040, 6033…' }),
         fine: h('input', { type: 'date', value: (x.ricorrenza && x.ricorrenza.fine) || '' }),
         ogni: inp(x.ricorrenza ? String(x.ricorrenza.ogni || 1) : '2', { inputmode: 'numeric', 'aria-label': 'Ogni quanti' }),
@@ -590,10 +596,7 @@
       const disegna = () => {
         svuota(zona);
         aggiungi(zona, [
-          h('datalist', { id: 'categorie-voci' }, ((M.dati && M.dati.categorie) || ['assicurazione', 'utenza', 'imposta', 'abbonamento', 'compenso', 'affitto', 'canone', 'rata']).map(k => h('option', { value: k }))),
-          h('div', { class: 'riga-campi' },
-            h('div', { class: 'campo' }, h('label', null, 'Spesa o entrata'), segmenti([['uscita', 'Spesa'], ['entrata', 'Entrata']], x.verso, t => { if (!nuovo && x0.pagato > 0) return; x.verso = t; x.idFattura = null; x.idRicevuta = null; caricaCollegamenti(); })),
-            h('div', { class: 'campo' }, h('label', null, 'Che cos\'è'), segmenti([['altro', 'Voce'], ['tributo', 'Tributo'], ['f24', 'F24'], ['rata', 'Rata']], x.tipo, t => { x.tipo = t; disegna(); }))),
+          h('datalist', { id: 'categorie-voci' }, ((M.dati && M.dati.categorie) || ['rimborso', 'contributo', 'compenso', 'affitto', 'canone']).map(k => h('option', { value: k }))),
           campo('Titolo', v.descrizione, errori.descrizione),
           h('div', { class: 'riga-campi' }, campo('Categoria', v.categoria),
             campo(x.verso === 'entrata' ? 'Da chi (cliente, ente…)' : 'A chi (fornitore, ente…)', selezione([['', '—']].concat(soggetti().map(s => [s.id, s.nome])).concat(W.puo('clienti', 2) ? [['+', 'Nuovo…']] : []), x.idSoggetto || '', t => { if (t === '+') { nuovoSoggetto(); return; } x.idSoggetto = t; }))),
@@ -654,23 +657,24 @@
         const ris = await lavora('Salvo', () => Rete.post('/server/salvaImpegno', perRicorrenza ? { impegno, perRicorrenza } : { impegno }));
         if (!ris) return;
         chiudi();
-        avviso(nuovo ? (ris.occorrenze ? 'Voce aggiunta: ' + (ris.occorrenze === 1 ? '1 periodo' : ris.occorrenze + ' periodi') + ' nei prossimi 12 mesi' : 'Voce aggiunta') : 'Salvata');
+        avviso(nuovo ? (ris.occorrenze ? 'Entrata aggiunta: ' + (ris.occorrenze === 1 ? '1 periodo' : ris.occorrenze + ' periodi') + ' nei prossimi 12 mesi' : 'Entrata aggiunta') : 'Salvata');
         if (dopo) dopo(Object.assign({ nuova: nuovo }, ris));
       };
-      chiudi = finestra({ titolo: nuovo ? 'Nuova voce' : 'Cambia: ' + x.descrizione, larghezza: 'media', corpo: [zona],
+      chiudi = finestra({ titolo: nuovo ? 'Nuova entrata' : 'Cambia: ' + x.descrizione, larghezza: 'media', corpo: [zona],
         pulsanti: ['spazio', h('button', { type: 'button', class: 'btn testo grande', onclick: () => chiudi() }, 'Annulla'), h('button', { type: 'button', class: 'btn giallo grande', onclick: salva }, 'Salva')] });
     }
 
     // ===================================================================== la dichiarazione dei redditi
 
-    /** "Da richiamare per la dichiarazione": la raccolta (o una nuova per l'anno), le note, da verificare. */
+    /** "Da richiamare per la dichiarazione": la dichiarazione di un anno (nasce se non c'è), le note, da verificare. L'entrata va fra gli Altri redditi. */
     async function richiama(x, allegato, fatto) {
       const r = await lavora('Leggo le dichiarazioni', () => Rete.get('/server/dichiarazioni'));
       if (!r) return;
       const aperte = (r.dichiarazioni || []).filter(d => !d.consegnata);
       const annoPassato = String(Number(oggi().slice(0, 4)) - (Number(oggi().slice(5, 7)) <= 6 ? 1 : 0));
       let scelta = aperte.length ? String(aperte[0].id) : 'nuova';
-      const anno = h('input', { type: 'text', inputmode: 'numeric', class: 'corto', value: x.scadenza ? x.scadenza.slice(0, 4) : annoPassato, 'aria-label': 'Anno d\'imposta' });
+      const anno = h('input', { type: 'text', inputmode: 'numeric', class: 'corto', value: x.scadenza ? x.scadenza.slice(0, 4) : annoPassato, 'aria-label': 'Redditi dell\'anno' });
+      const nomeNuova = () => { const n = Number(anno.value); return Number.isInteger(n) && n >= 2000 && n <= 2100 ? RFi.nomeDichiarazione(n) : ''; };
       const note = h('textarea', { rows: 3, placeholder: 'Per il commercialista: cosa chiedere, cosa controllare…' });
       const verifica = h('input', { type: 'checkbox', checked: true });
       const zona = h('div', { class: 'fila' });
@@ -678,12 +682,12 @@
         svuota(zona);
         aggiungi(zona, [
           h('p', { class: 'sotto-titolo', style: { margin: 0 } }, x.descrizione + (allegato ? ' · solo «' + allegato.nome + '»' : ' · tutta la voce')),
-          campo('Dichiarazione', selezione(aperte.map(d => [String(d.id), d.nome]).concat([['nuova', 'Una nuova raccolta…']]), scelta, t => { scelta = t; disegna(); })),
-          scelta === 'nuova' ? h('div', { class: 'riga-campi' }, campo('Anno d\'imposta', anno), h('p', { class: 'tenue', style: { alignSelf: 'end' } }, 'Nasce «Redditi PF ' + (Number(anno.value) + 1 || '…') + ' – anno d\'imposta ' + (anno.value || '…') + '»')) : null,
+          campo('Dichiarazione', selezione(aperte.map(d => [String(d.id), d.nome]).concat([['nuova', 'Un altro anno…']]), scelta, t => { scelta = t; disegna(); })),
+          scelta === 'nuova' ? h('div', { class: 'riga-campi' }, campo('Redditi dell\'anno', anno), h('p', { class: 'tenue', style: { alignSelf: 'end' } }, nomeNuova())) : null,
           campo('Note per il commercialista', note),
           h('label', { class: 'spunta-campo riquadrata' }, verifica, 'Da verificare con il commercialista')]);
       };
-      anno.addEventListener('input', () => { const p = zona.querySelector('.riga-campi p'); if (p) p.textContent = 'Nasce «Redditi PF ' + (Number(anno.value) + 1 || '…') + ' – anno d\'imposta ' + (anno.value || '…') + '»'; });
+      anno.addEventListener('input', () => { const p = zona.querySelector('.riga-campi p'); if (p) p.textContent = nomeNuova(); });
       disegna();
       let chiudi;
       const vai = async () => {
@@ -700,98 +704,7 @@
         pulsanti: ['spazio', h('button', { type: 'button', class: 'btn testo grande', onclick: () => chiudi() }, 'Annulla'), h('button', { type: 'button', class: 'btn giallo grande', onclick: vai }, 'Salva')] });
     }
 
-    function apriDichiarazione(id) { M.apriDich = id; M.dich = null; W.vai('#banche/dichiarazioni'); W.disegnaPagina(); }
-
-    function paginaDichiarazioni(pagina, filtro) {
-      const f = filtro || {};
-      if (f.id) { M.apriDich = f.id; M.dich = null; }
-      const aperta1 = M.apriDich;
-      aggiungi(pagina, [Bn.testataBanche('Dichiarazioni dei redditi', scrive() && !aperta1 ? h('button', { type: 'button', class: 'btn giallo', onclick: nuovaRaccolta }, icona('piu', 18, 2.6), 'Nuova raccolta') : null),
-        Bn.segmentiBanche('dichiarazioni')]);
-      if (aperta1) {
-        Bn.conDati(pagina, async () => { M.dich = await Rete.get('/server/dichiarazione?id=' + encodeURIComponent(aperta1)); }, () => corpoDichiarazione(pagina));
-        return;
-      }
-      Bn.conDati(pagina, async () => { M.dich = await Rete.get('/server/dichiarazioni'); }, () => {
-        const l = (M.dich && M.dich.dichiarazioni) || [];
-        const zona = h('div', { class: 'sezione stretta-820' });
-        if (!l.length) aggiungi(zona, [h('div', { class: 'calmo' }, icona('scudo', 20, 2.2), 'Nessuna raccolta. Dalla scheda di una voce: «Da richiamare per la dichiarazione».')]);
-        l.forEach(d => aggiungi(zona, [h('button', { type: 'button', class: 'scheda scheda-dich', onclick: () => { M.apriDich = d.id; M.dich = null; W.disegnaPagina(); } },
-          quadrato('scudo', d.consegnata ? 'ico-verde' : 'ico-blu'),
-          h('span', { class: 'corpo' }, h('b', null, d.nome), h('span', { class: 'tenue' }, [d.voci === 1 ? '1 voce' : d.voci + ' voci', d.complete + ' complete', d.mancano ? d.mancano + ' con documenti mancanti' : '',
-            d.daVerificare ? d.daVerificare + ' da verificare' : '', d.prossimoPromemoria ? 'promemoria il ' + lunga(d.prossimoPromemoria) : ''].filter(Boolean).join(' · '))),
-          pillola(d.consegnata ? 'Consegnata il ' + breve(d.consegnataIl) : d.mancano ? 'Mancano documenti' : d.voci ? 'Pronta' : 'Vuota', d.consegnata ? 'verde' : d.mancano ? 'rosso' : 'blu'))]));
-        aggiungi(pagina, [zona]);
-      });
-    }
-
-    function nuovaRaccolta() {
-      const anno = h('input', { type: 'text', inputmode: 'numeric', class: 'corto', value: String(Number(oggi().slice(0, 4)) - (Number(oggi().slice(5, 7)) <= 6 ? 1 : 0)) });
-      const nome = h('input', { type: 'text', placeholder: 'vuoto: Redditi PF dell\'anno dopo' });
-      const note = h('textarea', { rows: 2 });
-      let chiudi;
-      const vai = async () => {
-        const r = await lavora('Salvo', () => Rete.post('/server/salvaDichiarazione', { dichiarazione: { annoImposta: anno.value.trim(), nome: nome.value.trim(), note: note.value } }));
-        if (!r) return;
-        chiudi();
-        M.apriDich = r.dichiarazione.id;
-        M.dich = null;
-        W.disegnaPagina();
-      };
-      chiudi = finestra({ titolo: 'Nuova raccolta', corpo: [h('div', { class: 'fila' }, h('div', { class: 'riga-campi' }, campo('Anno d\'imposta', anno), campo('Nome', nome)), campo('Note', note))],
-        pulsanti: ['spazio', h('button', { type: 'button', class: 'btn testo grande', onclick: () => chiudi() }, 'Annulla'), h('button', { type: 'button', class: 'btn giallo grande', onclick: vai }, 'Crea')] });
-    }
-
-    function corpoDichiarazione(pagina) {
-      const s = M.dich;
-      const d = s.dichiarazione;
-      const sc = scrive();
-      const rileggi = () => { M.dich = null; W.disegnaPagina(); };
-      const prom = (s.promemoria || []).filter(p => p.stato === 'attivo');
-      aggiungi(pagina, [h('div', { class: 'testa-dich' },
-        h('button', { type: 'button', class: 'btn testo', onclick: () => { M.apriDich = null; M.dich = null; W.disegnaPagina(); } }, icona('indietro', 16), 'Tutte le raccolte'),
-        h('h2', null, d.nome),
-        h('div', { class: 'quattro-riquadri' },
-          W.riquadro('Voci', String(d.voci), d.daVerificare ? d.daVerificare + ' da verificare col commercialista' : 'da richiamare'),
-          W.riquadro('Complete', String(d.complete), 'coi documenti'),
-          W.riquadro('Mancano documenti', String(d.mancano), d.mancano ? 'da raccogliere' : 'niente da raccogliere', null, !!d.mancano),
-          W.riquadro('Consegna', d.consegnata ? breve(d.consegnataIl) : 'Da consegnare', d.consegnata ? 'al commercialista' : prom.length ? 'promemoria il ' + lunga(prom[0].prossimo || prom[0].data) : 'nessun promemoria')),
-        h('div', { class: 'azioni-voce' },
-          h('button', { type: 'button', class: 'btn giallo', onclick: () => scaricaPacchetto(d) }, icona('scarica', 18, 2.2), 'Scarica documenti e riepilogo'),
-          sc ? h('button', { type: 'button', class: 'btn', onclick: () => promemoriaDich(d, prom[0], rileggi) }, icona('campana', 18, 2.2), prom.length ? 'Cambia il promemoria' : 'Promemoria per prepararla') : null,
-          sc ? h('button', { type: 'button', class: 'btn', onclick: async () => { const r = await lavora('Salvo', () => Rete.post('/server/consegnaDichiarazione', { id: d.id, consegnata: !d.consegnata })); if (r) { avviso(d.consegnata ? 'Raccolta riaperta' : 'Consegnata al commercialista'); rileggi(); } } },
-            d.consegnata ? 'Riapri la raccolta' : 'Segna consegnata') : null),
-        d.note ? h('p', { class: 'tenue' }, d.note) : null)]);
-      const gruppo = (titolo, voci) => (voci.length ? h('div', { class: 'sezione' }, h('h3', null, titolo + ' · ' + voci.length), h('div', { class: 'tab' }, voci.map(v => rigaDich(v, sc, rileggi)))) : null);
-      aggiungi(pagina, [
-        gruppo('Mancano documenti', s.voci.filter(v => !v.completa && !v.consegnata)),
-        gruppo('Pronte', s.voci.filter(v => v.completa && !v.consegnata)),
-        gruppo('Consegnate', s.voci.filter(v => v.consegnata)),
-        s.voci.length ? null : h('div', { class: 'calmo' }, icona('scudo', 20, 2.2), 'Nessuna voce: dalla scheda di una voce, «Da richiamare per la dichiarazione».')]);
-    }
-
-    function rigaDich(v, sc, rileggi) {
-      const x = v.voce;
-      const menu = sc ? h('button', { type: 'button', class: 'tondo piccolo', 'aria-label': 'Azioni' }, icona('altro', 16)) : null;
-      if (menu) {
-        menu.addEventListener('click', e => {
-          e.stopPropagation();
-          apriMenu(menu, [
-            { testo: 'Note e verifica…', fn: () => noteVoceDich(v, rileggi) },
-            { testo: v.consegnata ? 'Non ancora consegnata' : 'Segna consegnata', fn: async () => { const r = await lavora('Salvo', () => Rete.post('/server/cambiaVoceDichiarazione', { id: v.id, consegnata: !v.consegnata })); if (r) rileggi(); } },
-            { testo: 'Non richiamarla più', pericolo: true, fn: async () => { const r = await lavora('Tolgo', () => Rete.post('/server/togliVoceDichiarazione', { id: v.id })); if (r) rileggi(); } },
-          ]);
-        });
-      }
-      return h('div', { class: 'r cliccabile riga-dich', role: 'button', tabindex: '0', onclick: () => apriVoce(x.id), onkeydown: e => { if (e.key === 'Enter') apriVoce(x.id); } },
-        h('span', { class: 'doppia' }, h('span', null, x.descrizione + (v.idAllegato ? ' · solo un documento' : '')), h('span', null, [x.categoriaNome, x.soggetto, lunga(x.scadenza)].filter(Boolean).join(' · '))),
-        h('span', { class: 'n forte' }, x.importo === null ? '—' : euro(x.importo)),
-        h('span', { class: 'doppia' }, h('span', null, v.allegati.length ? v.allegati.map(a => a.ruoloNome).join(', ') : 'nessun documento'),
-          h('span', { class: v.mancano.length ? 'rosso-testo' : '' }, v.mancano.length ? 'Manca: ' + v.mancano.join(', ').toLowerCase() : v.note || '')),
-        h('span', null, v.daVerificare ? pillola('Da verificare', 'giallo') : null, pillola(v.statoRaccolta, v.consegnata ? 'verde' : v.completa ? 'blu' : 'rosso')),
-        menu);
-    }
-
+    /** Le note per il commercialista di un'entrata richiamata (la usa anche Fiscalità › Dichiarazione › Altri redditi). */
     function noteVoceDich(v, rileggi) {
       const note = h('textarea', { rows: 3 });
       note.value = v.note || '';
@@ -807,35 +720,10 @@
         pulsanti: ['spazio', h('button', { type: 'button', class: 'btn testo grande', onclick: () => chiudi() }, 'Annulla'), h('button', { type: 'button', class: 'btn giallo grande', onclick: vai }, 'Salva')] });
     }
 
-    function promemoriaDich(d, p, rileggi) {
-      const data = h('input', { type: 'date', value: p ? (p.prossimo || p.data) : piuGiorni(oggi(), 30) });
-      const ripeti = h('input', { type: 'text', inputmode: 'numeric', value: p && p.ripetiGiorni ? String(p.ripetiGiorni) : '', placeholder: 'no' });
-      const email = h('input', { type: 'checkbox', checked: !!(p && p.email) });
-      const nota = h('input', { type: 'text', value: p ? p.nota || '' : '', placeholder: 'Portare tutto al commercialista' });
-      let chiudi;
-      const vai = async () => {
-        const corpo = { data: data.value, ripetiGiorni: ripeti.value.trim() || null, email: email.checked, nota: nota.value };
-        const r = await lavora('Salvo', () => Rete.post('/server/promemoriaData', p ? Object.assign({ id: p.id }, corpo) : Object.assign({ tipo: 'dichiarazione', idDichiarazione: d.id }, corpo)));
-        if (!r) return;
-        chiudi();
-        avviso('Promemoria il ' + lunga(data.value));
-        rileggi();
-      };
-      chiudi = finestra({ titolo: 'Promemoria: ' + d.nome, fuoco: false, corpo: [h('div', { class: 'fila' },
-        h('div', { class: 'riga-campi' }, campo('Il giorno', data), campo('Poi ripeti ogni', B.conSuffisso(ripeti, 'giorni'))), campo('Cosa ricordare', nota),
-        h('label', { class: 'spunta-campo' }, email, 'Anche per email'))],
-      pulsanti: ['spazio', p ? h('button', { type: 'button', class: 'btn testo grande', onclick: async () => { const r = await lavora('Chiudo', () => Rete.post('/server/chiudiPromemoria', { id: p.id })); if (r) { chiudi(); rileggi(); } } }, 'Togli') : null,
-        h('button', { type: 'button', class: 'btn testo grande', onclick: () => chiudi() }, 'Annulla'), h('button', { type: 'button', class: 'btn giallo grande', onclick: vai }, 'Salva')] });
-    }
-
-    async function scaricaPacchetto(d) {
-      if (S.esempio) { avviso('Nella visita non si salva niente'); return; }
-      const p = await lavora('Preparo il pacchetto', () => Rete.post('/server/pacchettoDichiarazione', { id: d.id }));
-      if (!p) return;
-      const r = await lavora('Salvo', () => W.Api.post('/locale/salva-file', { nome: p.nome, base64: p.base64 }));
-      if (r && r.ok) avviso((p.file === 1 ? '1 documento' : p.file + ' documenti') + ' e il riepilogo salvati in ' + r.percorso);
-    }
-
-    return { paginaVoci, paginaDichiarazioni, apriVoce, chipVoce, apriDichiarazione, daRileggere, M };
+    return {
+      paginaVoci, apriVoce, chipVoce, daRileggere, M,
+      // I pezzi che servono anche a Fiscalità (fiscalita.js).
+      pezzi: { sezione, rigaAllegato, copia, apriLink, rimanda, scriviImporto, righePromemoria, modificaPromemoria, togliVoce, noteVoceDich, coloreSoldi },
+    };
   };
 })(window);

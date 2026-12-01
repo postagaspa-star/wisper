@@ -107,8 +107,9 @@ class Visita {
         // Fase 4: Fatturazione e Banche e scadenze (fase4.md §13).
         Passo("prepara-bozza", "Fatture", "Quello che è pronto da fatturare, per cliente: scegli le voci e prepara la bozza per il tuo programma.", false, "fatturazione"),
         Passo("scadenziario", "Banche", "Quando entrano ed escono i soldi: tocca una scadenza per segnare l'incasso, anche in parte.", false, "banche"),
-        // 30/11/2026 (scadenziario.md): lo scadenziario si insegna qui, non con frasi fisse nelle sue pagine. La stessa frase del computer.
-        Passo("filtri-voci", "Spese ed entrate", "Spese ed entrate da seguire coi loro documenti: i soldi e i documenti hanno ognuno il suo stato.", false, "banche-voci"),
+        // Fiscalità (fiscalita.md): spese, tasse e dichiarazione hanno la loro sezione; si insegna qui, non con frasi
+        // fisse nelle sue pagine. Prende il posto del passo "Spese ed entrate" di Banche (scadenziario.md).
+        Passo("fiscalita-parti", "Fiscalità", "Spese personali, pagamenti e tasse coi loro documenti, e la dichiarazione dei redditi anno per anno.", false, "fiscalita"),
         // Fase 5 (fase5.md §12.5): le richieste d'intervento e il pulsante giallo del ticket.
         Passo("ticket-urgente", "Le richieste", "In cima c'è quello che va fatto prima.", false, "ticket"),
         Passo("ticket-giallo", "Il pulsante giallo", "Ti dice cosa fare adesso: prendere, pianificare, scrivere il rapportino.", false, "ticket-pagina"),

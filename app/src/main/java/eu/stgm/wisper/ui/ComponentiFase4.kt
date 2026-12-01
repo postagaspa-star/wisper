@@ -245,7 +245,8 @@ internal fun PulsanteData(etichetta: String, data: LocalDate, onCambia: (LocalDa
                 .border(1.5.dp, c.bordoCampo, RoundedCornerShape(16.dp)).clickable { apri = true }.padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text((if (data == LocalDate.now()) "Oggi, " else "") + giornoEsteso(data), style = Testi.testoGrande, color = c.testo, modifier = Modifier.weight(1f))
+            // Un giorno di un altro anno porta l'anno: "sabato 15 maggio 2027".
+            Text((if (data == LocalDate.now()) "Oggi, " else "") + giornoEsteso(data) + (if (data.year != LocalDate.now().year) " " + data.year else ""), style = Testi.testoGrande, color = c.testo, modifier = Modifier.weight(1f))
             Text("Cambia", style = Testi.pulsanteSecondario, color = c.collegamento)
         }
     }

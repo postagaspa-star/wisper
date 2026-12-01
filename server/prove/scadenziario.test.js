@@ -58,7 +58,9 @@ test('1. la voce: assicurazione annuale senza importo, coi dati per pagare e qua
   } }));
   voce = r.impegno;
   assert.deepEqual([voce.importo, voce.importoDaScrivere, voce.categoria, voce.categoriaNome, voce.iban, voce.statoVisto, voce.statoDocumenti, voce.promemoriaAttivi],
-    [null, true, 'assicurazione', 'Assicurazione', IBAN, 'Da pagare', 'nessuno', 4]);
+    [null, true, 'assicurazioni', 'Assicurazioni', IBAN, 'Da pagare', 'mancano', 4]);
+  // 30/11/2026 (fiscalita.md): una spesa sta in Fiscalita'. Le app di prima non mandano la sezione: la danno le parole.
+  assert.deepEqual([voce.sezione, voce.annoRiferimento, voce.statoDocumentiVisto, voce.documentiMancanti], ['spese', Number(voce.scadenza.slice(0, 4)), 'Manca il documento', ['Documento']]);
   assert.equal(voce.prossimoPromemoria, t(), 'il primo promemoria (15 giorni prima) e\' oggi');
   const sc = ok(await manuel('voce', { id: voce.id }));
   assert.deepEqual(sc.promemoria.map(p => p.frase), ['15 giorni prima', '7 giorni prima', 'Il giorno della scadenza', '3 giorni dopo, poi ogni 7 giorni finché resta aperta']);
@@ -76,17 +78,17 @@ test('2. il promemoria 15 giorni prima: una notifica sola sulla campanella, anch
   assert.equal(n.length, prima + 1);
   assert.equal(n[0].titolo, 'Scade fra 15 giorni: Assicurazione auto');
   assert.match(n[0].dettaglio, /importo da scrivere/);
-  assert.deepEqual(n[0].collegamento, { pagina: 'voce', id: voce.id });
+  assert.deepEqual(n[0].collegamento, { pagina: 'voce', id: voce.id, sezione: 'spese' });
 });
 
 test('3. la voce nel calendario e nel riepilogo (in arrivo, da pagare)', async () => {
   const r = ok(await manuel('scadenzeSoldi', { da: t(), a: piuGiorni(t(), 31) }));
   assert.ok(r.voci.some(v => v.id === voce.id));
   assert.ok(r.conteggi.inArrivo >= 1 && r.conteggi.daPagare >= 1);
-  assert.ok(r.categorie.indexOf('assicurazione') >= 0);
-  const f = ok(await manuel('scadenzeSoldi', { segmento: 'daPagare', categoria: 'assicurazione', idSoggetto: fornitore.id }));
+  assert.ok(r.fiscale.spese.some(c => c.id === 'assicurazioni' && c.nome === 'Assicurazioni'));
+  const f = ok(await manuel('scadenzeSoldi', { segmento: 'daPagare', categoria: 'assicurazioni', idSoggetto: fornitore.id }));
   assert.deepEqual(f.voci.map(v => v.id), [voce.id]);
-  assert.deepEqual(ok(await manuel('scadenzeSoldi', { segmento: 'daIncassare', categoria: 'assicurazione' })).voci, []);
+  assert.deepEqual(ok(await manuel('scadenzeSoldi', { segmento: 'daIncassare', categoria: 'assicurazioni' })).voci, []);
 });
 
 test('4. la polizza allegata e l\'importo confermato: allegare non segna pagato', async () => {
@@ -105,21 +107,24 @@ test('4. la polizza allegata e l\'importo confermato: allegare non segna pagato'
 });
 
 test('5. pagato con bonifico, la disposizione allegata e la quietanza attesa fra 5 giorni; nasce l\'anno dopo, vuoto', async () => {
+  // 30/11/2026 (fiscalita.md): si paga senza la banca: una data, nessun movimento (conto e modalita' delle app di prima si ignorano).
   const p = ok(await manuel('segnaPagamento', { idImpegno: voce.id, data: t(), modalita: 'bonifico', quietanza: { attesa: true, fraGiorni: 5 } }));
-  assert.deepEqual([p.movimento.importo, p.movimento.modalita, p.movimento.verso], [480, 'bonifico', 'uscita']);
+  assert.deepEqual([p.movimento, p.impegno.pagatoFuori, p.impegno.dataPagamento, p.impegno.pagatoConMovimento], [undefined, 480, t(), false]);
   assert.deepEqual([p.impegno.stato, p.impegno.statoVisto, p.impegno.quietanza, p.impegno.statoDocumenti, p.impegno.documentiMancanti], ['pagato', 'Pagato', 'attesa', 'mancano', ['Quietanza']]);
   const sc = await allega(voce.id, 'disposizione', 'Disposizione bonifico.pdf');
   assert.equal(sc.impegno.quietanza, 'attesa', 'la disposizione non e\' la quietanza');
-  assert.equal(sc.pagamenti.length, 1);
+  assert.equal(sc.pagamenti.length, 0);
   const q = sc.promemoria.find(x => x.tipo === 'quietanza');
   assert.deepEqual([q.data, q.prossimo, q.stato], [piuGiorni(t(), 5), piuGiorni(t(), 5), 'attivo']);
   // Il periodo dopo: stessa categoria, beneficiario e promemoria; importo, pagamenti e allegati da compilare.
   assert.equal(sc.serie.length, 2);
   const dopo = ok(await manuel('voce', { id: sc.serie[1].id }));
   assert.deepEqual([dopo.impegno.scadenza, dopo.impegno.importo, dopo.impegno.categoria, dopo.impegno.beneficiario, dopo.impegno.quantiAllegati, dopo.pagamenti.length, dopo.promemoria.length],
-    [piuGiorni(t(), 15).replace(/^\d{4}/, y => String(Number(y) + 1)), null, 'assicurazione', 'Assicurazioni Esempio Spa', 0, 0, 4]);
+    [piuGiorni(t(), 15).replace(/^\d{4}/, y => String(Number(y) + 1)), null, 'assicurazioni', 'Assicurazioni Esempio Spa', 0, 0, 4]);
+  assert.deepEqual([dopo.impegno.sezione, dopo.impegno.annoRiferimento], ['spese', Number(dopo.impegno.scadenza.slice(0, 4))], 'ogni periodo ha il suo anno di riferimento');
   // Nel riepilogo: pagato, ma tra le quietanze da caricare (stato dei soldi e dei documenti separati).
-  const r = ok(await manuel('scadenzeSoldi', { segmento: 'quietanze' }));
+  // (Fra le quietanze da caricare c'e' anche l'F24 di ottobre dei dati di esempio: una tassa pagata la aspetta.)
+  const r = ok(await manuel('scadenzeSoldi', { segmento: 'quietanze', sezione: 'spese' }));
   assert.deepEqual(r.voci.map(v => v.id), [voce.id]);
   assert.ok(!ok(await manuel('scadenzeSoldi', { segmento: 'daPagare' })).voci.some(v => v.id === voce.id));
 });
@@ -143,7 +148,7 @@ test('7. la quietanza allegata chiude la richiesta e il suo promemoria', async (
   const sc = await allega(voce.id, 'quietanza', 'Quietanza 2026.pdf');
   assert.deepEqual([sc.impegno.quietanza, sc.impegno.statoDocumenti, sc.impegno.documentiMancanti, sc.impegno.allegati.quietanza, sc.impegno.allegati.disposizione], ['arrivata', 'completi', [], 1, 1]);
   assert.equal(sc.promemoria.find(x => x.tipo === 'quietanza').stato, 'chiuso');
-  assert.deepEqual(ok(await manuel('scadenzeSoldi', { segmento: 'quietanze' })).voci.map(v => v.id), []);
+  assert.deepEqual(ok(await manuel('scadenzeSoldi', { segmento: 'quietanze', sezione: 'spese' })).voci.map(v => v.id), []);
   // Riclassificata come "altro" torna attesa; di nuovo quietanza, arrivata.
   const a = sc.allegati.find(x => x.ruolo === 'quietanza');
   assert.equal(ok(await manuel('cambiaAllegatoVoce', { id: a.id, ruolo: 'altro' })).impegno.quietanza, 'attesa');
@@ -151,50 +156,62 @@ test('7. la quietanza allegata chiude la richiesta e il suo promemoria', async (
 });
 
 let dich;
-test('8. da richiamare per la dichiarazione: la raccolta, completa o coi documenti mancanti, il pacchetto, il promemoria, la consegna', async () => {
-  const r = ok(await manuel('richiamaInDichiarazione', { idImpegno: voce.id, annoImposta: 2026, note: 'RC auto: chiedere se detraibile', daVerificare: true }));
-  dich = r.dichiarazione;
-  assert.equal(dich.nome, 'Redditi PF 2027 – anno d\'imposta 2026');
-  assert.deepEqual([r.voce.completa, r.voce.daVerificare, r.voce.statoRaccolta, r.voce.allegati.length], [true, true, 'Pronta', 3]);
-  // Un'altra voce, senza documenti, anche prima di averli: e la quietanza di una terza, un allegato solo.
-  const spesa = ok(await manuel('salvaImpegno', { impegno: { tipo: 'altro', descrizione: 'Visita specialistica', categoria: 'salute', scadenza: piuGiorni(t(), -40), importo: 120 } })).impegno;
-  const v2 = ok(await manuel('richiamaInDichiarazione', { idImpegno: spesa.id, idDichiarazione: dich.id }));
-  assert.deepEqual([v2.voce.completa, v2.voce.mancano], [false, ['Nessun documento allegato']]);
-  const q = ok(await manuel('voce', { id: voce.id })).allegati.find(a => a.ruolo === 'quietanza');
-  ok(await manuel('richiamaInDichiarazione', { idImpegno: voce.id, idAllegato: q.id, idDichiarazione: dich.id }));
-  // La stessa voce di nuovo: si cambia, non si raddoppia.
-  ok(await manuel('richiamaInDichiarazione', { idImpegno: voce.id, idDichiarazione: dich.id, note: 'RC auto' }));
-  const sd = ok(await manuel('dichiarazione', { id: dich.id }));
-  assert.deepEqual([sd.dichiarazione.voci, sd.dichiarazione.complete, sd.dichiarazione.mancano], [3, 2, 1]);
-  assert.equal(sd.voci[0].voce.descrizione, 'Visita specialistica', 'prima quelle coi documenti mancanti');
-  assert.equal(ok(await manuel('voce', { id: voce.id })).impegno.dichiarazioni.length, 2);
-  // Nel riepilogo, tra i documenti da preparare; e col filtro della dichiarazione.
-  assert.ok(ok(await manuel('scadenzeSoldi', { segmento: 'dichiarazione' })).voci.some(v => v.id === spesa.id));
-  assert.equal(ok(await manuel('scadenzeSoldi', { idDichiarazione: dich.id })).voci.length, 2);
-  // Il pacchetto: il riepilogo e una cartella per voce coi documenti.
-  const p = ok(await manuel('pacchettoDichiarazione', { id: dich.id }));
-  assert.equal(p.nome, 'Redditi PF 2027 – anno d\'imposta 2026.zip');
+test('8. la dichiarazione dei redditi di un anno: le voci ci entrano da sole, le nove parti, il pacchetto, il promemoria, la consegna', async () => {
+  const anno = ok(await manuel('voce', { id: voce.id })).impegno.annoRiferimento;
+  // Un'altra spesa dello stesso anno, registrata coi campi della mappa e senza documenti: la descrizione la propone Wisper.
+  const spesa = ok(await manuel('salvaImpegno', { impegno: { sezione: 'spese', categoria: 'sanitarie_ts', tipologia: 'Visita specialistica', annoRiferimento: anno,
+    dataDocumento: piuGiorni(t(), -40), importo: 120 } })).impegno;
+  assert.deepEqual([spesa.descrizione, spesa.scadenza, spesa.categoriaNome, spesa.annoRiferimento],
+    ['Spese sanitarie presenti in Tessera Sanitaria · Visita specialistica · ' + anno, piuGiorni(t(), -40), 'Spese sanitarie presenti in Tessera Sanitaria', anno]);
+  const d = ok(await manuel('dichiarazioneAnno', { anno }));
+  assert.equal(d.dichiarazione.nome, 'Dichiarazione ' + (anno + 1) + ' · redditi ' + anno);
+  assert.equal(d.dichiarazione.id, null, 'chi legge non scrive: la riga nasce alla prima cosa scritta');
+  assert.deepEqual(d.parti.map(p => p.nome), ['Sintesi', 'Dati generali', 'Altri dati', 'Altri redditi', 'Immobili', 'Sintesi entrate', 'Spese personali', 'Sintesi F24', 'Crediti imposta']);
+  const cat = id => d.spese.categorie.find(c => c.id === id);
+  assert.ok(cat('assicurazioni').voci.some(v => v.id === voce.id), 'la voce entra da sola, dal suo anno di riferimento');
+  assert.deepEqual(cat('sanitarie_ts').voci.map(v => [v.id, v.documentiMancanti]), [[spesa.id, ['Documento']]]);
+  assert.ok(d.sintesi.mancaDocumento >= 1 && d.sintesi.spese.quante >= 2);
+  assert.match(d.parti[0].riga, /^Manca/);
+  assert.ok(Array.isArray(d.generali.studio) && Array.isArray(d.entrate.mesi));
+  // Una parte libera: note, stato e un documento. La dichiarazione nasce adesso.
+  const p1 = ok(await manuel('salvaParteDichiarazione', { anno, parte: 'immobili', note: 'Casa di abitazione: nessuna variazione', stato: 'fatto' }));
+  dich = p1.dichiarazione;
+  assert.ok(dich.id);
+  const c1 = ok(await carica(manuel, PDF('visura'), 'Visura catastale.pdf'));
+  const p2 = ok(await manuel('allegaDichiarazione', { anno, parte: 'immobili', idFile: c1.file.id }));
+  assert.deepEqual([p2.immobili.note, p2.immobili.stato, p2.immobili.allegati.map(a => a.nome), p2.parti.find(p => p.id === 'immobili').riga],
+    ['Casa di abitazione: nessuna variazione', 'fatto', ['Visura catastale.pdf'], 'Fatto']);
+  assert.equal((await lettura.file(c1.file.id)).status, 200);
+  assert.equal((await marco.file(c1.file.id)).status, 403);
+  assert.match((await manuel('salvaParteDichiarazione', { anno, parte: 'spese', note: 'x' })).errore, /^Parte: generali/);
+  assert.equal((await lettura('salvaParteDichiarazione', { anno, parte: 'immobili', note: 'x' })).permesso, false);
+  // Il pacchetto: il riepilogo, le spese per categoria coi loro documenti, i documenti delle parti.
+  const p = ok(await manuel('pacchettoDichiarazione', { anno }));
+  assert.equal(p.nome, 'Dichiarazione ' + (anno + 1) + ' · redditi ' + anno + '.zip');
   const z = leggiZip(Buffer.from(p.base64, 'base64'));
-  const nomi = z.nomi;
-  assert.equal(nomi[0], 'Riepilogo.csv');
-  assert.ok(nomi.some(n => /^\d{2} Assicurazione auto - .+\/Quietanza - Quietanza 2026\.pdf$/.test(n)), nomi.join(', '));
-  assert.equal(p.file, 4, 'tre della voce intera, la quietanza da sola');
+  assert.equal(z.nomi[0], 'Riepilogo.csv');
+  assert.ok(z.nomi.some(n => /^Spese personali\/Assicurazioni\/\d{2} Assicurazione auto\/Quietanza - Quietanza 2026\.pdf$/.test(n)), z.nomi.join(', '));
+  assert.ok(z.nomi.indexOf('Immobili/Visura catastale.pdf') >= 0, z.nomi.join(', '));
   const csv = z.leggi('Riepilogo.csv').toString('utf8');
-  assert.match(csv, /Assicurazione auto;Assicurazione;.*;Spesa;.*;480,00/);
-  assert.match(csv, /Visita specialistica.*Nessun documento allegato;Sì/);
-  // Il promemoria della raccolta, indipendente da scadenza e pagamento.
-  const pr = ok(await manuel('promemoriaData', { tipo: 'dichiarazione', idDichiarazione: dich.id, data: t(), nota: 'Portare tutto al commercialista' }));
+  assert.match(csv, /Spese personali;Assicurazioni;;Assicurazione auto;.*480,00/);
+  assert.match(csv, /Visita specialistica.*;Documento;/);
+  assert.match(csv, /Immobili;.*Fatto;Visura catastale\.pdf;;Casa di abitazione/);
+  // Il promemoria della dichiarazione, con l'anno, indipendente da scadenze e pagamenti.
+  const pr = ok(await manuel('promemoriaData', { tipo: 'dichiarazione', anno, data: t(), nota: 'Portare tutto al commercialista' }));
   await giro();
   const n = await notifiche('promemoria_dichiarazione');
-  assert.equal(n[0].titolo, 'Prepara i documenti: Redditi PF 2027 – anno d\'imposta 2026');
-  assert.match(n[0].dettaglio, /3 voci · 1 con documenti mancanti · Portare tutto al commercialista/);
-  // Consegnata: le voci con lei, il promemoria si ferma, non si richiama piu' niente finche' non si riapre.
-  const c = ok(await manuel('consegnaDichiarazione', { id: dich.id, consegnata: true }));
+  assert.equal(n[0].titolo, 'Prepara i documenti: ' + dich.nome);
+  assert.match(n[0].dettaglio, /^\d+ voci · \d+ con documenti mancanti · Portare tutto al commercialista$/);
+  assert.deepEqual(n[0].collegamento, { pagina: 'dichiarazione', id: dich.id, anno });
+  // Consegnata: il promemoria si ferma. Poi riaperta.
+  const c = ok(await manuel('consegnaDichiarazione', { anno, consegnata: true }));
   assert.equal(c.dichiarazione.consegnata, true);
-  assert.ok(c.voci.every(v => v.consegnata));
-  assert.equal(c.promemoria.find(x => x.id === pr.promemoria.id).prossimo, '');
-  assert.match((await manuel('richiamaInDichiarazione', { idImpegno: spesa.id, idDichiarazione: dich.id })).errore, /già consegnata/);
-  ok(await manuel('consegnaDichiarazione', { id: dich.id, consegnata: false }));
+  const dopo = ok(await manuel('dichiarazioneAnno', { anno }));
+  assert.match(dopo.parti[0].riga, /^Consegnata il /);
+  assert.equal(dopo.promemoria.find(x => x.id === pr.promemoria.id).prossimo, '');
+  ok(await manuel('consegnaDichiarazione', { anno, consegnata: false }));
+  // Un documento della parte si toglie.
+  assert.deepEqual(ok(await manuel('togliAllegatoDichiarazione', { id: p2.immobili.allegati[0].id })).immobili.allegati, []);
 });
 
 test('promemoria senza doppioni: la scadenza spostata li sposta; uno "prima" superato da uno piu\' vicino gia\' partito tace', async () => {
@@ -324,25 +341,35 @@ test('aperte, proposte e l\'ordine di "tutte": prima quello che resta da fare', 
   db().esegui("UPDATE impegni SET confermato = 1 WHERE descrizione = 'Canone software'");
 });
 
-test('il pacchetto tiene l\'estensione dei nomi lunghi; la raccolta riaperta rimette da consegnare le sue voci', async () => {
-  const v = ok(await manuel('salvaImpegno', { impegno: { tipo: 'altro', descrizione: 'Polizza dello studio', categoria: 'assicurazione', scadenza: piuGiorni(t(), 12), importo: 300 } })).impegno;
+test('il pacchetto tiene le estensioni dei nomi lunghi; le entrate richiamate a mano: la raccolta riaperta rimette da consegnare le sue', async () => {
+  const v = ok(await manuel('salvaImpegno', { impegno: { sezione: 'spese', categoria: 'assicurazioni', descrizione: 'Polizza dello studio', annoRiferimento: 2025,
+    dataDocumento: piuGiorni(t(), 12), importo: 300 } })).impegno;
   const lungo = 'Disposizione_di_bonifico_del_12_dicembre_2026_polizza_dello_studio_banca_di_esempio.pdf';
   await allega(v.id, 'disposizione', lungo);
-  const altra = ok(await manuel('salvaImpegno', { impegno: { tipo: 'altro', descrizione: 'Contributo previdenziale', categoria: 'imposta', scadenza: piuGiorni(t(), 30), importo: 80 } })).impegno;
+  const altra = ok(await manuel('salvaImpegno', { impegno: { sezione: 'spese', categoria: 'previdenza_obbligatoria', descrizione: 'Contributo previdenziale', annoRiferimento: 2025,
+    dataDocumento: piuGiorni(t(), 30), importo: 80 } })).impegno;
   await allega(altra.id, 'iniziale', 'Avviso.pdf');
-  const r = ok(await manuel('richiamaInDichiarazione', { idImpegno: v.id, annoImposta: 2025 }));
-  const r2 = ok(await manuel('richiamaInDichiarazione', { idImpegno: altra.id, idDichiarazione: r.dichiarazione.id }));
-  const nomi = leggiZip(Buffer.from(ok(await manuel('pacchettoDichiarazione', { id: r.dichiarazione.id })).base64, 'base64')).nomi.filter(n => n !== 'Riepilogo.csv');
+  const nomi = leggiZip(Buffer.from(ok(await manuel('pacchettoDichiarazione', { anno: 2025 })).base64, 'base64')).nomi.filter(n => n !== 'Riepilogo.csv');
   assert.equal(nomi.length, 2);
   assert.ok(nomi.every(n => /\.pdf$/.test(n)), nomi.join(', '));
   assert.ok(nomi.every(n => n.split('/').pop().length <= 80), nomi.join(', '));
-  // Una voce segnata consegnata da sola, poi la raccolta consegnata e riaperta: torna da consegnare solo l'altra.
+  // Le entrate si richiamano ancora a mano e stanno fra gli Altri redditi. Una segnata consegnata da sola, poi la
+  // raccolta consegnata e riaperta: torna da consegnare solo l'altra.
+  const e1 = ok(await manuel('salvaImpegno', { impegno: { verso: 'entrata', descrizione: 'Affitto percepito', scadenza: piuGiorni(t(), 12), importo: 300 } })).impegno;
+  const e2 = ok(await manuel('salvaImpegno', { impegno: { verso: 'entrata', descrizione: 'Rimborso della polizza', scadenza: piuGiorni(t(), 30), importo: 80 } })).impegno;
+  assert.deepEqual([e1.sezione, e1.annoRiferimento], ['', null]);
+  const r = ok(await manuel('richiamaInDichiarazione', { idImpegno: e1.id, annoImposta: 2025 }));
+  const r2 = ok(await manuel('richiamaInDichiarazione', { idImpegno: e2.id, idDichiarazione: r.dichiarazione.id }));
+  assert.deepEqual(ok(await manuel('dichiarazioneAnno', { anno: 2025 })).altriRedditi.voci.map(x => x.voce.descrizione).sort(), ['Affitto percepito', 'Rimborso della polizza']);
   ok(await manuel('cambiaVoceDichiarazione', { id: r2.voce.id, consegnata: true }));
   ok(await manuel('consegnaDichiarazione', { id: r.dichiarazione.id, consegnata: true }));
   const riaperta = ok(await manuel('consegnaDichiarazione', { id: r.dichiarazione.id, consegnata: false }));
   assert.equal(riaperta.dichiarazione.consegnata, false);
-  assert.deepEqual(riaperta.voci.map(x => [x.voce.descrizione, x.consegnata]).sort(), [['Contributo previdenziale', true], ['Polizza dello studio', false]]);
-  assert.ok(ok(await manuel('scadenzeSoldi', { segmento: 'dichiarazione' })).voci.some(x => x.id === v.id));
+  assert.deepEqual(riaperta.voci.map(x => [x.voce.descrizione, x.consegnata]).sort(), [['Affitto percepito', false], ['Rimborso della polizza', true]]);
+  assert.ok(ok(await manuel('scadenzeSoldi', { segmento: 'dichiarazione' })).voci.some(x => x.id === e1.id));
+  // Una spesa richiamata da un'app di prima: prende quell'anno di riferimento.
+  ok(await manuel('richiamaInDichiarazione', { idImpegno: v.id, annoImposta: 2024 }));
+  assert.equal(ok(await manuel('voce', { id: v.id })).impegno.annoRiferimento, 2024);
 });
 
 test('la quietanza tolta: non chiesta non lascia niente; chiesta torna attesa e il promemoria riparte', async () => {
@@ -350,7 +377,7 @@ test('la quietanza tolta: non chiesta non lascia niente; chiesta torna attesa e 
   const a1 = await allega(v.id, 'quietanza', 'Ricevuta per sbaglio.pdf');
   assert.equal(a1.impegno.quietanza, 'arrivata');
   const tolta = ok(await manuel('togliAllegatoVoce', { id: a1.allegati[0].id }));
-  assert.deepEqual([tolta.impegno.quietanza, tolta.impegno.statoDocumentiVisto, tolta.impegno.statoVisto], ['', 'Nessun documento', 'Da pagare']);
+  assert.deepEqual([tolta.impegno.quietanza, tolta.impegno.statoDocumentiVisto, tolta.impegno.statoVisto], ['', 'Manca il documento', 'Da pagare']);
   assert.ok(!ok(await manuel('scadenzeSoldi', { segmento: 'quietanze' })).voci.some(x => x.id === v.id));
   // Chiesta col promemoria fra 5 giorni, arrivata (il promemoria si chiude), tolta: di nuovo attesa, il promemoria riparte.
   ok(await manuel('segnaPagamento', { idImpegno: v.id, quietanza: { attesa: true, fraGiorni: 5 } }));

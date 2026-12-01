@@ -17,15 +17,16 @@ import org.junit.Test
 import java.time.LocalDate
 
 /**
- * Lo scadenziario di spese ed entrate contro il server di prova vero (scadenziario.md). Si lancia come le altre:
+ * Fiscalità e le entrate attese di Banche contro il server di prova vero (fiscalita.md, scadenziario.md). Si lancia
+ * come le altre:
  *
  *     node server/prove/telefono.js            (--giri 2: due giri di fila sullo stesso server)
  *
- * Senza WISPER_SERVER_PROVA si salta. L'esempio dell'assicurazione dall'inizio alla fine, con le stesse azioni
- * che fanno le schermate: voce nuova senza importo → l'importo → la polizza allegata (non segna pagato) → il
- * pagamento con la quietanza attesa (resta fra le aperte con "Manca quietanza") → da richiamare per la
- * dichiarazione → la quietanza allegata → la raccolta pronta e il suo ZIP. Ogni giro fa le sue voci (nomi unici)
- * e alla fine le toglie: gli altri conti del server restano com'erano.
+ * Senza WISPER_SERVER_PROVA si salta. Le stesse azioni che fanno le schermate: una spesa personale già pagata
+ * registrata in una volta (col documento e la quietanza allegati dopo), un pagamento dall'inizio alla fine (Segna
+ * pagata → Manca la quietanza → Non serve → Aspetto la quietanza → Non è pagata), la dichiarazione dei redditi con le
+ * nove parti e una parte libera, un'entrata attesa che si incassa e si richiama per la dichiarazione. Ogni giro fa le
+ * sue voci (nomi unici) e alla fine le toglie: gli altri conti del server restano com'erano.
  */
 class ServerDiProvaScadenzeTest {
     private val indirizzo = ServerDiProva.indirizzo
@@ -41,181 +42,313 @@ class ServerDiProvaScadenzeTest {
 
     private val unico: String get() = System.nanoTime().toString(36)
 
-    private val pdf = "%PDF-1.4\n% documento di prova dello scadenziario\n".toByteArray()
+    private val pdf = "%PDF-1.4\n% documento di prova di Fiscalità\n".toByteArray()
 
-    private fun nuovaVoce(titolo: String, scadenza: LocalDate, importo: Double?, categoria: String, entrata: Boolean = false, ricorrenza: RegoleScadenze.RegolaRipeti? = null) = JSONObject()
-        .put("verso", if (entrata) "entrata" else "uscita").put("tipo", "altro").put("descrizione", titolo).put("categoria", categoria).put("scadenza", scadenza.toString())
+    /** Un'entrata attesa di Banche, come la manda il suo modulo (ui/VoceModulo.kt). */
+    private fun nuovaEntrata(titolo: String, scadenza: LocalDate, importo: Double?, categoria: String) = JSONObject()
+        .put("verso", "entrata").put("tipo", "altro").put("descrizione", titolo).put("categoria", categoria).put("scadenza", scadenza.toString())
         .put("importo", importo ?: JSONObject.NULL).put("beneficiario", "Assicurazioni Esempio Spa").put("iban", RegoleScadenze.ibanPulito("IT60 X054 2811 1010 0000 0123 456"))
-        .put("causale", "Polizza di esempio 123456").put("ricorrenza", ricorrenza?.let { JSONObject().put("regola", it.regola).put("ogni", it.ogni) } ?: JSONObject.NULL)
+        .put("causale", "Rimborso di esempio 123456").put("ricorrenza", JSONObject.NULL)
         .put("promemoria", JSONArray().apply { RegoleScadenze.PROMEMORIA_DI_BASE.forEach { put(it.perServer()) } })
 
+    /** Una voce di Fiscalità, come la manda il suo modulo (ui/FiscalitaModulo.kt): i campi della mappa. */
+    private fun nuovaFiscale(
+        sezione: String, categoria: String, tipologia: String, descrizione: String, importo: Double?, dataDocumento: LocalDate, scadenza: LocalDate = dataDocumento,
+        dataPagamento: LocalDate? = null,
+    ) = JSONObject()
+        .put("verso", "uscita").put("sezione", sezione).put("categoria", categoria).put("tipologia", tipologia).put("annoRiferimento", Fiscalita.annoDiBase(dataDocumento, oggi))
+        .put("descrizione", descrizione).put("importo", importo ?: JSONObject.NULL).put("dataDocumento", dataDocumento.toString()).put("scadenza", scadenza.toString())
+        .put("dataPagamento", dataPagamento?.toString().orEmpty()).put("ricorrenza", JSONObject.NULL).put("tipo", if (sezione == Fiscalita.TASSE) "tributo" else "altro")
+
+    private suspend fun elencoFiscale(a: AzioniScadenze, sezione: String, filtro: Fiscalita.Filtro, anno: String = "", testo: String = "") =
+        a.elenco(filtro.segmento, testo, sezione = sezione, anno = anno)
+
     @Test
-    fun `l'assicurazione dall'inizio alla fine, pagata ma aperta finché manca la quietanza`() = runBlocking {
+    fun `una spesa personale già pagata si registra in una volta, poi il documento e la quietanza`() = runBlocking {
         val p = ponteDi("manuel@esempio.it")
         val a = AzioniScadenze(p)
         val f5 = Fase5(p)
-        val titolo = "Polizza RC professionale $unico"
-        val prima = a.elenco(Filtro.APERTE.segmento).conteggi
+        val titolo = "Occhiali da vista $unico"
+        val giorno = oggi.minusDays(3)
+        val prima = elencoFiscale(a, Fiscalita.SPESE, Fiscalita.Filtro.DA_FARE).conteggi
 
-        // 1. La voce nuova, senza importo, che si ripete ogni anno, coi promemoria di base.
-        val nata = a.salva(nuovaVoce(titolo, oggi.plusDays(10), null, "assicurazione", ricorrenza = RegoleScadenze.regolaDi(RegoleScadenze.Ripeti.ANNO)))
-        var v = nata.voce
-        assertNull(v.importo)
-        assertTrue(v.importoDaScrivere)
-        assertEquals("da scrivere", RegoleScadenze.importoRiga(v))
-        assertEquals("Da pagare", v.statoVisto)
-        assertEquals("ogni anno", v.ripete)
-        assertEquals(RegoleScadenze.Ripeti.ANNO, RegoleScadenze.ripetiDi(v.ricorrenza))
-        assertEquals("IT60X0542811101000000123456", v.iban)
-        assertEquals(2, v.promemoriaAttivi)
-        assertEquals(Giallo.PAGA, RegoleScadenze.giallo(v, v.puoScrivere))
-        assertEquals(listOf(Segnale("Da pagare", ColoreStato.BLU)), RegoleScadenze.segnaliRiga(v))
-        var scheda = a.scheda(v.id)
-        assertEquals(RegoleScadenze.PROMEMORIA_DI_BASE, RegoleScadenze.righeDa(scheda.promemoria))
-        val aperte = a.elenco(Filtro.APERTE.segmento)
-        // Una in più (due se il server ha già fatto nascere anche il periodo dell'anno dopo).
-        assertTrue(aperte.conteggi.aperte > prima.aperte)
-        val gruppo = RegoleScadenze.gruppi(aperte.voci, oggi).first { g -> g.voci.any { it.id == v.id } }
-        assertEquals("fra dieci giorni: più avanti", "avanti", gruppo.chiave)
-        assertTrue(a.elenco(Filtro.DA_PAGARE.segmento, titolo).voci.any { it.id == v.id })
-        // Il calendario la trova nel suo giorno.
-        assertTrue(a.elenco("tutte", da = oggi.plusDays(10).toString(), a = oggi.plusDays(10).toString()).voci.any { it.id == v.id })
-
-        // 2. L'importo, solo di questo periodo.
-        v = a.scriviImporto(v.id, 640.0, v.inSerie)
-        assertEquals(640.0, v.importo!!, 0.0)
-        assertEquals(640.0, v.daPagare!!, 0.0)
-        assertFalse(v.importoDaScrivere)
-
-        // 3. La polizza allegata: allegare non segna pagato.
-        val polizza = f5.carica("Polizza $unico.pdf", "application/pdf", RegoleScadenze.idFileVoce(v.id, System.nanoTime()), "impegno", pdf)
-        scheda = a.allega(v.id, polizza.id, RegoleScadenze.ruoloProposto(v))
-        assertEquals("iniziale", scheda.allegati.single().ruolo)
-        assertTrue("allegare non segna pagato", scheda.voce.aperta)
-        assertEquals("completi", scheda.voce.statoDocumenti)
-        assertEquals(listOf(Segnale("Da pagare", ColoreStato.BLU)), RegoleScadenze.segnaliRiga(scheda.voce))
-        assertEquals("altro", RegoleScadenze.ruoloProposto(scheda.voce))
-        // Il file si riscarica uguale.
-        assertEquals(String(pdf), String(p.file(scheda.allegati.single().idFile).first))
-
-        // 4. Il pagamento con la quietanza attesa: i soldi sono a posto, i documenti no.
-        assertTrue(RegoleScadenze.quietanzaDiBase(scheda.voce))
-        assertNull(RegoleScadenze.erroreImportoPagamento(640.0, scheda.voce.daPagare))
-        val fatto = a.paga(v.id, 640.0, oggi, "", RegoleScadenze.modalitaDiBase(scheda.voce), false, RichiestaQuietanza(fraGiorni = 5, ripetiGiorni = 7))
-        assertTrue(fatto.idMovimento.isNotBlank())
-        v = fatto.voce!!
+        // 1. La spesa nuova, già pagata: data del documento e data del pagamento nella stessa finestra.
+        var v = a.salva(nuovaFiscale(Fiscalita.SPESE, "sanitarie_fuori_ts", "Occhiali", titolo, 180.0, giorno, dataPagamento = giorno)).voce
+        assertTrue(v.fiscale)
+        assertEquals(Fiscalita.SPESE, v.sezione)
+        assertEquals("Spese personali", v.sezioneNome)
+        assertEquals("sanitarie_fuori_ts", v.categoria)
+        assertEquals(Fiscalita.nomeCategoria(Fiscalita.SPESE, "sanitarie_fuori_ts"), v.categoriaNome)
+        assertEquals("Occhiali", v.tipologia)
+        assertEquals(giorno.year, v.annoRiferimento)
+        assertEquals(giorno.toString(), v.dataDocumento)
         assertEquals("pagato", v.stato)
         assertFalse(v.aperta)
+        assertEquals(giorno.toString(), v.dataPagamento)
+        assertEquals(180.0, v.pagato, 0.0)
+        assertEquals(180.0, v.pagatoFuori, 0.0)
+        assertFalse("pagata senza la banca", v.pagatoConMovimento)
+        assertEquals(Segnale("Pagato il " + dataBreve(giorno.toString()), ColoreStato.VERDE), Fiscalita.segnaleSoldi(v))
+        // Una spesa personale non aspetta la quietanza se non lo si chiede; il documento però manca, e si dice.
+        assertFalse(v.quietanzaAttesa)
+        assertEquals(listOf("Documento"), v.documentiMancanti)
+        assertEquals(Segnale("Manca il documento", ColoreStato.ROSSO), Fiscalita.segnaleDocumenti(v))
+        assertEquals(Fiscalita.Azione.NIENTE, Fiscalita.azionePrincipale(v))
+        assertFalse(Fiscalita.puoTogliere(v))
+        // Pagata e senza quietanza attesa non è fra le cose da fare; in Tutte sì, nel suo anno, e col filtro della categoria.
+        assertEquals(prima.aperte, elencoFiscale(a, Fiscalita.SPESE, Fiscalita.Filtro.DA_FARE).conteggi.aperte)
+        assertTrue(elencoFiscale(a, Fiscalita.SPESE, Fiscalita.Filtro.TUTTE, giorno.year.toString(), titolo).voci.any { it.id == v.id })
+        assertFalse(elencoFiscale(a, Fiscalita.SPESE, Fiscalita.Filtro.TUTTE, (giorno.year - 1).toString(), titolo).voci.any { it.id == v.id })
+        assertTrue(a.elenco("tutte", titolo, sezione = Fiscalita.SPESE, anno = Fiscalita.TUTTI_GLI_ANNI, categoria = "sanitarie_fuori_ts").voci.any { it.id == v.id })
+        assertFalse(a.elenco("tutte", titolo, sezione = Fiscalita.SPESE, anno = Fiscalita.TUTTI_GLI_ANNI, categoria = "assicurazioni").voci.any { it.id == v.id })
+        assertFalse("non è una tassa", elencoFiscale(a, Fiscalita.TASSE, Fiscalita.Filtro.TUTTE, Fiscalita.TUTTI_GLI_ANNI, titolo).voci.any { it.id == v.id })
+        assertFalse("non è un'entrata di Banche", a.elenco("tutte", titolo, sezione = "banche").voci.any { it.id == v.id })
+        var scheda = a.scheda(v.id)
+        assertTrue("nessun movimento in banca", scheda.pagamenti.isEmpty())
+        assertEquals(Fiscalita.CATEGORIE_SPESE.map { it.id }, scheda.fiscale.spese.map { it.id })
+        // La tipologia scritta a mano si ripropone la volta dopo.
+        assertTrue("Occhiali" in scheda.fiscale.categoria(Fiscalita.SPESE, "sanitarie_fuori_ts")!!.tipologie)
+
+        // 2. Il documento e la quietanza si allegano dopo, col loro ruolo.
+        val documento = f5.carica("Fattura dell'ottico $unico.pdf", "application/pdf", RegoleScadenze.idFileVoce(v.id, System.nanoTime()), "impegno", pdf)
+        scheda = a.allega(v.id, documento.id, "iniziale")
+        assertTrue(scheda.voce.documentiMancanti.isEmpty())
+        assertNull(Fiscalita.segnaleDocumenti(scheda.voce))
+        val quietanza = f5.carica("Scontrino $unico.pdf", "application/pdf", RegoleScadenze.idFileVoce(v.id, System.nanoTime()), "impegno", (String(pdf) + "quietanza\n").toByteArray())
+        scheda = a.allega(v.id, quietanza.id, "quietanza")
+        assertEquals("arrivata", scheda.voce.quietanza)
+        assertEquals(listOf("iniziale", "quietanza"), scheda.allegati.map { it.ruolo })
+        assertEquals(String(pdf), String(p.file(scheda.allegati.first().idFile).first))
+
+        // 3. Entra da sola nella dichiarazione del suo anno, fra le Spese personali, con documento e quietanza.
+        val d = a.dichiarazioneAnno(giorno.year)
+        val nella = d.categorie.first { it.id == "sanitarie_fuori_ts" }.voci.first { it.id == v.id }
+        assertEquals("Documento: c'è · quietanza: c'è", Fiscalita.documentiVoce(nella))
+        assertFalse(Fiscalita.mancaQualcosa(nella))
+        assertTrue(a.scheda(v.id).dichiarazioni.isEmpty())
+
+        // 4. La data del pagamento si cambia dal modulo; vuota = non è pagata.
+        v = a.salva(JSONObject().put("id", PonteServer.idJson(v.id)).put("dataPagamento", oggi.minusDays(1).toString())).voce
+        assertEquals(oggi.minusDays(1).toString(), v.dataPagamento)
+        v = a.salva(JSONObject().put("id", PonteServer.idJson(v.id)).put("dataPagamento", "")).voce
+        assertTrue(v.aperta)
+        assertEquals("", v.dataPagamento)
+        assertEquals(0.0, v.pagato, 0.0)
+        assertEquals(Fiscalita.Azione.PAGA, Fiscalita.azionePrincipale(v))
+
+        // Si rimette com'era.
+        assertTrue(Fiscalita.puoTogliere(v))
+        assertEquals(1, a.togli(v.id))
+        assertFalse(elencoFiscale(a, Fiscalita.SPESE, Fiscalita.Filtro.TUTTE, Fiscalita.TUTTI_GLI_ANNI, titolo).voci.any { it.id == v.id })
+        p.esci()
+    }
+
+    @Test
+    fun `un pagamento, Segna pagata, manca la quietanza, Non serve, Non è pagata`() = runBlocking {
+        val p = ponteDi("manuel@esempio.it")
+        val a = AzioniScadenze(p)
+        val prima = elencoFiscale(a, Fiscalita.TASSE, Fiscalita.Filtro.DA_FARE).conteggi
+
+        // 1. Il pagamento nuovo senza descrizione: la propone Wisper ("categoria · tipologia · anno"). La scadenza è fra dodici giorni.
+        var v = a.salva(nuovaFiscale(Fiscalita.TASSE, "iva", "II trimestre", "", 410.0, oggi, oggi.plusDays(12))).voce
+        assertEquals(Fiscalita.TASSE, v.sezione)
+        assertEquals(Fiscalita.descrizioneProposta(Fiscalita.TASSE, "iva", "II trimestre", oggi.year), v.descrizione)
+        assertEquals("Liquidazione IVA", v.categoriaNome)
+        assertEquals(oggi.plusDays(12).toString(), v.scadenza)
+        assertTrue(v.aperta)
+        assertEquals("", v.dataPagamento)
+        assertEquals(Fiscalita.Azione.PAGA, Fiscalita.azionePrincipale(v))
+        assertEquals("Scadenza " + dataIt(v.scadenza) + " · anno di riferimento ${oggi.year}", Fiscalita.rigaTestata(v))
+        val daFare = elencoFiscale(a, Fiscalita.TASSE, Fiscalita.Filtro.DA_FARE)
+        assertEquals(prima.aperte + 1, daFare.conteggi.aperte)
+        assertTrue(daFare.voci.any { it.id == v.id })
+        assertTrue(oggi.year in daFare.anni)
+        assertTrue(daFare.fiscale.categoria(Fiscalita.TASSE, "iva")!!.tipologieFisse)
+        // Nello scadenziario di cassa c'è (sono soldi che usciranno), e dice che la scheda è in Fiscalità.
+        val cassa = Scadenziario.daJson(p.leggiAzione("scadenziario", listOf("da" to oggi.toString(), "a" to oggi.plusDays(90).toString())))
+        assertEquals(Fiscalita.TASSE, cassa.giorni.flatMap { it.righe }.first { it.tipo == "impegno" && it.id == v.id }.sezione)
+        // Il calendario la trova nel suo giorno.
+        assertTrue(a.elenco("tutte", da = oggi.plusDays(12).toString(), a = oggi.plusDays(12).toString()).voci.any { it.id == v.id })
+
+        // 2. Segna pagata: la data, l'importo e "Ricordami la quietanza fra 5 giorni". Niente conto, niente movimento.
+        v = a.pagaFuori(v.id, oggi, 410.0, ricordaQuietanza = true)
+        assertEquals("pagato", v.stato)
+        assertEquals(oggi.toString(), v.dataPagamento)
+        assertEquals(410.0, v.pagatoFuori, 0.0)
+        assertFalse(v.pagatoConMovimento)
         assertTrue(v.quietanzaAttesa)
-        assertEquals("mancano", v.statoDocumenti)
-        assertEquals(listOf(Segnale("Pagato", ColoreStato.VERDE), Segnale("Manca quietanza", ColoreStato.ROSSO)), RegoleScadenze.segnaliRiga(v))
-        assertEquals(Giallo.QUIETANZA, RegoleScadenze.giallo(v, v.puoScrivere))
-        assertEquals("Allega la quietanza", RegoleScadenze.testoGiallo(v, Giallo.QUIETANZA))
-        assertEquals("quietanza", RegoleScadenze.ruoloProposto(v))
-        // Resta fra le aperte, nel gruppo dei documenti da caricare, e fra le quietanze.
-        val dopoPagata = a.elenco(Filtro.APERTE.segmento)
-        assertEquals("documenti", RegoleScadenze.gruppi(dopoPagata.voci, oggi).first { g -> g.voci.any { it.id == v.id } }.chiave)
-        assertEquals(prima.quietanze + 1, dopoPagata.conteggi.quietanze)
-        assertTrue(a.elenco(Filtro.QUIETANZE.segmento).voci.any { it.id == v.id })
-        assertFalse(a.elenco(Filtro.DA_PAGARE.segmento, titolo).voci.any { it.id == v.id })
-        scheda = a.scheda(v.id)
-        assertEquals(640.0, scheda.pagamenti.single().importo!!, 0.0)
-        assertEquals("bonifico", scheda.pagamenti.single().modalita)
+        assertTrue("Quietanza" in v.documentiMancanti)
+        assertEquals(Fiscalita.fraseMancano(v.documentiMancanti), v.statoDocumentiVisto)
+        assertEquals(Fiscalita.Azione.QUIETANZA, Fiscalita.azionePrincipale(v))
+        // Pagata ma con la quietanza che manca resta fra le cose da fare.
+        assertTrue(elencoFiscale(a, Fiscalita.TASSE, Fiscalita.Filtro.DA_FARE).voci.any { it.id == v.id })
+        var scheda = a.scheda(v.id)
+        assertTrue("nessun movimento in banca", scheda.pagamenti.isEmpty())
         val promemoria = scheda.promemoriaQuietanza
         assertNotNull(promemoria)
-        assertEquals(oggi.plusDays(5).toString(), promemoria!!.prossimo)
-        assertEquals(7, promemoria.ripetiGiorni)
-        assertEquals("Manca la quietanza · promemoria il ${dataBreve(oggi.plusDays(5).toString())}, poi ogni 7 giorni", RegoleScadenze.fraseQuietanzaAttesa(v, promemoria))
-        // Rimandarlo lo sposta e basta.
+        assertEquals(oggi.plusDays(Fiscalita.QUIETANZA_FRA_GIORNI.toLong()).toString(), promemoria!!.prossimo)
+        // "Rimanda" sposta il promemoria e basta.
         a.rimandaPromemoria(promemoria.id, oggi.plusDays(9))
         assertEquals(oggi.plusDays(9).toString(), a.scheda(v.id).promemoriaQuietanza!!.prossimo)
-        // Già pagata: un secondo pagamento è rifiutato.
+        // Già pagata: non si paga due volte.
         try {
-            a.paga(v.id, 10.0, oggi, "", "bonifico", false, null)
+            a.pagaFuori(v.id, oggi, 10.0, ricordaQuietanza = false)
             fail("una voce pagata non si paga due volte")
         } catch (e: PonteServer.Rifiutato) {
             assertTrue(e.message.orEmpty().contains("già pagat"))
         }
 
-        // 5. Da richiamare per la dichiarazione dei redditi: la raccolta dell'anno nasce da sola.
-        val anno = RegoleScadenze.annoImpostaVoce(v.scadenza, oggi)
-        val (richiamata, raccolta) = a.richiama(v.id, "", anno, "Detraibile", true)
-        assertEquals(anno, raccolta.annoImposta)
-        assertFalse(richiamata.completa)
-        assertTrue(richiamata.mancano.any { it.equals("Quietanza", ignoreCase = true) })
-        assertEquals("Mancano documenti", richiamata.statoRaccolta)
-        assertTrue(a.elenco(Filtro.DICHIARAZIONE.segmento).voci.any { it.id == v.id })
-        assertTrue(a.raccolte().any { it.id == raccolta.id })
-        var laRaccolta = a.raccolta(raccolta.id)
-        val nellaRaccolta = laRaccolta.voci.first { it.idImpegno == v.id }
-        assertEquals("Mancano documenti", RegoleScadenze.gruppiRaccolta(laRaccolta.voci).first { g -> g.second.any { it.id == nellaRaccolta.id } }.first)
-        assertTrue(nellaRaccolta.daVerificare)
-        assertEquals(raccolta.id, a.scheda(v.id).voce.dichiarazioni.single().idDichiarazione)
-
-        // 6. La quietanza allegata chiude la richiesta: adesso la voce è chiusa davvero.
-        val quietanza = f5.carica("Quietanza $unico.pdf", "application/pdf", RegoleScadenze.idFileVoce(v.id, System.nanoTime()), "impegno", (String(pdf) + "quietanza\n").toByteArray())
-        scheda = a.allega(v.id, quietanza.id, "quietanza")
-        v = scheda.voce
-        assertEquals("arrivata", v.quietanza)
-        assertFalse(v.quietanzaAttesa)
-        assertEquals("completi", v.statoDocumenti)
-        assertEquals(Giallo.NIENTE, RegoleScadenze.giallo(v, v.puoScrivere))
-        assertEquals(1, RegoleScadenze.segnaliRiga(v).size)
+        // 3. "Non serve": la quietanza non si aspetta più, la voce è chiusa davvero.
+        scheda = a.quietanza(v.id, null)
+        assertFalse(scheda.voce.quietanzaAttesa)
+        assertTrue(scheda.voce.quietanzaNonServe)
+        assertFalse("Quietanza" in scheda.voce.documentiMancanti)
         assertNull(scheda.promemoriaQuietanza)
-        assertEquals(listOf("iniziale", "quietanza"), scheda.allegati.map { it.ruolo })
-        assertFalse(a.elenco(Filtro.APERTE.segmento).voci.any { it.id == v.id })
-        assertEquals("chiuse", RegoleScadenze.gruppi(a.elenco(Filtro.TUTTE.segmento, titolo).voci, oggi).first { g -> g.voci.any { it.id == v.id } }.chiave)
-        laRaccolta = a.raccolta(raccolta.id)
-        assertTrue(laRaccolta.voci.first { it.idImpegno == v.id }.completa)
-        assertEquals("Pronta", laRaccolta.voci.first { it.idImpegno == v.id }.statoRaccolta)
+        assertEquals(Fiscalita.Azione.NIENTE, Fiscalita.azionePrincipale(scheda.voce))
+        assertFalse(elencoFiscale(a, Fiscalita.TASSE, Fiscalita.Filtro.DA_FARE).voci.any { it.id == v.id })
+        // "Aspetto la quietanza": si torna indietro, col promemoria fra cinque giorni.
+        scheda = a.aspettaQuietanza(v.id)
+        assertTrue(scheda.voce.quietanzaAttesa)
+        assertFalse(scheda.voce.quietanzaNonServe)
+        assertEquals(oggi.plusDays(5).toString(), scheda.promemoriaQuietanza!!.prossimo)
 
-        // 7. Lo ZIP coi documenti e il riepilogo.
-        val (nome, zip) = a.pacchetto(raccolta.id)
-        assertTrue(nome.endsWith(".zip"))
-        assertEquals("PK", String(zip.copyOfRange(0, 2)))
-
-        // 8. Note e verifica, consegnata e riaperta.
-        a.noteVoceRaccolta(nellaRaccolta.id, "Portata al commercialista", false)
-        assertEquals("Portata al commercialista", a.raccolta(raccolta.id).voci.first { it.id == nellaRaccolta.id }.note)
-        a.consegnaVoceRaccolta(nellaRaccolta.id, true)
-        assertEquals("Consegnate", RegoleScadenze.gruppiRaccolta(a.raccolta(raccolta.id).voci).first { g -> g.second.any { it.id == nellaRaccolta.id } }.first)
-        a.consegnaVoceRaccolta(nellaRaccolta.id, false)
-
-        // 9. Si rimette com'era: non si richiama più, il pagamento si annulla (come "Annulla" dell'avviso) e la serie si toglie.
-        a.togliVoceRaccolta(nellaRaccolta.id)
-        assertFalse(a.raccolta(raccolta.id).voci.any { it.id == nellaRaccolta.id })
-        try {
-            a.togli(v.id, "tutte")
-            fail("coi soldi registrati prima si annulla il pagamento")
-        } catch (e: PonteServer.Rifiutato) {
-            assertTrue(e.message.orEmpty().contains("pagamenti"))
-        }
-        a.annullaPagamento(fatto.idMovimento)
-        v = a.scheda(v.id).voce
-        assertTrue("annullato il pagamento torna da pagare", v.aperta)
+        // 4. "Non è pagata": il pagamento si toglie, e la quietanza non si aspetta più.
+        scheda = a.togliPagamento(v.id)
+        v = scheda.voce
+        assertTrue(v.aperta)
         assertEquals(0.0, v.pagato, 0.0)
-        assertTrue(RegoleScadenze.puoTogliere(v))
-        assertTrue(a.togli(v.id, "tutte") >= 1)
-        assertFalse(a.elenco(Filtro.TUTTE.segmento, titolo).voci.any { it.id == v.id })
-        assertEquals(prima.aperte, a.elenco(Filtro.APERTE.segmento).conteggi.aperte)
+        assertEquals("", v.dataPagamento)
+        assertFalse(v.quietanzaAttesa)
+        assertEquals(Fiscalita.Azione.PAGA, Fiscalita.azionePrincipale(v))
+        try {
+            a.togliPagamento(v.id)
+            fail("una voce non pagata non ha un pagamento da togliere")
+        } catch (e: PonteServer.Rifiutato) {
+            assertTrue(e.message.orEmpty().contains("non è segnata pagata"))
+        }
+
+        // 5. Una tassa pagata aspetta la quietanza da sola, anche senza chiedere il promemoria; una spesa personale no.
+        v = a.pagaFuori(v.id, oggi, 410.0, ricordaQuietanza = false)
+        assertTrue(v.quietanzaAttesa)
+        assertNull("senza la spunta non c'è il promemoria", a.scheda(v.id).promemoriaQuietanza)
+        val spesa = a.salva(nuovaFiscale(Fiscalita.SPESE, "trasporto", "Abbonamento", "Abbonamento del treno $unico", 62.0, oggi)).voce
+        assertFalse(a.pagaFuori(spesa.id, oggi, 62.0, ricordaQuietanza = false).quietanzaAttesa)
+        a.togliPagamento(spesa.id)
+        assertTrue(a.pagaFuori(spesa.id, oggi, 62.0, ricordaQuietanza = true).quietanzaAttesa)
+
+        // Si rimette com'era: pagate non si tolgono, prima "Non è pagata".
+        a.togliPagamento(spesa.id)
+        assertEquals(1, a.togli(spesa.id))
+        a.togliPagamento(v.id)
+        assertEquals(1, a.togli(v.id))
+        assertEquals(prima.aperte, elencoFiscale(a, Fiscalita.TASSE, Fiscalita.Filtro.DA_FARE).conteggi.aperte)
         p.esci()
     }
 
     @Test
-    fun `un'entrata si incassa e il suo documento è il riscontro, una proposta si conferma, i promemoria si cambiano`() = runBlocking {
+    fun `la dichiarazione dei redditi, le nove parti, una parte libera, la consegna e il pacchetto`() = runBlocking {
+        val p = ponteDi("manuel@esempio.it")
+        val a = AzioniScadenze(p)
+        val f5 = Fase5(p)
+
+        // Senza anno il server apre quella che si sta preparando; le parti sono nove, nell'ordine di sempre, ognuna con la sua riga.
+        val diBase = a.dichiarazioneAnno()
+        assertEquals(Fiscalita.annoDichiarazioneDiBase(oggi, diBase.anni), diBase.anno)
+        assertEquals(diBase.annoDiBase, diBase.anno)
+        assertEquals(Fiscalita.PARTI.map { it.id }, diBase.parti.map { it.id })
+        assertEquals(Fiscalita.PARTI.map { it.nome }, diBase.parti.map { it.nome })
+        assertEquals(Fiscalita.PARTI.map { it.libera }, diBase.parti.map { it.libera })
+        assertTrue(diBase.parti.all { it.riga.isNotBlank() })
+        assertEquals(Fiscalita.nomeDichiarazione(diBase.anno), diBase.nome)
+        assertTrue(diBase.anni.any { it.anno == oggi.year })
+        assertTrue("i dati dello studio dalle Impostazioni", diBase.studio.isNotEmpty())
+
+        // Un anno lontano, tutto per questa prova: la riga della dichiarazione nasce alla prima cosa che si scrive.
+        val anno = 2090
+        var d = a.salvaParte(anno, "immobili", stato = "fatto")
+        assertEquals(anno, d.anno)
+        assertTrue(d.id.isNotBlank())
+        assertEquals("Dichiarazione 2091 · redditi 2090", d.nome)
+        assertEquals("fatto", d.libera("immobili").stato)
+        assertEquals("Fatto", d.parte("immobili")!!.riga)
+        assertTrue(a.dichiarazioneAnno().anni.any { it.anno == anno })
+        // Le note, senza toccare lo stato.
+        d = a.salvaParte(anno, "immobili", note = "Nessuna variazione $unico")
+        assertTrue(d.libera("immobili").note.startsWith("Nessuna variazione "))
+        assertEquals("fatto", d.libera("immobili").stato)
+        // "Non mi riguarda" e di nuovo "Da fare" su un'altra parte.
+        d = a.salvaParte(anno, "crediti", stato = "non_serve")
+        assertEquals("Non mi riguarda", d.parte("crediti")!!.riga)
+        d = a.salvaParte(anno, "crediti", stato = "")
+        assertEquals("", d.libera("crediti").stato)
+        // Un documento allegato alla parte.
+        val file = f5.carica("Visura $unico.pdf", "application/pdf", Fiscalita.idFileParte(anno, "immobili", System.nanoTime()), "impegno", pdf)
+        d = a.allegaParte(anno, "immobili", file.id)
+        val allegato = d.libera("immobili").allegati.single { it.idFile == file.id }
+        assertTrue(allegato.nome.startsWith("Visura "))
+        assertTrue(d.parte("immobili")!!.quantiAllegati >= 1)
+        assertEquals(String(pdf), String(p.file(allegato.idFile).first))
+        // La stessa dichiarazione si apre anche con l'id (i collegamenti di prima).
+        assertEquals(d.anno, a.dichiarazioneAnno(idDichiarazione = d.id).anno)
+
+        // Il promemoria per prepararla.
+        val quando = LocalDate.of(anno + 1, 5, 15)
+        a.promemoriaAnno(anno, "", quando)
+        d = a.dichiarazioneAnno(anno)
+        val promemoria = d.promemoriaAttivo
+        assertNotNull(promemoria)
+        assertEquals(quando.toString(), promemoria!!.prossimo.ifBlank { promemoria.data })
+        a.promemoriaAnno(anno, promemoria.id, quando.plusDays(10))
+        assertEquals(quando.plusDays(10).toString(), a.dichiarazioneAnno(anno).promemoriaAttivo!!.let { it.prossimo.ifBlank { it.data } })
+        a.chiudiPromemoria(promemoria.id)
+        assertNull(a.dichiarazioneAnno(anno).promemoriaAttivo)
+
+        // "Segna consegnata" e "Riapri".
+        a.consegnaAnno(anno, true)
+        d = a.dichiarazioneAnno(anno)
+        assertTrue(d.consegnata)
+        assertTrue(Fiscalita.segnaleDichiarazione(d).testo.startsWith("Consegnata il "))
+        assertTrue(d.parte("sintesi")!!.riga.startsWith("Consegnata il "))
+        assertTrue(a.dichiarazioneAnno().anni.first { it.anno == anno }.consegnata)
+        a.consegnaAnno(anno, false)
+        assertFalse(a.dichiarazioneAnno(anno).consegnata)
+
+        // Lo ZIP coi documenti e il riepilogo.
+        val (nome, zip) = a.pacchettoAnno(anno)
+        assertTrue(nome.endsWith(".zip"))
+        assertEquals("PK", String(zip.copyOfRange(0, 2)))
+
+        // Si rimette com'era: il documento tolto, le note e lo stato vuoti.
+        d = a.togliAllegatoParte(allegato.id)
+        assertFalse(d.libera("immobili").allegati.any { it.id == allegato.id })
+        d = a.salvaParte(anno, "immobili", note = "", stato = "")
+        assertEquals("", d.libera("immobili").stato)
+        assertEquals("", d.libera("immobili").note)
+        p.esci()
+    }
+
+    @Test
+    fun `un'entrata attesa di Banche si incassa col conto, il suo documento è il riscontro, si richiama per la dichiarazione`() = runBlocking {
         val p = ponteDi("manuel@esempio.it")
         val a = AzioniScadenze(p)
         val titolo = "Rimborso di prova $unico"
-        var v = a.salva(nuovaVoce(titolo, oggi.minusDays(2), 120.0, "rimborso", entrata = true)).voce
+        var v = a.salva(nuovaEntrata(titolo, oggi.minusDays(2), 120.0, "rimborso")).voce
         assertTrue(v.entrata)
+        assertFalse("un'entrata non ha mai una sezione", v.fiscale)
         assertTrue(v.scaduto)
         assertEquals(Segnale("Scaduto", ColoreStato.ROSSO), RegoleScadenze.segnaleSoldi(v))
         assertEquals("+ 120,00 €", RegoleScadenze.importoRiga(v))
         assertEquals("Registra l'incasso", RegoleScadenze.testoGiallo(v, RegoleScadenze.giallo(v, v.puoScrivere)))
-        val scadute = RegoleScadenze.gruppi(a.elenco(Filtro.SCADUTE.segmento, titolo).voci, oggi).single()
+        // Sta in Banche › Entrate attese, non in Fiscalità.
+        val entrate = a.elenco(Filtro.SCADUTE.segmento, titolo, sezione = "banche")
+        assertEquals("banche", entrate.sezione)
+        val scadute = RegoleScadenze.gruppi(entrate.voci, oggi).single()
         assertEquals("scadute", scadute.chiave)
         assertEquals("+ 120,00 €", scadute.totale)
-        assertTrue(a.elenco(Filtro.DA_INCASSARE.segmento, titolo).voci.any { it.id == v.id })
+        assertTrue(a.elenco(Filtro.APERTE.segmento, titolo, sezione = "banche").voci.any { it.id == v.id })
+        assertTrue(a.elenco(Filtro.APERTE.segmento, sezione = "banche").voci.all { it.entrata })
+        for (sezione in Fiscalita.SEZIONI) assertFalse(a.elenco("tutte", titolo, sezione = sezione, anno = Fiscalita.TUTTI_GLI_ANNI).voci.any { it.id == v.id })
+        assertTrue("rimborso" in entrate.categorie)
 
         // I promemoria: le scorciatoie e il salvataggio.
         val lista = RegoleScadenze.aggiungiPromemoria(RegoleScadenze.aggiungiPromemoria(RegoleScadenze.righeDa(a.scheda(v.id).promemoria), 7), -3)
@@ -227,8 +360,9 @@ class ServerDiProvaScadenzeTest {
             assertTrue(sua.frase + " / " + RegoleScadenze.frasePromemoria(mia), sua.frase.startsWith(RegoleScadenze.frasePromemoria(mia)))
         }
 
-        // Incassata in parte, poi tutta, col riscontro atteso.
+        // Incassata in parte, poi tutta, col riscontro atteso: qui il conto e il movimento ci sono.
         val parte = a.paga(v.id, 20.0, oggi, "", "contanti", false, null)
+        assertTrue(parte.idMovimento.isNotBlank())
         // Scaduta e incassata solo in parte: per il server resta "Scaduto" (conta di più), lo stato dice in parte.
         assertEquals("in_parte", parte.voce!!.stato)
         assertEquals("Scaduto", parte.voce!!.statoVisto)
@@ -249,6 +383,36 @@ class ServerDiProvaScadenzeTest {
         assertTrue(a.quietanza(v.id, RichiestaQuietanza(3, null)).voce.quietanzaAttesa)
         a.quietanza(v.id, null)
 
+        // "Da richiamare per la dichiarazione" resta per le entrate: finisce fra gli Altri redditi di quell'anno.
+        val anno = RegoleScadenze.annoImpostaVoce(v.scadenza, oggi)
+        val (richiamata, raccolta) = a.richiama(v.id, "", anno, "Da dichiarare", true)
+        assertEquals(anno, raccolta.annoImposta)
+        assertEquals(Fiscalita.nomeDichiarazione(anno), raccolta.nome)
+        assertTrue(a.raccolte().any { it.id == raccolta.id })
+        assertEquals(raccolta.id, a.scheda(v.id).voce.dichiarazioni.single().idDichiarazione)
+        var d = a.dichiarazioneAnno(anno)
+        val fraGliAltri = d.altriRedditi.first { it.idImpegno == v.id }
+        assertEquals(richiamata.id, fraGliAltri.id)
+        assertEquals(titolo, fraGliAltri.descrizione)
+        assertTrue(fraGliAltri.daVerificare)
+        assertEquals("Da dichiarare", fraGliAltri.note)
+        assertFalse("non è una spesa personale né un pagamento", (d.categorie.flatMap { it.voci } + d.pagamenti).any { it.id == v.id })
+        a.noteVoceRaccolta(fraGliAltri.id, "Portata al commercialista", false)
+        assertEquals("Portata al commercialista", a.dichiarazioneAnno(anno).altriRedditi.first { it.id == fraGliAltri.id }.note)
+        // "Non richiamarla più": esce dalla dichiarazione, l'entrata resta.
+        a.togliVoceRaccolta(fraGliAltri.id)
+        d = a.dichiarazioneAnno(anno)
+        assertFalse(d.altriRedditi.any { it.idImpegno == v.id })
+        assertTrue(a.scheda(v.id).voce.dichiarazioni.isEmpty())
+
+        // Un'entrata non si paga "fuori dalla banca": "Non è pagata" non è per lei, il movimento si annulla da Banche.
+        try {
+            a.togliPagamento(v.id)
+            fail("un'entrata incassata con un movimento si annulla da Banche")
+        } catch (e: PonteServer.Rifiutato) {
+            assertTrue(e.message.orEmpty().contains("movimento"))
+        }
+
         // Si rimette com'era.
         a.annullaPagamento(resto.idMovimento)
         a.annullaPagamento(parte.idMovimento)
@@ -257,11 +421,18 @@ class ServerDiProvaScadenzeTest {
     }
 
     @Test
-    fun `chi non vede Banche non legge le voci, chi legge non scrive`() = runBlocking {
+    fun `chi non vede Banche non legge né Fiscalità né le entrate, chi legge non scrive`() = runBlocking {
         val marco = ponteDi("marco@esempio.it")
+        for (sezione in listOf("", Fiscalita.SPESE, Fiscalita.TASSE, "banche")) {
+            try {
+                AzioniScadenze(marco).elenco(Filtro.APERTE.segmento, sezione = sezione)
+                fail("il collaboratore non vede le voci ($sezione)")
+            } catch (_: PonteServer.Rifiutato) {
+            }
+        }
         try {
-            AzioniScadenze(marco).elenco(Filtro.APERTE.segmento)
-            fail("il collaboratore non vede spese ed entrate")
+            AzioniScadenze(marco).dichiarazioneAnno()
+            fail("il collaboratore non vede la dichiarazione")
         } catch (_: PonteServer.Rifiutato) {
         }
         marco.esci()
@@ -271,8 +442,13 @@ class ServerDiProvaScadenzeTest {
         // Chi ha solo la lettura, se vede Banche, non ha voci su cui scrivere e il server rifiuta le scritture.
         puoLeggere.onSuccess { e -> assertTrue(e.voci.none { it.puoScrivere }) }
         try {
-            a.salva(nuovaVoce("Non deve nascere $unico", oggi.plusDays(3), 10.0, "prova"))
+            a.salva(nuovaFiscale(Fiscalita.SPESE, "altre_spese", "", "Non deve nascere $unico", 10.0, oggi))
             fail("chi legge non scrive")
+        } catch (_: PonteServer.Rifiutato) {
+        }
+        try {
+            a.salvaParte(2090, "immobili", stato = "fatto")
+            fail("chi legge non scrive nella dichiarazione")
         } catch (_: PonteServer.Rifiutato) {
         }
         lettura.esci()

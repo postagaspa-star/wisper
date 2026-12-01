@@ -958,12 +958,17 @@ function seminaFase4(w, utenti, come) {
     const f24 = w.salvaImpegno({ impegno: { tipo: 'f24', descrizione: 'F24 del 16 ottobre', scadenza: '2026-10-16', importo: 1250 } }).impegno;
 
     // ------------------------------------------------ i movimenti (registrati; quasi tutti visti sull'estratto conto)
-    w.segnaPagamento({ idImpegno: affitto.id, data: '2026-09-26', verificato: true });
+    // 30/11/2026 (fiscalita.md): le spese ora si pagano senza la banca; affitto e F24 di ottobre restano pagati con un
+    // movimento abbinato, come si faceva prima (i numeri dei dati di esempio non cambiano).
+    const conto = w.contoPredefinito().id;
+    const pagaConMovimento = (i, data, categoria) => w.salvaMovimento({ movimento: { idConto: conto, data, verso: 'uscita', importo: i.importo, categoria,
+      idSoggetto: i.idSoggetto, descrizione: i.descrizione, verificato: true, abbinamenti: [{ tipo: 'impegno', id: i.id, importo: i.importo }] } });
+    pagaConMovimento(affitto, '2026-09-26', 'pagamento');
     w.segnaIncasso({ idFattura: f38, data: '2026-09-29', verificato: true });
     w.segnaPagamento({ idRicevuta: luce.id, data: '2026-10-05', verificato: true });
     w.segnaPagamento({ idRicevuta: verdi.id, data: '2026-10-12', verificato: true });
     w.segnaIncasso({ idFattura: f39, importo: 500, data: '2026-10-12' });
-    w.segnaPagamento({ idImpegno: f24.id, data: '2026-10-16', verificato: true });
+    pagaConMovimento(f24, '2026-10-16', 'tributo');
     w.segnaIncasso({ idFattura: f14, data: '2026-10-20', verificato: true });
   });
 }

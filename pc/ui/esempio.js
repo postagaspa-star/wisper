@@ -2162,7 +2162,7 @@
   /*
    * I dati di esempio della fase 4 per la visita guidata (e per finto-ponte --esempio): le
    * fatture dei dati di prova del server (W-11 ... W-15, con le date spostate a oggi), un conto,
-   * due fatture ricevute, tre impegni. Da fatturare nasce dai rapportini firmati e inviati di
+   * due fatture ricevute, le voci di Fiscalità e le entrate attese. Da fatturare nasce dai rapportini firmati e inviati di
    * questi dati; i conti li fa contiFattura di regole-fatture.js (gli stessi casi del server).
    * Nella visita non si scrive niente di vero: quello che qui non serve risponde con una frase.
    */
@@ -2171,11 +2171,15 @@
     'inviaAvviso', 'leggiXml', 'confermaXml', 'preparaNotaCredito', 'segnaFatturataFuori', 'ricevute', 'ricevuta', 'salvaRicevuta', 'annullaRicevuta', 'scadenzePagamento', 'fatturazioneCommessa', 'riepilogoFatturato'];
   const AZIONI_BANCHE = ['conti', 'salvaConto', 'aggiornaSaldo', 'movimenti', 'salvaMovimento', 'segnaIncasso', 'segnaPagamento', 'verificaMovimenti', 'annullaMovimento', 'scadenziario', 'situazione',
     'impegni', 'salvaImpegno', 'confermaImpegno', 'togliImpegno',
-    // 29/11/2026 (scadenziario.md): nella visita lo scadenziario si guarda e basta (le voci sono gli impegni di qui).
-    'scadenzeSoldi', 'voce', 'dichiarazioni', 'dichiarazione'];
+    // 29/11/2026 (scadenziario.md): le voci sono gli impegni di qui. 30/11/2026 (fiscalita.md): Fiscalità e la dichiarazione dei redditi.
+    'scadenzeSoldi', 'voce', 'dichiarazioni', 'dichiarazione', 'togliPagamento', 'quietanza', 'salvaPromemoria', 'rimandaPromemoria', 'promemoriaData', 'chiudiPromemoria',
+    'allegaVoce', 'togliAllegatoVoce', 'cambiaAllegatoVoce', 'richiamaInDichiarazione', 'cambiaVoceDichiarazione', 'togliVoceDichiarazione',
+    'dichiarazioneAnno', 'salvaParteDichiarazione', 'consegnaDichiarazione', 'allegaDichiarazione', 'togliAllegatoDichiarazione', 'pacchettoDichiarazione'];
   const FASE4 = new Set(AZIONI_FATTURE.concat(AZIONI_BANCHE, ['confermaRegoleFiscali']));
   const SCRIVONO4 = new Set(['preparaFattura', 'nuovaFattura', 'salvaFattura', 'passaAlProgramma', 'tornaInBozza', 'scartaFattura', 'segnaEmessa', 'inviaAvviso', 'leggiXml', 'confermaXml', 'preparaNotaCredito',
-    'segnaFatturataFuori', 'salvaRicevuta', 'annullaRicevuta', 'salvaConto', 'aggiornaSaldo', 'salvaMovimento', 'segnaIncasso', 'segnaPagamento', 'verificaMovimenti', 'annullaMovimento', 'salvaImpegno', 'confermaImpegno', 'togliImpegno']);
+    'segnaFatturataFuori', 'salvaRicevuta', 'annullaRicevuta', 'salvaConto', 'aggiornaSaldo', 'salvaMovimento', 'segnaIncasso', 'segnaPagamento', 'verificaMovimenti', 'annullaMovimento', 'salvaImpegno', 'confermaImpegno', 'togliImpegno',
+    'togliPagamento', 'quietanza', 'salvaPromemoria', 'rimandaPromemoria', 'promemoriaData', 'chiudiPromemoria', 'allegaVoce', 'togliAllegatoVoce', 'cambiaAllegatoVoce', 'richiamaInDichiarazione',
+    'cambiaVoceDichiarazione', 'togliVoceDichiarazione', 'salvaParteDichiarazione', 'consegnaDichiarazione', 'allegaDichiarazione', 'togliAllegatoDichiarazione']);
   function fase4Con(dati, azione, b) {
     if (azione === 'confermaRegoleFiscali') return dati.io.ruolo === 'titolare' ? fase4(dati, azione, b) : NONPERMESSO('segnare le regole confermate');
     const modulo = AZIONI_BANCHE.indexOf(azione) >= 0 ? 'banche' : 'fatturazione';
@@ -2192,7 +2196,7 @@
   function creaFase4(dati) {
     const oggi = dati.oggi;
     const g = n => RA.piuGiorni(oggi, n);
-    const F = { fatture: [], ricevute: [], impegni: [], movimenti: [], prossima: 16, prossimoMov: 10 };
+    const F = { fatture: [], ricevute: [], impegni: [], movimenti: [], prossima: 16, prossimoMov: 10, dich: {}, prossimaVoce: 20, prossimaRicorrenza: 5, prossimoPromemoria: 10, prossimaDich: 2 };
     const riga = (id, gruppo, tipo, descrizione, importo, idCommessa) => ({ id, ordine: 0, origine: 'bozza', gruppo, tipo, descrizione, quantita: 1, unita: '', prezzo: importo, importo,
       aliquotaIva: tipo === 'compenso' ? 22 : 0, natura: tipo === 'compenso' ? '' : 'N1', ritenuta: false, tributoCliente: false, idCommessa: idCommessa || '', importoSorgenti: gruppo ? importo : null });
     const fattura = (x) => Object.assign({ tipo: 'fattura', tipoDocumento: 'TD01', idFatturaCollegata: null, numeroDa: '', noteInterne: '', regime: 'ordinario', ivaPercentuale: 22,
@@ -2212,12 +2216,48 @@
     F.ricevute.push({ id: 2, idFornitore: 'F002', fornitore: 'Verifiche Nord Snc', tipoDocumento: 'TD01', numero: '77', data: g(-24), descrizione: 'Verifica impianto di terra', categoria: 'consulenze',
       idCommessa: '', imponibile: 600, iva: 132, contributo: 0, bollo: 0, totale: 732, ritenuta: 0, netto: 732, pagato: 0, daPagare: 732, stato: 'attiva', statoVisto: 'Da pagare', scaduta: false,
       scadenze: [{ id: 2, data: g(6), importo: 732, coperta: 0 }], scadenzaStimata: false, pagamenti: [], origine: 'mano', file: null, note: '' });
-    F.impegni.push({ id: 1, tipo: 'rata', verso: 'uscita', descrizione: 'Affitto ufficio', codice: '', scadenza: g(4), importo: 850, importoDaScrivere: false, ripete: 'ogni mese', idRicorrenza: 1,
-      ricorrenza: { regola: 'mesi', ogni: 1 }, confermato: true, proposta: false, pagato: 0, daPagare: 850, stato: 'aperto', statoVisto: 'Da pagare', scaduto: false, note: '' });
-    F.impegni.push({ id: 2, tipo: 'f24', verso: 'uscita', descrizione: 'IVA del 3° trimestre', codice: '6033', scadenza: g(25), importo: 2380, importoDaScrivere: false, ripete: '', idRicorrenza: null,
-      ricorrenza: null, confermato: true, proposta: false, pagato: 0, daPagare: 2380, stato: 'aperto', statoVisto: 'Da pagare', scaduto: false, note: '' });
-    F.impegni.push({ id: 3, tipo: 'f24', verso: 'uscita', descrizione: 'Ritenute sui compensi pagati a ottobre', codice: '1040', scadenza: g(25), importo: 100, importoDaScrivere: false, ripete: '',
-      idRicorrenza: null, ricorrenza: null, origine: 'ritenute', confermato: false, proposta: true, pagato: 0, daPagare: 100, stato: 'aperto', statoVisto: 'Proposta', scaduto: false, note: '' });
+    // Le voci (30/11/2026, fiscalita.md): le spese personali e i pagamenti e tasse di Fiscalità, più le entrate attese di
+    // Banche (senza sezione). Qui c'è solo quello che si scrive: i soldi, i documenti e le loro parole li calcola voceEsempio.
+    const Fi = rfi();
+    const pdf = (id, ruolo, nome, giorni) => ({ id, ruolo, nome, idFile: 'esempio-voce-' + id, mime: 'application/pdf', byte: 41000 + id * 937, nota: '', caricatoIl: g(giorni) + 'T09:30:00' });
+    const avviso = (id, giorni) => ({ id, tipo: 'scadenza', giorni, data: '', ripetiGiorni: 0, interno: true, email: false, stato: 'attivo', nota: '' });
+    const voce = x => { const v = voceVuota(x); if (v.sezione) v.annoRiferimento = Fi.annoDi(v.dataDocumento || v.scadenza); F.impegni.push(v); };
+    // Spese personali.
+    voce({ id: 1, tipo: 'rata', sezione: 'spese', categoria: 'immobili', tipologia: 'Affitto', descrizione: 'Affitto ufficio', scadenza: g(4), importo: 850, ripete: 'ogni mese', idRicorrenza: 1,
+      ricorrenza: { regola: 'mesi', ogni: 1 } });
+    voce({ id: 15, tipo: 'rata', sezione: 'spese', categoria: 'immobili', tipologia: 'Affitto', descrizione: 'Affitto ufficio', scadenza: g(-27), importo: 850, ripete: 'ogni mese', idRicorrenza: 1,
+      ricorrenza: { regola: 'mesi', ogni: 1 }, pagatoFuori: 850, pagatoFuoriIl: g(-27) });
+    voce({ id: 7, sezione: 'spese', categoria: 'assicurazioni', tipologia: 'Infortuni', descrizione: 'Polizza infortuni', scadenza: g(12), importo: 480, dataDocumento: g(-3),
+      documenti: [pdf(4, 'iniziale', 'Polizza infortuni.pdf', -3)], promemoria: [avviso(4, 7)] });
+    voce({ id: 8, sezione: 'spese', categoria: 'immobili', tipologia: 'Utenze', descrizione: 'Luce di casa', scadenza: g(18), importo: null, ripete: 'ogni 2 mesi', idRicorrenza: 2,
+      ricorrenza: { regola: 'mesi', ogni: 2 } });
+    voce({ id: 9, sezione: 'spese', categoria: 'sanitarie_fuori_ts', tipologia: 'Visita specialistica', descrizione: 'Visita oculistica', scadenza: g(-12), importo: 120, dataDocumento: g(-12),
+      pagatoFuori: 120, pagatoFuoriIl: g(-12), quietanza: 'arrivata', documenti: [pdf(5, 'iniziale', 'Fattura della visita.pdf', -12), pdf(6, 'quietanza', 'Ricevuta del pagamento.pdf', -12)] });
+    voce({ id: 10, sezione: 'spese', categoria: 'erogazioni', descrizione: 'Donazione alla biblioteca', scadenza: g(-40), importo: 100, dataDocumento: g(-40), pagatoFuori: 100, pagatoFuoriIl: g(-40),
+      documenti: [pdf(7, 'iniziale', 'Ricevuta della donazione.pdf', -40)] });
+    // Pagamenti e tasse: una da pagare, una proposta di Wisper, una pagata a cui manca la quietanza, una pagata dal conto.
+    voce({ id: 2, tipo: 'f24', sezione: 'tasse', categoria: 'iva', tipologia: 'III trimestre', descrizione: 'IVA del 3° trimestre', codice: '6033', scadenza: g(25), importo: 2380,
+      promemoria: [avviso(1, 15), avviso(2, 0)] });
+    voce({ id: 3, tipo: 'f24', sezione: 'tasse', categoria: 'altri_pagamenti', descrizione: 'Ritenute sui compensi pagati a ottobre', codice: '1040', scadenza: g(25), importo: 100, origine: 'ritenute',
+      confermato: false });
+    voce({ id: 4, tipo: 'tributo', sezione: 'tasse', categoria: 'albo', descrizione: 'Quota dell\'Albo', scadenza: g(-4), importo: 150, dataDocumento: g(-20), pagatoFuori: 150, pagatoFuoriIl: g(-4),
+      quietanza: 'attesa', quietanzaChiesta: true, documenti: [pdf(1, 'iniziale', 'Avviso della quota.pdf', -20)],
+      promemoria: [{ id: 3, tipo: 'quietanza', giorni: 0, data: g(1), ripetiGiorni: 0, interno: true, email: false, stato: 'attivo', nota: '' }] });
+    voce({ id: 5, tipo: 'tributo', sezione: 'tasse', categoria: 'imu', tipologia: 'IMU saldo', descrizione: 'IMU dell\'ufficio', scadenza: g(15), importo: 412 });
+    voce({ id: 6, tipo: 'f24', sezione: 'tasse', categoria: 'altri_pagamenti', descrizione: 'F24 del 16', scadenza: g(-6), importo: 1250, conMovimenti: 1250, pagatoIl: g(-6), quietanza: 'arrivata',
+      documenti: [pdf(2, 'iniziale', 'Delega F24.pdf', -8), pdf(3, 'quietanza', 'Quietanza F24.pdf', -5)] });
+    // Le entrate attese di Banche.
+    voce({ id: 12, verso: 'entrata', categoria: 'altro', descrizione: 'Rimborso del corso di aggiornamento', scadenza: g(9), importo: 180 });
+    voce({ id: 13, verso: 'entrata', categoria: 'affitto', descrizione: 'Affitto del posto auto', scadenza: g(20), importo: 60, ripete: 'ogni mese', idRicorrenza: 3, ricorrenza: { regola: 'mesi', ogni: 1 } });
+    voce({ id: 14, verso: 'entrata', categoria: 'altro', descrizione: 'Contributo per la formazione', scadenza: g(-9), importo: 250, conMovimenti: 250, pagatoIl: g(-7), quietanza: 'attesa',
+      quietanzaChiesta: true });
+    // La dichiarazione dei redditi che si sta preparando: due parti già compilate, una che non riguarda lo studio.
+    F.dich[Fi.annoDichiarazioneDiBase(oggi, anniFiscaliEsempio(dati, F))] = { id: 1, consegnataIl: '', promemoria: [], parti: {
+      immobili: { stato: 'fatto', note: 'Ufficio in affitto dal 2019, nessun immobile di proprietà. La visura è allegata.',
+        allegati: [{ id: 1, parte: 'immobili', idFile: 'esempio-parte-1', url: '/file/esempio-parte-1', nome: 'Visura catastale.pdf', mime: 'application/pdf', byte: 86400, nota: '', caricatoIl: g(-9) + 'T10:15:00' }] },
+      altri_dati: { stato: '', note: 'Chiedere se il corso di aggiornamento è deducibile.', allegati: [] },
+      crediti: { stato: 'non_serve', note: '', allegati: [] },
+    } };
     F.movimenti.push({ id: 1, idConto: 1, conto: 'Conto studio …3456', data: g(-23), verso: 'entrata', importo: 875.61, descrizione: 'Incasso Elettrodinamica, fattura 38/2026', idSoggetto: 'C001',
       soggetto: 'Elettrodinamica', categoria: 'incasso', verificato: true, livello: 'verificato', abbinamenti: [{ tipo: 'fattura', id: 11, etichetta: '38/2026', importo: 875.61 }], annullato: false });
     F.movimenti.push({ id: 2, idConto: 1, conto: 'Conto studio …3456', data: g(-10), verso: 'entrata', importo: 500, descrizione: 'Incasso Rossi Impianti Srl, fattura 39/2026 (in parte)', idSoggetto: 'C002',
@@ -2225,7 +2265,9 @@
     F.movimenti.push({ id: 3, idConto: 1, conto: 'Conto studio …3456', data: g(-2), verso: 'entrata', importo: 320.25, descrizione: 'Incasso Mario Bianchi, W-14', idSoggetto: 'C003',
       soggetto: 'Mario Bianchi', categoria: 'incasso', verificato: true, livello: 'verificato', abbinamenti: [{ tipo: 'fattura', id: 14, etichetta: 'W-14', importo: 320.25 }], annullato: false });
     F.movimenti.push({ id: 4, idConto: 1, conto: 'Conto studio …3456', data: g(-6), verso: 'uscita', importo: 1250, descrizione: 'F24 del 16', idSoggetto: '', soggetto: '',
-      categoria: 'tributo', verificato: true, livello: 'verificato', abbinamenti: [], annullato: false });
+      categoria: 'tributo', verificato: true, livello: 'verificato', abbinamenti: [{ tipo: 'impegno', id: 6, etichetta: 'F24 del 16', importo: 1250 }], annullato: false });
+    F.movimenti.push({ id: 5, idConto: 1, conto: 'Conto studio …3456', data: g(-7), verso: 'entrata', importo: 250, descrizione: 'Contributo per la formazione', idSoggetto: '', soggetto: '',
+      categoria: 'incasso', verificato: true, livello: 'verificato', abbinamenti: [{ tipo: 'impegno', id: 14, etichetta: 'Contributo per la formazione', importo: 250 }], annullato: false });
     F.fatture.forEach(f => ricalcolaFattura(dati, f));
     return F;
   }
@@ -2324,8 +2366,10 @@
       stato: f.stato === 'pronta' ? 'da_emettere' : f.pagamento === 'in_parte' ? 'in_parte' : 'previsto', proposta: false }));
     F.ricevute.filter(x => x.stato === 'attiva' && x.daPagare > 0.004).forEach(x => righe.push({ tipo: 'ricevuta', id: x.id, data: x.scadenze[0].data, verso: 'uscita', titolo: x.fornitore + ' · fattura ' + x.numero,
       dettaglio: x.categoria, importo: x.daPagare, stato: 'previsto', proposta: false }));
-    F.impegni.filter(i => i.stato === 'aperto').forEach(i => righe.push({ tipo: 'impegno', id: i.id, data: i.scadenza, verso: 'uscita', titolo: i.descrizione, dettaglio: i.codice ? 'codice ' + i.codice : i.ripete,
-      importo: i.daPagare, stato: i.proposta ? 'proposto' : 'previsto', proposta: i.proposta }));
+    // Le voci non pagate (30/11/2026: anche le entrate attese; la riga dice di che parte è, per aprire la scheda giusta).
+    F.impegni.filter(i => !i.annullato).map(i => voceEsempio(dati, i)).filter(v => v.stato !== 'pagato').forEach(v => righe.push({ tipo: 'impegno', id: v.id, data: v.scadenza, verso: v.verso, titolo: v.descrizione,
+      dettaglio: [v.codice ? 'codice ' + v.codice : '', v.ripete, v.importoDaScrivere ? 'importo da scrivere' : ''].filter(Boolean).join(' · '), importo: v.daPagare,
+      stato: v.proposta ? 'proposto' : v.pagato > 0 ? 'in_parte' : 'previsto', proposta: v.proposta, importoDaScrivere: v.importoDaScrivere, sezione: v.sezione }));
     const scaduti = righe.filter(r => r.data < oggi).map(r => Object.assign(r, { stato: 'scaduto', contaNelSaldo: r.verso === 'uscita', dettaglio: 'scaduto da ' + Math.round((new Date(oggi + 'T12:00:00') - new Date(r.data + 'T12:00:00')) / 86400000) + ' giorni · ' + r.dettaglio }));
     let saldo = Math.round((saldoOggi - scaduti.filter(r => r.verso === 'uscita').reduce((x, r) => x + r.importo, 0)) * 100) / 100;
     const saldoPartenza = saldo;
@@ -2343,10 +2387,237 @@
     return { ok: true, oggi, da: oggi, a, saldoOggi, soglia, saldoPartenza, scaduti, giorni, senzaData: { entrate: 0, voci: 0 }, primoSottoSoglia: primo, nota: 'Gli incassi scaduti non entrano nel saldo previsto' };
   }
 
+  // ----------------------------------------------------------------- Fiscalità e le entrate attese (30/11/2026, fiscalita.md)
+
+  /*
+   * Le voci di esempio hanno la forma di quelle del server (impegnoDaRiga, schedaVoce, scadenzeSoldi, dichiarazioneAnno):
+   * in F.impegni c'è solo quello che si scrive, il resto si calcola qui a ogni lettura. Nella visita si può provare a
+   * segnare pagata una spesa, dire che la quietanza non serve, compilare una parte della dichiarazione: tutto in memoria.
+   * I file non si caricano e il pacchetto per il commercialista non si scarica.
+   */
+  function rfi() { return radice.WisperRegoleFiscalita || (typeof require === 'function' ? require('./regole-fiscalita.js') : null); }
+  const RUOLI_VOCE = { iniziale: 'Documento iniziale', disposizione: 'Disposizione di pagamento', quietanza: 'Quietanza', altro: 'Altro' };
+  const CATEGORIE_VOCE = ['assicurazione', 'utenza', 'imposta', 'abbonamento', 'compenso', 'affitto', 'canone', 'rata', 'altro'];
+  const MODALITA_VOCE = ['bonifico', 'pagoPA', 'carta', 'addebito', 'contanti', 'F24', 'assegno', 'altro'];
+  const dataIt = d => (d ? d.slice(8, 10) + '/' + d.slice(5, 7) + '/' + d.slice(0, 4) : '');
+  const quanti = (n, uno, piu) => (n === 1 ? '1 ' + uno : n + ' ' + piu);
+  const soldi2 = n => Math.round(n * 100) / 100;
+  const maiuscola = t => (t ? t.charAt(0).toUpperCase() + t.slice(1) : '');
+  const senzaEuro = n => C.euro(n).replace(/\s*€/, '');
+
+  /** Una voce con tutti i suoi campi scritti (quelli che mancano prendono il valore vuoto). */
+  function voceVuota(x) {
+    return Object.assign({ tipo: 'altro', verso: 'uscita', sezione: '', categoria: '', tipologia: '', annoRiferimento: null, descrizione: '', codice: '', scadenza: '', importo: null,
+      dataDocumento: '', ripete: '', idRicorrenza: null, ricorrenza: null, origine: 'mano', confermato: true, pagatoFuori: 0, pagatoFuoriIl: '', conMovimenti: 0, pagatoIl: '', quietanza: '',
+      quietanzaChiesta: false, quietanzaNonServe: false, documenti: [], promemoria: [], idSoggetto: '', soggetto: '', dettagli: '', note: '', beneficiario: '', iban: '', causale: '', avvisoPagopa: '',
+      linkPagamento: '', annullato: false }, x);
+  }
+
+  /** Quando parte un promemoria ('' = non parte più). */
+  function quandoPromemoriaEsempio(p, i, oggi) {
+    if (p.stato !== 'attivo') return '';
+    if (p.tipo === 'scadenza') return !i || !i.scadenza || (p.giorni > 0 && oggi > i.scadenza) ? '' : RA.piuGiorni(i.scadenza, -(p.giorni || 0));
+    if (p.tipo === 'quietanza' && i && i.quietanza !== 'attesa') return '';
+    return p.data || '';
+  }
+
+  function promemoriaEsempio(p, i, oggi) {
+    const n = p.giorni || 0;
+    const poi = p.ripetiGiorni ? ', poi ogni ' + (p.ripetiGiorni === 1 ? 'giorno' : p.ripetiGiorni + ' giorni') : '';
+    const frase = p.tipo === 'scadenza' ? (n === 0 ? 'Il giorno della scadenza' : n === 1 ? '1 giorno prima' : n + ' giorni prima')
+      : (p.tipo === 'quietanza' ? 'Quietanza' : 'Dichiarazione') + ': il ' + dataIt(p.data) + poi;
+    return { id: p.id, tipo: p.tipo, idImpegno: i ? i.id : null, idDichiarazione: i ? null : p.idDichiarazione || null, giorni: n, data: p.data || '', ripetiGiorni: p.ripetiGiorni || 0,
+      interno: p.interno !== false, email: !!p.email, stato: p.stato, prossimo: quandoPromemoriaEsempio(p, i, oggi), ultimoIl: '', volte: 0, chiusoIl: '', nota: p.nota || '', frase };
+  }
+
+  /** Una voce come la manda il server: i soldi, i documenti e le parole calcolati da quello che c'è scritto. */
+  function voceEsempio(dati, i) {
+    const Fi = rfi();
+    const oggi = dati.oggi;
+    const entra = i.verso === 'entrata';
+    const pagato = soldi2(C.num(i.pagatoFuori) + C.num(i.conMovimenti));
+    const daPagare = i.importo === null ? null : Math.max(0, soldi2(i.importo - pagato));
+    const stato = i.annullato ? 'annullato' : i.importo !== null && i.importo > 0 && daPagare <= 0 ? 'pagato' : pagato > 0 ? 'in_parte' : 'aperto';
+    const scaduto = stato !== 'annullato' && stato !== 'pagato' && i.scadenza < oggi;
+    const statoVisto = stato === 'annullato' ? 'Annullato' : stato === 'pagato' ? (entra ? 'Incassato' : 'Pagato') : !i.confermato ? 'Proposta' : scaduto ? 'Scaduto'
+      : stato === 'in_parte' ? (entra ? 'Incassato in parte' : 'Pagato in parte') : (entra ? 'Da incassare' : 'Da pagare');
+    const allegati = { iniziale: 0, disposizione: 0, quietanza: 0, altro: 0 };
+    i.documenti.forEach(a => { allegati[a.ruolo]++; });
+    const n = i.documenti.length;
+    const mancano = (i.sezione && !(allegati.iniziale + allegati.disposizione + allegati.altro) ? ['Documento'] : []).concat(i.quietanza === 'attesa' ? [entra ? 'Riscontro dell\'incasso' : 'Quietanza'] : []);
+    const aperta = stato === 'aperto' || stato === 'in_parte';
+    const attivi = i.promemoria.filter(p => p.stato === 'attivo');
+    const prossimi = attivi.filter(p => aperta || p.tipo !== 'scadenza').map(p => quandoPromemoriaEsempio(p, i, oggi)).filter(Boolean).sort();
+    const pagataIl = [i.pagatoFuoriIl, i.pagatoIl].filter(Boolean).sort().pop() || '';
+    return {
+      id: i.id, tipo: i.tipo, verso: i.verso, descrizione: i.descrizione, codice: i.codice, scadenza: i.scadenza, importo: i.importo, importoDaScrivere: i.importo === null, idConto: null, conto: '',
+      idSoggetto: i.idSoggetto, soggetto: i.soggetto, idRicorrenza: i.idRicorrenza, occorrenza: i.idRicorrenza ? i.scadenza : '', ricorrenza: i.ricorrenza, ripete: i.ripete, origine: i.origine, periodo: '',
+      confermato: !!i.confermato, proposta: !i.confermato, pagato, daPagare, stato, statoVisto, scaduto, giorniScaduto: scaduto ? Math.round((new Date(oggi + 'T12:00:00') - new Date(i.scadenza + 'T12:00:00')) / 86400000) : 0,
+      annullato: !!i.annullato, motivo: '', note: i.note, puoScrivere: R.puo(dati.permessiIo, 'banche', 2) && !i.annullato,
+      categoria: i.categoria, categoriaNome: (i.sezione && Fi.nomeCategoria(i.sezione, i.categoria)) || maiuscola(i.categoria), dettagli: i.dettagli, idCommessa: '', commessa: '', idFattura: null, fattura: '',
+      idRicevuta: null, ricevuta: '', beneficiario: i.beneficiario, iban: i.iban, causale: i.causale, avvisoPagopa: i.avvisoPagopa, linkPagamento: i.linkPagamento,
+      quietanza: i.quietanza, allegati, quantiAllegati: n, documentiMancanti: mancano, statoDocumenti: mancano.length ? 'mancano' : n ? 'completi' : 'nessuno',
+      statoDocumentiVisto: mancano.length ? (i.sezione ? Fi.fraseMancano(mancano) : 'Manca ' + mancano.join(', ').toLowerCase()) : n ? quanti(n, 'documento', 'documenti') : 'Nessun documento',
+      promemoriaAttivi: attivi.length, prossimoPromemoria: prossimi[0] || '', dichiarazioni: [], soldiDi: '',
+      sezione: i.sezione, sezioneNome: Fi.NOMI_SEZIONI[i.sezione] || '', annoRiferimento: i.sezione ? i.annoRiferimento : null, tipologia: i.tipologia, dataDocumento: i.dataDocumento,
+      dataPagamento: pagato > 0 ? pagataIl : '', pagatoFuori: C.num(i.pagatoFuori), pagatoConMovimento: C.num(i.conMovimenti) > 0, quietanzaNonServe: !!i.quietanzaNonServe,
+    };
+  }
+
+  /** Le categorie delle due parti con le tipologie: quelle fisse, o (dove sono libere) quelle già usate. */
+  function listeFiscaliEsempio(F) {
+    const l = rfi().liste();
+    ['spese', 'tasse'].forEach(sez => l[sez].forEach(c => {
+      if (!c.tipologieFisse) c.tipologie = Array.from(new Set(F.impegni.filter(i => !i.annullato && i.sezione === sez && i.categoria === c.id && i.tipologia).map(i => i.tipologia)));
+    }));
+    return l;
+  }
+
+  /** La scheda di una voce: pagamenti dal conto, documenti, promemoria, gli altri periodi. */
+  function schedaVoceEsempio(dati, F, i) {
+    const pagamenti = F.movimenti.filter(m => !m.annullato && (m.abbinamenti || []).some(a => a.tipo === 'impegno' && a.id === i.id)).map(m => Object.assign(copia(m), { modalita: '', abbinato: m.importo }));
+    const serie = i.idRicorrenza ? F.impegni.filter(o => o.idRicorrenza === i.idRicorrenza && !o.annullato).sort((x, y) => x.scadenza.localeCompare(y.scadenza)).map(o => {
+      const v = voceEsempio(dati, o);
+      return { id: v.id, scadenza: v.scadenza, importo: v.importo, statoVisto: v.statoVisto, stato: v.stato, statoDocumenti: v.statoDocumenti, quantiAllegati: v.quantiAllegati, questa: o.id === i.id };
+    }) : [];
+    return {
+      ok: true, impegno: voceEsempio(dati, i), pagamenti,
+      allegati: i.documenti.map(a => Object.assign({ idImpegno: i.id, url: '/file/' + a.idFile, ruoloNome: a.ruolo === 'quietanza' && i.verso === 'entrata' ? 'Riscontro dell\'incasso' : RUOLI_VOCE[a.ruolo] }, a)),
+      promemoria: i.promemoria.filter(p => p.stato === 'attivo' || p.tipo !== 'scadenza').map(p => promemoriaEsempio(p, i, dati.oggi)),
+      dichiarazioni: [], serie,
+      proposte: { categorie: CATEGORIE_VOCE.slice(), modalita: MODALITA_VOCE.slice(), ruoli: Object.keys(RUOLI_VOCE).map(r => ({ id: r, nome: RUOLI_VOCE[r] })), fiscale: listeFiscaliEsempio(F) },
+    };
+  }
+
+  /** Come il server: allegata la quietanza la richiesta si chiude; una tassa pagata la aspetta finché non si dice che non serve. */
+  function ricontrollaQuietanzaEsempio(dati, i) {
+    const chiudi = () => i.promemoria.filter(p => p.tipo === 'quietanza').forEach(p => { p.stato = 'chiuso'; });
+    const pagata = voceEsempio(dati, i).pagato > 0;
+    if (i.documenti.some(a => a.ruolo === 'quietanza')) { i.quietanza = 'arrivata'; chiudi(); return; }
+    if (i.quietanza === 'arrivata') i.quietanza = '';
+    if (i.sezione === 'tasse' && pagata && i.quietanza === '' && !i.quietanzaNonServe) i.quietanza = 'attesa';
+    if (!pagata && i.quietanza === 'attesa' && !i.quietanzaChiesta) i.quietanza = '';
+    if (i.quietanza !== 'attesa') chiudi();
+  }
+
+  /** scadenzeSoldi {segmento?, sezione?, anno?, da?, a?, verso?, categoria?, testo?}: le voci di una parte coi conteggi, gli anni e i totali. */
+  function scadenzeSoldiEsempio(dati, F, b) {
+    const Fi = rfi();
+    const oggi = dati.oggi;
+    const g = n => RA.piuGiorni(oggi, n);
+    const sezione = b.sezione === undefined || b.sezione === null ? null : b.sezione === 'banche' ? '' : String(b.sezione);
+    const tutte = F.impegni.filter(i => !i.annullato && (sezione === null || i.sezione === sezione)).map(i => voceEsempio(dati, i)).sort((x, y) => x.scadenza.localeCompare(y.scadenza) || x.id - y.id);
+    const aperta = x => x.stato === 'aperto' || x.stato === 'in_parte';
+    const prova = {
+      tutte: () => true, aperte: x => aperta(x) || x.quietanza === 'attesa', proposte: x => aperta(x) && x.proposta, inArrivo: x => aperta(x) && x.scadenza >= oggi && x.scadenza <= g(30),
+      daPagare: x => aperta(x) && x.verso === 'uscita' && x.scadenza <= g(90), daIncassare: x => aperta(x) && x.verso === 'entrata' && x.scadenza <= g(90), scadute: x => aperta(x) && x.scadenza < oggi,
+      quietanze: x => x.quietanza === 'attesa', dichiarazione: () => false,
+    };
+    const conteggi = {};
+    Object.keys(prova).filter(k => k !== 'tutte').forEach(k => { conteggi[k] = tutte.filter(prova[k]).length; });
+    const seg = b.segmento || 'tutte';
+    let voci = tutte.filter(prova[seg] || (() => false));
+    if (seg === 'tutte') {
+      // Prima quello che resta da fare (per scadenza), poi le chiuse dalla più recente.
+      voci = voci.filter(prova.aperte).concat(voci.filter(x => !prova.aperte(x)).reverse());
+      if (b.da) voci = voci.filter(x => x.scadenza >= b.da);
+      if (b.a) voci = voci.filter(x => x.scadenza <= b.a);
+      if (b.anno && String(b.anno) !== 'tutti') voci = voci.filter(x => x.annoRiferimento === Number(b.anno));
+    }
+    if (b.verso) voci = voci.filter(x => x.verso === b.verso);
+    if (b.categoria) voci = voci.filter(x => x.categoria === String(b.categoria).toLowerCase());
+    const cerca = C.normalizza(b.testo || '');
+    if (cerca) voci = voci.filter(x => C.normalizza([x.descrizione, x.soggetto, x.categoriaNome, x.tipologia, x.dettagli, x.note].join(' ')).indexOf(cerca) >= 0);
+    const resta = l => soldi2(l.reduce((s, x) => s + (x.importo === null ? 0 : Math.max(0, x.importo - x.pagato)), 0));
+    const tot = k => soldi2(voci.reduce((s, x) => s + (Number(x[k]) || 0), 0));
+    const anni = Array.from(new Set(tutte.map(x => x.annoRiferimento).filter(Boolean).concat(sezione ? [Fi.annoDi(oggi)] : []))).sort((x, y) => y - x);
+    return {
+      ok: true, oggi, segmento: seg, conteggi, voci, importi: { daPagare: resta(tutte.filter(prova.daPagare)), daIncassare: resta(tutte.filter(prova.daIncassare)) },
+      categorie: CATEGORIE_VOCE.slice(), soggetti: [], dichiarazioni: [], sezione: sezione === null ? null : sezione || 'banche', anni,
+      totali: { importo: tot('importo'), pagato: tot('pagato'), daPagare: tot('daPagare') }, fiscale: listeFiscaliEsempio(F),
+    };
+  }
+
+  /** Gli anni che hanno qualcosa in Fiscalità: [{anno, voci, consegnata}], dal più recente. */
+  function anniFiscaliEsempio(dati, F) {
+    const m = new Map();
+    const metti = a => { const n = Number(a); if (!m.has(n)) m.set(n, { anno: n, voci: 0, consegnata: false }); return m.get(n); };
+    metti(rfi().annoDi(dati.oggi));
+    F.impegni.filter(i => i.sezione && !i.annullato && i.annoRiferimento).forEach(i => { metti(i.annoRiferimento).voci++; });
+    Object.keys(F.dich).forEach(a => { if (F.dich[a].consegnataIl) metti(a).consegnata = true; else metti(a); });
+    return Array.from(m.values()).sort((x, y) => y.anno - x.anno);
+  }
+
+  /** La dichiarazione di un anno, da scrivere: nasce alla prima cosa che ci si scrive. */
+  function dichDaScrivere(F, b) {
+    const perId = b.id || b.idDichiarazione ? Object.keys(F.dich).find(a => String(F.dich[a].id) === String(b.id || b.idDichiarazione)) : '';
+    const anno = Number(perId || b.anno);
+    if (!anno) return null;
+    if (!F.dich[anno]) F.dich[anno] = { id: F.prossimaDich++, consegnataIl: '', promemoria: [], parti: {} };
+    return { anno, x: F.dich[anno] };
+  }
+
+  /** dichiarazioneAnno {anno? | id?}: la dichiarazione dei redditi di un anno con le sue nove parti. */
+  function dichiarazioneEsempio(dati, F, b) {
+    const Fi = rfi();
+    const oggi = dati.oggi;
+    const anni = anniFiscaliEsempio(dati, F);
+    const annoDiBase = Fi.annoDichiarazioneDiBase(oggi, anni);
+    const perId = b.id || b.idDichiarazione ? Object.keys(F.dich).find(a => String(F.dich[a].id) === String(b.id || b.idDichiarazione)) : '';
+    const anno = Number(perId || b.anno || annoDiBase);
+    const x = F.dich[anno] || { id: null, consegnataIl: '', promemoria: [], parti: {} };
+    const CAMPI = ['id', 'sezione', 'descrizione', 'categoria', 'categoriaNome', 'tipologia', 'soggetto', 'dataDocumento', 'scadenza', 'importo', 'pagato', 'daPagare', 'dataPagamento', 'stato', 'statoVisto',
+      'proposta', 'quietanza', 'allegati', 'quantiAllegati', 'documentiMancanti', 'statoDocumentiVisto', 'note'];
+    const breve = v => { const o = {}; CAMPI.forEach(k => { o[k] = v[k]; }); return o; };
+    const voci = F.impegni.filter(i => i.sezione && !i.annullato && i.annoRiferimento === anno).map(i => voceEsempio(dati, i))
+      .sort((p, q) => (p.dataDocumento || p.scadenza).localeCompare(q.dataDocumento || q.scadenza) || p.id - q.id);
+    const somma = (l, k) => soldi2(l.reduce((t, v) => t + C.num(v[k]), 0));
+    const manca = (l, cosa) => l.filter(v => v.documentiMancanti.indexOf(cosa) >= 0).length;
+    const spese = voci.filter(v => v.sezione === 'spese');
+    const tasse = voci.filter(v => v.sezione === 'tasse');
+    const libere = {};
+    Fi.PARTI.filter(p => p.libera).forEach(p => { const r = x.parti[p.id] || {}; libere[p.id] = { note: r.note || '', stato: r.stato || '', allegati: copia(r.allegati || []) }; });
+    const fatt = fase4(dati, 'riepilogoFatturato', { anno: String(anno), per: 'mese' });
+    const mesi = fatt.righe.map(r => ({ mese: r.chiave, nome: r.nome, fatture: r.fatture, fatturato: r.compenso, totale: r.totale, incassato: r.incassato }));
+    const categorie = Fi.SPESE.map(c => {
+      const l = spese.filter(v => v.categoria === c[0]);
+      return { id: c[0], nome: c[1], quante: l.length, importo: somma(l, 'importo'), pagato: somma(l, 'pagato'), voci: l.map(breve) };
+    }).filter(c => c.quante);
+    const mancaDocumento = manca(voci, 'Documento');
+    const mancaQuietanza = manca(voci, 'Quietanza');
+    const prom = x.promemoria.map(p => promemoriaEsempio(Object.assign({ tipo: 'dichiarazione', idDichiarazione: x.id }, p), null, oggi)).map(p => (x.consegnataIl ? Object.assign(p, { prossimo: '' }) : p));
+    const rigaLibera = p => (p.stato === 'fatto' ? 'Fatto' : p.stato === 'non_serve' ? 'Non mi riguarda' : p.allegati.length ? quanti(p.allegati.length, 'documento', 'documenti') : p.note ? 'Con note' : 'Da fare');
+    const cosaManca = [mancaDocumento ? quanti(mancaDocumento, 'documento', 'documenti') : '', mancaQuietanza ? quanti(mancaQuietanza, 'quietanza', 'quietanze') : ''].filter(Boolean);
+    const righe = {
+      sintesi: x.consegnataIl ? 'Consegnata il ' + dataIt(x.consegnataIl) : cosaManca.length ? (mancaDocumento + mancaQuietanza === 1 ? 'Manca ' : 'Mancano ') + cosaManca.join(' e ') : voci.length ? 'In raccolta' : 'Ancora vuota',
+      generali: rigaLibera(libere.generali) === 'Da fare' ? 'Dalle Impostazioni dello studio' : rigaLibera(libere.generali),
+      entrate: fatt.totali.fatture ? 'Fatturato ' + senzaEuro(fatt.fatturato) + ' · incassato ' + senzaEuro(fatt.incassato) : 'Nessuna parcella emessa',
+      spese: spese.length ? quanti(spese.length, 'spesa', 'spese') + ' · ' + senzaEuro(somma(spese, 'importo')) : 'Nessuna spesa',
+      f24: tasse.length ? quanti(tasse.length, 'pagamento', 'pagamenti') + ' · ' + senzaEuro(somma(tasse, 'importo')) : 'Nessun pagamento',
+    };
+    const imp = dati.ana.impostazioni;
+    const studio = [['Nome', imp.RAGIONE_SOCIALE], ['Qualifica', imp.STUDIO_QUALIFICA], ['Codice fiscale', imp.CODICE_FISCALE], ['Partita IVA', imp.PARTITA_IVA], ['Indirizzo', imp.INDIRIZZO], ['Email', imp.EMAIL], ['PEC', imp.PEC]]
+      .map(r => ({ etichetta: r[0], valore: String(r[1] || '').trim() })).filter(r => r.valore);
+    return {
+      ok: true, anno, anni, annoDiBase,
+      dichiarazione: { id: x.id, annoImposta: anno, nome: Fi.nomeDichiarazione(anno), note: '', consegnata: !!x.consegnataIl, consegnataIl: x.consegnataIl || '',
+        prossimoPromemoria: prom.filter(p => p.stato === 'attivo' && p.prossimo).map(p => p.prossimo).sort()[0] || '' },
+      parti: Fi.PARTI.map(p => ({ id: p.id, nome: p.nome, libera: p.libera, riga: righe[p.id] || rigaLibera(libere[p.id]), stato: p.libera ? libere[p.id].stato : '', quantiAllegati: p.libera ? libere[p.id].allegati.length : 0 })),
+      sintesi: { spese: { quante: spese.length, importo: somma(spese, 'importo'), pagato: somma(spese, 'pagato') }, tasse: { quante: tasse.length, importo: somma(tasse, 'importo'), pagato: somma(tasse, 'pagato') },
+        mancaDocumento, mancaQuietanza, daPagare: voci.filter(v => v.stato === 'aperto' || v.stato === 'in_parte').length, fatturato: fatt.fatturato, incassato: fatt.incassato },
+      generali: Object.assign({ studio }, libere.generali), altriDati: libere.altri_dati, altriRedditi: Object.assign({ voci: [] }, libere.altri_redditi), immobili: libere.immobili, crediti: libere.crediti,
+      entrate: { fatture: fatt.totali.fatture, fatturato: fatt.fatturato, totale: fatt.totali.totale, ritenute: fatt.totali.ritenute, incassato: fatt.incassato, mesi },
+      spese: { quante: spese.length, importo: somma(spese, 'importo'), pagato: somma(spese, 'pagato'), categorie },
+      f24: { quante: tasse.length, importo: somma(tasse, 'importo'), pagato: somma(tasse, 'pagato'), voci: tasse.map(breve) },
+      promemoria: prom,
+    };
+  }
+
   function fase4(dati, azione, b) {
     const F = dati.f4 || (dati.f4 = creaFase4(dati));
     const trovaF = id => F.fatture.find(f => String(f.id) === String(id) || f.riferimento === String(id) || f.numero === String(id));
     const rifai = () => F.fatture.forEach(f => ricalcolaFattura(dati, f));
+    const trovaV = id => F.impegni.find(i => String(i.id) === String(id) && !i.annullato);
     switch (azione) {
       case 'daFatturare': return daFatturareEsempio(dati, F);
       case 'fatture': {
@@ -2502,31 +2773,163 @@
           daPagare30: Math.round(s.giorni.filter(gg => gg.data <= RA.piuGiorni(dati.oggi, 30)).reduce((l, gg) => l.concat(gg.righe), []).filter(r => r.verso === 'uscita').reduce((x, r) => x + r.importo, 0) * 100) / 100,
           scadutoDaPagare: 0, previsto: { 30: saldoA(30), 60: saldoA(60), 90: saldoA(90) }, primoSottoSoglia: s.primoSottoSoglia, settimane, fatturatoAnno: rie.fatturato, incassatoAnno: rie.incassato, collegamento: 'non_collegato' };
       }
-      case 'impegni': return { ok: true, impegni: copia(F.impegni.filter(i => b.stato === 'tutti' || i.stato === 'aperto')) };
-      // 29/11/2026: lo scadenziario coi campi delle voci (categoria, documenti, promemoria), senza documenti ne' dichiarazioni.
-      case 'scadenzeSoldi': {
-        const oggi = dati.oggi;
-        const g = n => RA.piuGiorni(oggi, n);
-        const voci = F.impegni.map(i => Object.assign({ categoria: i.tipo === 'rata' ? 'affitto' : 'imposta', categoriaNome: i.tipo === 'rata' ? 'Affitto' : 'Imposta', dettagli: '', soggetto: '', idSoggetto: '',
-          quietanza: '', allegati: { iniziale: 0, disposizione: 0, quietanza: 0, altro: 0 }, quantiAllegati: 0, documentiMancanti: [], statoDocumenti: 'nessuno', statoDocumentiVisto: 'Nessun documento',
-          promemoriaAttivi: 0, prossimoPromemoria: '', dichiarazioni: [], beneficiario: '', iban: '', causale: '', avvisoPagopa: '', linkPagamento: '' }, i));
-        const aperta = x => x.stato === 'aperto' || x.stato === 'in_parte';
-        // 30/11/2026: la pagina si apre sulle aperte; "tutte" mette prima quelle da fare; le proposte di Wisper.
-        const filtri = { tutte: () => true, aperte: aperta, inArrivo: x => aperta(x) && x.scadenza >= oggi && x.scadenza <= g(30), daPagare: x => aperta(x) && x.verso === 'uscita',
-          daIncassare: x => aperta(x) && x.verso === 'entrata', scadute: x => aperta(x) && x.scadenza < oggi, proposte: x => aperta(x) && !!x.proposta };
-        const conteggi = { quietanze: 0, dichiarazione: 0 };
-        Object.keys(filtri).filter(k => k !== 'tutte').forEach(k => { conteggi[k] = voci.filter(filtri[k]).length; });
-        const seg = b.segmento || 'tutte';
-        const filtro = filtri[seg] || (() => false);
-        if (seg === 'tutte') voci.sort((x, y) => (aperta(y) - aperta(x)) || (aperta(x) ? x.scadenza.localeCompare(y.scadenza) : y.scadenza.localeCompare(x.scadenza)));
-        return { ok: true, oggi, segmento: seg, conteggi, voci: copia(voci.filter(filtro)), importi: { daPagare: voci.filter(aperta).reduce((x, v) => x + v.daPagare, 0), daIncassare: 0 },
-          categorie: ['affitto', 'imposta'], soggetti: [], dichiarazioni: [] };
-      }
-      case 'voce': {
-        const v = fase4(dati, 'scadenzeSoldi', {}).voci.find(x => String(x.id) === String(b.id));
-        return v ? { ok: true, impegno: v, pagamenti: [], allegati: [], promemoria: [], dichiarazioni: [], serie: [], proposte: { categorie: ['affitto', 'imposta'], modalita: [], ruoli: [] } } : { ok: false, errore: 'Voce non trovata' };
-      }
+      case 'impegni': return { ok: true, impegni: F.impegni.filter(i => !i.annullato).map(i => voceEsempio(dati, i)).filter(x => b.stato === 'tutti' || x.stato === 'aperto' || x.stato === 'in_parte') };
+      // 30/11/2026 (fiscalita.md): le voci di Fiscalità (spese, tasse) e le entrate attese di Banche, la scheda, la dichiarazione dei redditi.
+      case 'scadenzeSoldi': return scadenzeSoldiEsempio(dati, F, b);
+      case 'voce': { const i = trovaV(b.id); return i ? schedaVoceEsempio(dati, F, i) : { ok: false, errore: 'Voce non trovata' }; }
       case 'dichiarazioni': return { ok: true, dichiarazioni: [] };
+      case 'dichiarazioneAnno': return dichiarazioneEsempio(dati, F, b);
+      case 'salvaImpegno': {
+        const Fi = rfi();
+        const x = b.impegno || {};
+        const prima = x.id ? trovaV(x.id) : null;
+        if (x.id && !prima) return { ok: false, errore: 'Voce non trovata' };
+        const i = prima || voceVuota({ id: F.prossimaVoce++, tipo: x.tipo || 'altro', verso: x.verso === 'entrata' ? 'entrata' : 'uscita' });
+        ['descrizione', 'categoria', 'tipologia', 'dataDocumento', 'scadenza', 'note', 'dettagli', 'beneficiario', 'iban', 'causale', 'avvisoPagopa', 'linkPagamento', 'idSoggetto']
+          .forEach(k => { if (x[k] !== undefined && x[k] !== null) i[k] = String(x[k]).trim(); });
+        if (x.importo !== undefined) i.importo = x.importo === null || x.importo === '' ? null : C.num(x.importo);
+        if (x.idSoggetto !== undefined) i.soggetto = (dati.ana.soggetti.find(s => s.id === x.idSoggetto) || {}).nome || '';
+        if (i.verso === 'uscita') {
+          i.sezione = Fi.SEZIONI.indexOf(x.sezione) >= 0 ? x.sezione : i.sezione || 'tasse';
+          if (!Fi.nomeCategoria(i.sezione, i.categoria)) i.categoria = Fi.DI_RISERVA[i.sezione];
+          i.annoRiferimento = Number(x.annoRiferimento) || i.annoRiferimento || Fi.annoDi(i.dataDocumento || i.scadenza || x.dataPagamento || dati.oggi);
+          if (!i.descrizione) i.descrizione = Fi.descrizioneProposta(i.sezione, i.categoria, i.tipologia, i.annoRiferimento);
+          // Il pagamento scritto nel modulo: una data e, se diverso, l'importo pagato (senza la banca).
+          if (x.dataPagamento !== undefined) {
+            if (C.num(i.conMovimenti) > 0) return { ok: false, errore: '«' + i.descrizione + '» è pagata con un movimento in Banche: il pagamento si cambia da lì' };
+            if (!x.dataPagamento) { i.pagatoFuori = 0; i.pagatoFuoriIl = ''; } else {
+              const quanto = x.importoPagato !== undefined && x.importoPagato !== null && x.importoPagato !== '' ? C.num(x.importoPagato) : i.importo;
+              if (!(quanto > 0)) return { ok: false, errore: 'Importo: scrivi quanto hai pagato' };
+              if (i.importo === null) i.importo = quanto;
+              i.pagatoFuori = quanto;
+              i.pagatoFuoriIl = x.dataPagamento;
+            }
+          }
+        } else if (!i.descrizione) return { ok: false, errore: 'Scrivi il titolo' };
+        if (!i.scadenza) i.scadenza = i.dataDocumento || i.pagatoFuoriIl || dati.oggi;
+        if (x.ricorrenza !== undefined) {
+          const r = x.ricorrenza;
+          i.ricorrenza = r || null;
+          i.ripete = !r ? '' : r.regola === 'anni' ? (r.ogni > 1 ? 'ogni ' + r.ogni + ' anni' : 'ogni anno') : (r.ogni > 1 ? 'ogni ' + r.ogni + ' mesi' : 'ogni mese');
+          i.idRicorrenza = r ? i.idRicorrenza || F.prossimaRicorrenza++ : null;
+        }
+        if (!prima && Array.isArray(x.promemoria)) {
+          i.promemoria = x.promemoria.map(p => ({ id: F.prossimoPromemoria++, tipo: 'scadenza', giorni: Number(p.giorni) || 0, data: '', ripetiGiorni: Number(p.ripetiGiorni) || 0, interno: p.interno !== false, email: !!p.email, stato: 'attivo', nota: '' }));
+        }
+        if (!prima) F.impegni.push(i);
+        ricontrollaQuietanzaEsempio(dati, i);
+        return { ok: true, impegno: voceEsempio(dati, i), occorrenze: 0 };
+      }
+      case 'confermaImpegno': {
+        const i = trovaV(b.id);
+        if (!i) return { ok: false, errore: 'Voce non trovata' };
+        i.confermato = true;
+        if (b.importo !== undefined && b.importo !== null && b.importo !== '') i.importo = C.num(b.importo);
+        return { ok: true, impegno: voceEsempio(dati, i) };
+      }
+      case 'togliImpegno': {
+        const i = trovaV(b.id);
+        if (!i) return { ok: false, errore: 'Voce non trovata' };
+        if (C.num(i.pagatoFuori) > 0) return { ok: false, errore: '«' + i.descrizione + '» è segnata pagata: togli prima il pagamento' };
+        if (C.num(i.conMovimenti) > 0) return { ok: false, errore: '«' + i.descrizione + '» ha pagamenti registrati: annulla prima il movimento' };
+        i.annullato = true;
+        return { ok: true, tolti: 1 };
+      }
+      // Segna pagata senza la banca (le voci di Fiscalità): una data e, se diverso, l'importo. Le entrate si incassano dal conto: nella visita no.
+      case 'segnaPagamento': {
+        const i = b.idImpegno ? trovaV(b.idImpegno) : null;
+        if (!i || !i.sezione) return NON_NELLA_VISITA;
+        const x = voceEsempio(dati, i);
+        if (x.stato === 'pagato') return { ok: false, errore: '«' + i.descrizione + '» è già pagata' };
+        const importo = b.importo === undefined || b.importo === null || b.importo === '' ? x.daPagare : soldi2(C.num(b.importo));
+        if (importo === null || !(importo > 0)) return { ok: false, errore: 'Importo: scrivi quanto' };
+        if (x.daPagare !== null && importo > x.daPagare + 0.001) return { ok: false, errore: '«' + i.descrizione + '» ha ancora da pagare ' + senzaEuro(x.daPagare) + ': non puoi segnarne ' + senzaEuro(importo) };
+        i.pagatoFuori = soldi2(C.num(i.pagatoFuori) + importo);
+        i.pagatoFuoriIl = b.data || dati.oggi;
+        if (i.importo === null) i.importo = importo;
+        i.confermato = true;
+        if (b.quietanza && b.quietanza.attesa !== undefined) fase4(dati, 'quietanza', Object.assign({ idImpegno: i.id, dal: i.pagatoFuoriIl }, b.quietanza));
+        ricontrollaQuietanzaEsempio(dati, i);
+        return { ok: true, impegno: voceEsempio(dati, i) };
+      }
+      case 'togliPagamento': {
+        const i = trovaV(b.idImpegno);
+        if (!i) return { ok: false, errore: 'Voce non trovata' };
+        if (!(C.num(i.pagatoFuori) > 0)) {
+          return { ok: false, errore: C.num(i.conMovimenti) > 0 ? '«' + i.descrizione + '» è pagata con un movimento in Banche: annulla il movimento da lì' : '«' + i.descrizione + '» non è segnata pagata' };
+        }
+        i.pagatoFuori = 0;
+        i.pagatoFuoriIl = '';
+        if (i.quietanza === 'attesa') { i.quietanza = ''; i.quietanzaChiesta = false; }
+        ricontrollaQuietanzaEsempio(dati, i);
+        return schedaVoceEsempio(dati, F, i);
+      }
+      // quietanza {idImpegno, attesa, fraGiorni?}: la quietanza si aspetta (col promemoria) o non serve.
+      case 'quietanza': {
+        const i = trovaV(b.idImpegno);
+        if (!i) return { ok: false, errore: 'Voce non trovata' };
+        const attesa = b.attesa === true || b.attesa === 1 || b.attesa === '1' || b.attesa === 'true';
+        if (attesa) {
+          if (i.quietanza === 'arrivata') return { ok: false, errore: 'La quietanza è già allegata' };
+          i.quietanza = 'attesa';
+          i.quietanzaChiesta = true;
+          i.quietanzaNonServe = false;
+          const quando = RA.piuGiorni(b.dal || dati.oggi, b.fraGiorni === undefined || b.fraGiorni === null || b.fraGiorni === '' ? 5 : Number(b.fraGiorni));
+          const p = i.promemoria.find(q => q.tipo === 'quietanza' && q.stato === 'attivo');
+          const v = { data: quando < dati.oggi ? dati.oggi : quando, ripetiGiorni: Number(b.ripetiGiorni) || 0, email: !!b.email };
+          if (p) Object.assign(p, v); else i.promemoria.push(Object.assign({ id: F.prossimoPromemoria++, tipo: 'quietanza', giorni: 0, interno: true, stato: 'attivo', nota: '' }, v));
+        } else if (i.quietanza !== 'arrivata') {
+          i.quietanza = '';
+          i.quietanzaChiesta = false;
+          i.quietanzaNonServe = true;
+          i.promemoria.filter(q => q.tipo === 'quietanza').forEach(q => { q.stato = 'chiuso'; });
+        }
+        return schedaVoceEsempio(dati, F, i);
+      }
+      case 'salvaPromemoria': {
+        const i = trovaV(b.idImpegno);
+        if (!i) return { ok: false, errore: 'Voce non trovata' };
+        i.promemoria = i.promemoria.filter(p => p.tipo !== 'scadenza').concat((b.promemoria || []).map(p => ({ id: F.prossimoPromemoria++, tipo: 'scadenza', giorni: Number(p.giorni) || 0, data: '',
+          ripetiGiorni: Number(p.ripetiGiorni) || 0, interno: p.interno !== false, email: !!p.email, stato: 'attivo', nota: '' })));
+        return schedaVoceEsempio(dati, F, i);
+      }
+      case 'rimandaPromemoria': {
+        const i = F.impegni.find(v => v.promemoria.some(p => String(p.id) === String(b.id)));
+        if (!i) return { ok: false, errore: 'Promemoria non trovato' };
+        const p = i.promemoria.find(q => String(q.id) === String(b.id));
+        p.data = b.data || RA.piuGiorni(dati.oggi, Number(b.giorni) || 5);
+        return { ok: true, promemoria: promemoriaEsempio(p, i, dati.oggi) };
+      }
+      // La dichiarazione dei redditi: le note e lo stato di una parte, la consegna, il promemoria. I documenti nella visita no.
+      case 'salvaParteDichiarazione': {
+        const d = dichDaScrivere(F, b);
+        if (!d || !rfi().PARTI.some(p => p.libera && p.id === b.parte)) return { ok: false, errore: 'Parte non trovata' };
+        const p = d.x.parti[b.parte] || (d.x.parti[b.parte] = { note: '', stato: '', allegati: [] });
+        if (b.note !== undefined) p.note = String(b.note || '').slice(0, 4000);
+        if (b.stato !== undefined) p.stato = ['fatto', 'non_serve'].indexOf(b.stato) >= 0 ? b.stato : '';
+        return dichiarazioneEsempio(dati, F, { anno: d.anno });
+      }
+      case 'consegnaDichiarazione': {
+        const d = dichDaScrivere(F, b);
+        if (!d) return { ok: false, errore: 'Dichiarazione non trovata' };
+        const si = b.consegnata === undefined || b.consegnata === true || b.consegnata === 1 || b.consegnata === '1' || b.consegnata === 'true';
+        d.x.consegnataIl = si ? dati.oggi : '';
+        return dichiarazioneEsempio(dati, F, { anno: d.anno });
+      }
+      case 'promemoriaData': {
+        const d = b.id ? { x: Object.keys(F.dich).map(a => F.dich[a]).find(x => x.promemoria.some(p => String(p.id) === String(b.id))) } : b.tipo === 'dichiarazione' ? dichDaScrivere(F, b) : null;
+        if (!d || !d.x) return NON_NELLA_VISITA;
+        if (!b.data) return { ok: false, errore: 'Scrivi il giorno' };
+        const v = { data: b.data, ripetiGiorni: Number(b.ripetiGiorni) || 0, email: !!b.email, nota: String(b.nota || '') };
+        let p = b.id ? d.x.promemoria.find(q => String(q.id) === String(b.id)) : null;
+        if (p) Object.assign(p, v); else { p = Object.assign({ id: F.prossimoPromemoria++, tipo: 'dichiarazione', giorni: 0, interno: true, stato: 'attivo' }, v); d.x.promemoria.push(p); }
+        return { ok: true, promemoria: promemoriaEsempio(Object.assign({ idDichiarazione: d.x.id }, p), null, dati.oggi) };
+      }
+      case 'chiudiPromemoria': {
+        Object.keys(F.dich).forEach(a => { F.dich[a].promemoria = F.dich[a].promemoria.filter(p => String(p.id) !== String(b.id)); });
+        F.impegni.forEach(i => i.promemoria.filter(p => String(p.id) === String(b.id)).forEach(p => { p.stato = 'chiuso'; }));
+        return { ok: true };
+      }
       case 'segnaIncasso': {
         const f = trovaF(b.idFattura);
         if (!f) return { ok: false, errore: 'Fattura non trovata' };

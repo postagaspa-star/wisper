@@ -18,7 +18,8 @@ const ruolo = r => E.permessiDi(r);
 test('permessi: le voci del menu nell\'ordine delle specifiche, solo quelle del ruolo', () => {
   assert.deepEqual(R.vociMenu(ruolo('titolare')).map(v => v.nome),
     ['Dashboard', 'Clienti e fornitori', 'Commesse', 'Progetti', 'Preventivi e contratti', 'Servizi e prodotti', 'Attività e calendario', 'Rapportini', 'Spese e trasferte', 'Fatturazione', 'Banche e scadenze',
-      'Persone e risorse umane', 'Documenti', 'Modelli dei documenti', 'Ticket e assistenza', 'Mezzi e attrezzature', 'WhatsApp e comunicazioni', 'Portale clienti', 'Collaboratori esterni', 'Integrazioni', 'Amministrazione']);
+      'Fiscalità', 'Persone e risorse umane', 'Documenti', 'Modelli dei documenti', 'Ticket e assistenza', 'Mezzi e attrezzature', 'WhatsApp e comunicazioni', 'Portale clienti', 'Collaboratori esterni', 'Integrazioni', 'Amministrazione']);
+  // 30/11/2026 (fiscalita.md): Fiscalità subito dopo Banche; non è un permesso, la vede chi vede Banche e i soldi.
   // 1.4.0 (servizi.md §1): Servizi subito dopo Preventivi; non è un permesso, la vede chi ha Preventivi, Rapportini o Fatture.
   // 07/11/2026: "Ore e rapportini" è diventata Rapportini (le Ore sono state tolte).
   // 03/11/2026 (progetti.md §4): Progetti subito sotto Commesse (che non si chiama più "Progetti e commesse"), a tutti e quattro.
@@ -27,7 +28,7 @@ test('permessi: le voci del menu nell\'ordine delle specifiche, solo quelle del 
   // Fase 5: Documenti (in lettura) e Ticket e assistenza. Fase 6: Persone (l'organico e la sua scheda) e Mezzi, non i collaboratori esterni.
   // Fase 7: WhatsApp e comunicazioni a tutti e quattro, Portale clienti a tutti tranne il collaboratore (fase7.md §11.2).
   assert.deepEqual(R.vociMenu(ruolo('collaboratore')).map(v => v.modulo), ['dashboard', 'clienti', 'commesse', 'progetti', 'servizi', 'attivita', 'rapportini', 'spese', 'persone', 'documenti', 'modelli', 'ticket', 'mezzi', 'comunicazioni']);
-  assert.deepEqual(R.vociMenu(ruolo('lettura')).map(v => v.modulo), ['dashboard', 'clienti', 'commesse', 'progetti', 'preventivi', 'servizi', 'attivita', 'rapportini', 'spese', 'fatturazione', 'banche', 'persone', 'documenti', 'modelli', 'ticket', 'mezzi', 'comunicazioni', 'portale', 'collaboratori', 'integrazioni']);
+  assert.deepEqual(R.vociMenu(ruolo('lettura')).map(v => v.modulo), ['dashboard', 'clienti', 'commesse', 'progetti', 'preventivi', 'servizi', 'attivita', 'rapportini', 'spese', 'fatturazione', 'banche', 'fiscalita', 'persone', 'documenti', 'modelli', 'ticket', 'mezzi', 'comunicazioni', 'portale', 'collaboratori', 'integrazioni']);
   // Fase 6: l'esterno ha il menu ridotto nel suo ordine (fase6.md §12.7), con Rapportini prima di Attività.
   const esterno = { dashboard: 1, clienti: 0, commesse: 1, progetti: 1, preventivi: 0, attivita: 2, rapportini: 2, spese: 2, fatturazione: 0, banche: 0, persone: 0, documenti: 1, ticket: 2, mezzi: 0, collaboratori: 1, amministrazione: 0, costi: 0, riservati: 0 };
   assert.deepEqual(R.vociMenu(esterno, true).map(v => v.modulo), ['dashboard', 'commesse', 'progetti', 'rapportini', 'attivita', 'spese', 'documenti', 'ticket', 'collaboratori']);
@@ -280,7 +281,8 @@ test('dashboard: ogni riga porta al suo elenco filtrato', () => {
   assert.deepEqual(R.destinazione({ pagina: 'fattura', id: 12 }), { hash: '#fatturazione/fatture', filtro: { apri: 12 } });
   assert.deepEqual(R.destinazione({ pagina: 'fatture', filtro: { stato: 'pronta' } }), { hash: '#fatturazione/fatture', filtro: { stato: 'pronta' } });
   assert.deepEqual(R.destinazione({ pagina: 'scadenziario', filtro: { giorno: '2026-11-30' } }), { hash: '#banche', filtro: { giorno: '2026-11-30' } });
-  assert.deepEqual(R.destinazione({ pagina: 'impegni', filtro: { proposte: true } }), { hash: '#banche/tributi', filtro: { proposte: true } });
+  // 30/11/2026 (fiscalita.md): tributi e proposte di Wisper stanno in Fiscalità › Pagamenti e tasse.
+  assert.deepEqual(R.destinazione({ pagina: 'impegni', filtro: { proposte: true } }), { hash: '#fiscalita/tasse', filtro: { proposte: true } });
   assert.deepEqual(R.destinazione({ pagina: 'conti', id: 1 }), { hash: '#banche/conti', filtro: { id: 1 } });
   assert.deepEqual(R.destinazione({ pagina: 'amministrazione', filtro: { sezione: 'fiscale' } }), { hash: '#amministrazione/fiscale', filtro: null });
   assert.equal(R.testoAzione({ pagina: 'commessa' }), 'Apri la commessa');

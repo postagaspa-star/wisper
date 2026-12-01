@@ -13,6 +13,10 @@
  *  - il richiamo in una dichiarazione dei redditi (tutta la voce o un allegato), con le note per il commercialista,
  *    "da verificare", lo stato di raccolta e consegna, il pacchetto ZIP col riepilogo e il suo promemoria.
  *
+ * 30/11/2026 (docs/gestionale/fiscalita.md): le spese sono uscite da Banche e stanno in Fiscalita' (azioni/fiscalita.js:
+ * sezione, categorie fisse, pagamento senza la banca, la dichiarazione per anno e il suo pacchetto). Qui restano i
+ * documenti, i promemoria, la quietanza e l'elenco; il richiamo a mano vale per le entrate.
+ *
  * Il contrassegno per la dichiarazione organizza e ritrova i documenti: non da' nessun trattamento fiscale.
  * Lo stato dei soldi (da pagare, pagato, incassato) e quello dei documenti (completi, mancano) restano separati.
  * Permessi: quelli di Banche e scadenze (banche 1 legge, 2 scrive) col permesso dei soldi.
@@ -21,20 +25,20 @@
 
 const { Rifiuto, testo, numero, adesso, oggi, dataDaIso, dataOraIso, piuGiorni } = require('../utili');
 const C = require('../conti');
-const { scriviZip } = require('../zip');
+const F = require('../fiscalita');
 
 const RUOLI = ['iniziale', 'disposizione', 'quietanza', 'altro'];
 const NOMI_RUOLI = { iniziale: 'Documento iniziale', disposizione: 'Disposizione di pagamento', quietanza: 'Quietanza', altro: 'Altro' };
 /** Le categorie proposte (la categoria e' libera: queste sono solo le prime che si offrono). */
 const CATEGORIE = ['assicurazione', 'utenza', 'imposta', 'abbonamento', 'compenso', 'affitto', 'canone', 'rata', 'altro'];
+// 01/12/2026 (fiscalita.md): in Banche restano solo le entrate attese: le proposte sono le loro.
+const CATEGORIE_ENTRATE = ['compenso', 'affitto', 'canone', 'rimborso', 'contributo', 'altro'];
 const MODALITA = ['bonifico', 'pagoPA', 'carta', 'addebito', 'contanti', 'F24', 'assegno', 'altro'];
 // 30/11/2026: "aperte" (quello che resta da fare: la pagina si apre li') e "proposte" (le proposte di Wisper da confermare).
 const SEGMENTI = ['tutte', 'aperte', 'inArrivo', 'daPagare', 'daIncassare', 'scadute', 'quietanze', 'dichiarazione', 'proposte'];
 const GIORNI_IN_ARRIVO = 30;
 /** Da pagare e da incassare: le scadute e quelle dei prossimi 3 mesi (le serie arrivano a 12 mesi: tutte insieme sarebbero rumore). */
 const GIORNI_DA_PAGARE = 90;
-/** Il pacchetto della dichiarazione torna come base64 nella risposta: oltre questo si dice di scaricare i file uno per uno. */
-const PACCHETTO_MAX_BYTE = 60 * 1048576;
 
 const si = v => v === true || v === 1 || v === '1' || v === 'true';
 const vuoto = v => v === undefined || v === null || v === '';
@@ -46,16 +50,6 @@ const intero = (v, min, max, nome) => {
   const n = Number(String(v).replace(',', '.'));
   if (!Number.isInteger(n) || n < min || n > max) throw new Rifiuto(nome + ': da ' + min + ' a ' + max);
   return n;
-};
-/** Un nome di file o di cartella senza i caratteri che Windows non vuole. */
-const nomeSicuro = t => String(t || '').replace(/[\\/:*?"<>|\r\n\t]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) || 'senza nome';
-/** Il nome di un file dentro lo ZIP: accorciato come nomeSicuro, ma l'estensione resta (senza, il file non si apre col doppio clic). */
-const nomeFileSicuro = t => {
-  const tutto = String(t || '').replace(/[\\/:*?"<>|\r\n\t]+/g, ' ').replace(/\s+/g, ' ').trim();
-  const m = /\.[A-Za-z0-9]{1,8}$/.exec(tutto);
-  const est = m ? m[0] : '';
-  const corpo = (est ? tutto.slice(0, -est.length) : tutto).slice(0, 80 - est.length).trim();
-  return (corpo || 'senza nome') + est;
 };
 /** "15 giorni prima", "Il giorno della scadenza", "3 giorni dopo, poi ogni 7 giorni". */
 function frasePromemoria(p) {
@@ -76,7 +70,8 @@ module.exports = {
     const p = prima || {};
     const o = {};
     const parola = (k, campo, max) => { o[campo] = x[k] !== undefined ? testo(x[k]).slice(0, max) : p[campo] || ''; };
-    o.categoria = x.categoria !== undefined ? testo(x.categoria).toLowerCase().slice(0, 40) : p.categoria || '';
+    // 30/11/2026 (fiscalita.md): in Fiscalita' la categoria e' quella dell'elenco, gia' letta da valoriFiscali.
+    o.categoria = v.sezione ? v.categoria : x.categoria !== undefined ? testo(x.categoria).toLowerCase().slice(0, 40) : p.categoria || '';
     parola('dettagli', 'dettagli', 2000);
     parola('beneficiario', 'beneficiario', 200);
     parola('causale', 'causale', 300);
@@ -116,7 +111,9 @@ module.exports = {
     const allegati = { iniziale: 0, disposizione: 0, quietanza: 0, altro: 0 };
     this.db.righe('SELECT ruolo, COUNT(*) n FROM impegno_allegati WHERE impegno_id = ? AND tolto_il IS NULL GROUP BY ruolo', i.id).forEach(r => { allegati[r.ruolo] = r.n; });
     const quanti = allegati.iniziale + allegati.disposizione + allegati.quietanza + allegati.altro;
-    const mancano = i.quietanza === 'attesa' ? [i.verso === 'entrata' ? 'Riscontro dell\'incasso' : 'Quietanza'] : [];
+    // 30/11/2026 (fiscalita.md): in Fiscalita' ogni voce ha il suo documento e, pagata, la sua quietanza.
+    const mancano = (i.sezione && !(allegati.iniziale + allegati.disposizione + allegati.altro) ? ['Documento'] : [])
+      .concat(i.quietanza === 'attesa' ? [i.verso === 'entrata' ? 'Riscontro dell\'incasso' : 'Quietanza'] : []);
     const commessa = i.commessa_id ? this.db.riga('SELECT id, descrizione FROM commesse WHERE id = ?', i.commessa_id) : null;
     const fattura = i.fattura_id ? this.db.riga('SELECT * FROM fatture WHERE id = ?', i.fattura_id) : null;
     const ricevuta = i.ricevuta_id ? this.db.riga('SELECT r.numero, s.nome FROM fatture_ricevute r LEFT JOIN soggetti s ON s.id = r.fornitore_id WHERE r.id = ?', i.ricevuta_id) : null;
@@ -125,14 +122,14 @@ module.exports = {
     const prossimi = prom.map(p => this.quandoPromemoria(p, i)).filter(q => q && (aperta || q.tipo !== 'scadenza')).map(q => q.data).sort();
     const dich = this.db.righe('SELECT v.id, v.dichiarazione_id, v.allegato_id, d.nome, d.anno_imposta, d.modello, d.consegnata_il, v.consegnata_il voce_consegnata FROM dichiarazione_voci v JOIN dichiarazioni d ON d.id = v.dichiarazione_id WHERE v.impegno_id = ? AND v.tolta_il IS NULL ORDER BY d.anno_imposta, v.id', i.id);
     return {
-      categoria: i.categoria || '', categoriaNome: maiuscola(i.categoria || ''), dettagli: i.dettagli || '',
+      categoria: i.categoria || '', categoriaNome: (i.sezione && F.nomeCategoria(i.sezione, i.categoria)) || maiuscola(i.categoria || ''), dettagli: i.dettagli || '',
       idCommessa: i.commessa_id || '', commessa: commessa ? commessa.id + (commessa.descrizione ? ' ' + commessa.descrizione : '') : '',
       idFattura: i.fattura_id === null || i.fattura_id === undefined ? null : i.fattura_id, fattura: fattura ? this.etichettaFattura(fattura) : '',
       idRicevuta: i.ricevuta_id === null || i.ricevuta_id === undefined ? null : i.ricevuta_id, ricevuta: ricevuta ? ricevuta.numero + (ricevuta.nome ? ' · ' + ricevuta.nome : '') : '',
       beneficiario: i.beneficiario || '', iban: i.iban || '', causale: i.causale || '', avvisoPagopa: i.avviso_pagopa || '', linkPagamento: i.link_pagamento || '',
       quietanza: i.quietanza || '', allegati, quantiAllegati: quanti, documentiMancanti: mancano,
       statoDocumenti: mancano.length ? 'mancano' : quanti ? 'completi' : 'nessuno',
-      statoDocumentiVisto: mancano.length ? 'Manca ' + mancano.join(', ').toLowerCase() : quanti ? (quanti === 1 ? '1 documento' : quanti + ' documenti') : 'Nessun documento',
+      statoDocumentiVisto: mancano.length ? (i.sezione ? F.fraseMancano(mancano) : 'Manca ' + mancano.join(', ').toLowerCase()) : quanti ? (quanti === 1 ? '1 documento' : quanti + ' documenti') : 'Nessun documento',
       promemoriaAttivi: prom.length, prossimoPromemoria: prossimi[0] || '',
       dichiarazioni: dich.map(d => ({ idVoce: d.id, idDichiarazione: d.dichiarazione_id, nome: this.nomeDichiarazione(d), idAllegato: d.allegato_id, consegnata: !!(d.consegnata_il || d.voce_consegnata) })),
     };
@@ -149,6 +146,13 @@ module.exports = {
     const x = (d && d.impegno) || d || {};
     const eraSerie = testo(x.id) ? !!this.rigaImpegno(x.id).ricorrenza_id : false;
     const r = this.salvaImpegnoBase(d);
+    // 30/11/2026 (fiscalita.md §6): una spesa registrata gia' pagata: la quietanza segue il pagamento, il periodo dopo nasce.
+    if (r.impegno.sezione) {
+      const pagataOra = x.dataPagamento !== undefined && testo(x.dataPagamento);
+      this.quietanzaDopoPagamento(r.impegno.id, pagataOra ? x.quietanza : null, pagataOra ? dataDaIso(x.dataPagamento) : '');
+      if (r.impegno.stato === 'pagato') this.assicuraProssima(r.impegno.id);
+      r.impegno = this.impegnoDaRiga(this.rigaImpegno(r.impegno.id));
+    }
     if (!Array.isArray(x.promemoria)) return r;
     const lista = this.leggiListaPromemoria(x.promemoria);
     const id = r.impegno.id;
@@ -284,7 +288,7 @@ module.exports = {
     let idImpegno = prima ? prima.impegno_id : null;
     let idDich = prima ? prima.dichiarazione_id : null;
     if (!prima && tipo === 'quietanza') idImpegno = this.rigaImpegno(d.idImpegno).id;
-    if (!prima && tipo === 'dichiarazione') idDich = this.rigaDichiarazione(d.idDichiarazione).id;
+    if (!prima && tipo === 'dichiarazione') idDich = this.dichiarazioneDi({ idDichiarazione: d.idDichiarazione, anno: d.anno }, true).id;
     const data = !vuoto(d.data) ? dataDaIso(d.data) : !vuoto(d.fraGiorni) ? piuGiorni(oggi(), intero(d.fraGiorni, 0, 365, 'Fra quanti giorni')) : prima ? prima.data : '';
     if (!data) throw new Rifiuto('Quando: scrivi il giorno');
     const ripeti = d.ripetiGiorni !== undefined ? (vuoto(d.ripetiGiorni) || Number(d.ripetiGiorni) === 0 ? null : intero(d.ripetiGiorni, 1, 90, 'Ripeti ogni')) : prima ? prima.ripeti_giorni : null;
@@ -336,7 +340,7 @@ module.exports = {
   chiediQuietanza(idImpegno, o) {
     const i = this.rigaImpegno(idImpegno);
     if (i.quietanza === 'arrivata') return null;
-    this.aggiorna('impegni', i.id, { quietanza: 'attesa', quietanza_chiesta: 1, modificato: adesso() }, 'id', 'quietanza attesa');
+    this.aggiorna('impegni', i.id, { quietanza: 'attesa', quietanza_chiesta: 1, quietanza_non_serve: 0, modificato: adesso() }, 'id', 'quietanza attesa');
     const fra = vuoto(o.fraGiorni) ? 5 : intero(o.fraGiorni, 0, 365, 'Ricordami fra');
     const data = piuGiorni(o.dal ? dataDaIso(o.dal) : oggi(), fra);
     const gia = this.db.riga("SELECT * FROM promemoria WHERE impegno_id = ? AND tipo = 'quietanza' AND stato = 'attivo' ORDER BY id DESC", i.id);
@@ -351,6 +355,9 @@ module.exports = {
     if (si(d.attesa)) {
       if (i.quietanza === 'arrivata') throw new Rifiuto('La quietanza è già allegata');
       this.chiediQuietanza(i.id, d);
+    } else if (i.sezione) {
+      // 30/11/2026 (fiscalita.md): in Fiscalita' "non serve" si ricorda (una tassa pagata altrimenti la aspetta).
+      this.quietanzaNonServe(i.id);
     } else {
       if (i.quietanza === 'attesa' || i.quietanza_chiesta === 1) {
         this.aggiorna('impegni', i.id, { quietanza: i.quietanza === 'attesa' ? '' : i.quietanza, quietanza_chiesta: 0, modificato: adesso() }, 'id', 'quietanza non serve');
@@ -376,13 +383,21 @@ module.exports = {
     } else if (!c && i.quietanza === 'arrivata') {
       // 30/11/2026: torna attesa solo se era stata chiesta (col suo promemoria, che riparte da domani); una quietanza
       // allegata senza che nessuno la aspettasse, tolta, non lascia niente da fare.
-      if (i.quietanza_chiesta !== 1) { this.aggiorna('impegni', i.id, { quietanza: '', modificato: adesso() }, 'id', 'quietanza tolta'); return; }
+      // 30/11/2026 (fiscalita.md): una tassa pagata la aspetta comunque (finche' non si dice che non serve).
+      const tassaPagata = i.sezione === 'tasse' && i.quietanza_non_serve !== 1 && this.pagatoImpegno(i.id, i) > 0;
+      if (i.quietanza_chiesta !== 1 && !tassaPagata) { this.aggiorna('impegni', i.id, { quietanza: '', modificato: adesso() }, 'id', 'quietanza tolta'); return; }
       this.aggiorna('impegni', i.id, { quietanza: 'attesa', modificato: adesso() }, 'id', 'quietanza tolta: di nuovo attesa');
       const p = this.db.riga("SELECT * FROM promemoria WHERE impegno_id = ? AND tipo = 'quietanza' ORDER BY id DESC LIMIT 1", i.id);
       if (p && p.stato !== 'attivo') {
         const domani = piuGiorni(oggi(), 1);
         this.aggiorna('promemoria', p.id, { stato: 'attivo', chiuso_il: '', ultimo_il: '', data: p.data > domani ? p.data : domani, modificato: adesso() }, 'id', 'quietanza tolta: il promemoria riparte');
       }
+    } else if (!c && i.sezione === 'tasse' && i.annullato !== 1) {
+      // 30/11/2026 (fiscalita.md): senza quietanza allegata, una tassa pagata la aspetta; tolto il pagamento, non piu'
+      // (se non era stata chiesta a mano, col suo promemoria).
+      const pagata = this.pagatoImpegno(i.id, i) > 0;
+      if (pagata && i.quietanza === '' && i.quietanza_non_serve !== 1) this.aggiorna('impegni', i.id, { quietanza: 'attesa', modificato: adesso() }, 'id', 'pagata: manca la quietanza');
+      else if (!pagata && i.quietanza === 'attesa' && i.quietanza_chiesta !== 1) this.aggiorna('impegni', i.id, { quietanza: '', modificato: adesso() }, 'id', 'non pagata: la quietanza non si aspetta');
     }
   },
 
@@ -460,19 +475,26 @@ module.exports = {
       allegati: this.db.righe('SELECT * FROM impegno_allegati WHERE impegno_id = ? AND tolto_il IS NULL ORDER BY caricato_il, id', i.id).map(a => this.allegatoDaRiga(a, i.verso)),
       promemoria: this.db.righe('SELECT * FROM promemoria WHERE impegno_id = ? AND (stato = \'attivo\' OR tipo <> \'scadenza\') ORDER BY stato, tipo DESC, giorni DESC, data, id', i.id).map(p => this.promemoriaDaRiga(p, i)),
       dichiarazioni: voci, serie,
-      proposte: { categorie: this.categorieUsate(), modalita: MODALITA, ruoli: RUOLI.map(r => ({ id: r, nome: NOMI_RUOLI[r] })) },
+      proposte: { categorie: this.categorieUsate(i.verso === 'entrata' && !i.sezione), modalita: MODALITA, ruoli: RUOLI.map(r => ({ id: r, nome: NOMI_RUOLI[r] })), fiscale: this.listeFiscali() },
     };
   },
 
-  categorieUsate() {
-    const usate = this.db.righe("SELECT DISTINCT categoria FROM impegni WHERE categoria <> '' ORDER BY categoria").map(r => r.categoria);
-    return Array.from(new Set(CATEGORIE.concat(usate)));
+  /**
+   * Le categorie da proporre per una voce senza sezione. Per le entrate attese di Banche (entrate = true) le loro e
+   * quelle gia' usate nelle entrate; senza, l'elenco di prima (le app della 1.6.0 lo usano anche per le spese).
+   */
+  categorieUsate(entrate) {
+    const usate = this.db.righe("SELECT DISTINCT categoria FROM impegni WHERE categoria <> '' AND sezione = ''" + (entrate ? " AND verso = 'entrata'" : '') + ' ORDER BY categoria').map(r => r.categoria);
+    return Array.from(new Set((entrate ? CATEGORIE_ENTRATE : CATEGORIE).concat(usate)));
   },
 
   // ------------------------------------------------------------------ il riepilogo (la schermata dello scadenziario)
 
   /**
-   * scadenzeSoldi {segmento?, da?, a?, verso?, categoria?, idSoggetto?, idDichiarazione?, testo?}: le voci e i conteggi di
+   * 30/11/2026 (fiscalita.md): sezione (spese, tasse, o banche = le entrate, senza sezione) limita le voci e i conteggi a
+   * quella parte; anno (in "tutte") tiene quelle con quell'anno di riferimento. "aperte" non guarda l'anno: una tassa
+   * dell'anno scorso ancora da pagare deve vedersi. Senza sezione tutto resta com'era (le app di prima).
+   * scadenzeSoldi {segmento?, sezione?, anno?, da?, a?, verso?, categoria?, idSoggetto?, idDichiarazione?, testo?}: le voci e i conteggi di
    * quello che chiede attenzione (in arrivo nei prossimi 30 giorni, spese da pagare e entrate da incassare entro 3 mesi, scadute,
    * quietanze da caricare, documenti da preparare per la dichiarazione). Da / a valgono per "tutte" (e il calendario).
    */
@@ -481,7 +503,10 @@ module.exports = {
     const segmento = testo(d.segmento) || 'tutte';
     if (SEGMENTI.indexOf(segmento) < 0) throw new Rifiuto('Quali: ' + SEGMENTI.join(', '));
     const t = oggi();
-    const tutte = this.db.righe('SELECT * FROM impegni WHERE annullato = 0 ORDER BY scadenza, id').map(i => this.impegnoDaRiga(i));
+    const sezione = d.sezione === undefined || d.sezione === null ? null : testo(d.sezione) === 'banche' ? '' : testo(d.sezione);
+    if (sezione !== null && sezione !== '' && F.SEZIONI.indexOf(sezione) < 0) throw new Rifiuto('Sezione: spese, tasse o banche');
+    const tutte = this.db.righe('SELECT * FROM impegni WHERE annullato = 0' + (sezione === null ? '' : ' AND sezione = ?') + ' ORDER BY scadenza, id', ...(sezione === null ? [] : [sezione]))
+      .map(i => this.impegnoDaRiga(i));
     const aperta = x => x.stato === 'aperto' || x.stato === 'in_parte';
     const daPreparare = new Set(this.db.righe("SELECT v.impegno_id FROM dichiarazione_voci v JOIN dichiarazioni d ON d.id = v.dichiarazione_id WHERE v.tolta_il IS NULL AND v.consegnata_il = '' AND d.consegnata_il = ''").map(r => r.impegno_id));
     const prova = {
@@ -506,23 +531,28 @@ module.exports = {
     if (segmento === 'tutte') {
       if (da) voci = voci.filter(x => x.scadenza >= da);
       if (a) voci = voci.filter(x => x.scadenza <= a);
+      if (!vuoto(d.anno) && testo(d.anno) !== 'tutti') { const anno = intero(d.anno, 2000, 2100, 'Anno'); voci = voci.filter(x => x.annoRiferimento === anno); }
     }
     if (testo(d.verso)) voci = voci.filter(x => x.verso === testo(d.verso));
     if (testo(d.categoria)) voci = voci.filter(x => x.categoria === testo(d.categoria).toLowerCase());
+    if (testo(d.tipologia)) voci = voci.filter(x => x.tipologia.toLowerCase() === testo(d.tipologia).toLowerCase());
     if (testo(d.idSoggetto)) voci = voci.filter(x => x.idSoggetto === testo(d.idSoggetto));
     if (testo(d.idDichiarazione)) {
       const n = Number(d.idDichiarazione);
       voci = voci.filter(x => x.dichiarazioni.some(v => v.idDichiarazione === n));
     }
     const cerca = testo(d.testo).toLowerCase();
-    if (cerca) voci = voci.filter(x => [x.descrizione, x.soggetto, x.categoria, x.dettagli, x.note, x.beneficiario, x.causale].some(v => String(v || '').toLowerCase().indexOf(cerca) >= 0));
+    if (cerca) voci = voci.filter(x => [x.descrizione, x.soggetto, x.categoria, x.categoriaNome, x.tipologia, x.dettagli, x.note, x.beneficiario, x.causale].some(v => String(v || '').toLowerCase().indexOf(cerca) >= 0));
+    const tot = k => Math.round(voci.reduce((s, x) => s + (Number(x[k]) || 0), 0) * 100) / 100;
+    const anni = Array.from(new Set(tutte.map(x => x.annoRiferimento).filter(Boolean).concat(sezione ? [F.annoDi(t)] : []))).sort((x, y) => y - x);
     const soggetti = {};
     tutte.forEach(x => { if (x.idSoggetto) soggetti[x.idSoggetto] = x.soggetto; });
     return {
       ok: true, oggi: t, segmento, conteggi, voci,
       importi: { daPagare: Math.round(somma(tutte.filter(prova.daPagare)) * 100) / 100, daIncassare: Math.round(somma(tutte.filter(prova.daIncassare)) * 100) / 100 },
-      categorie: this.categorieUsate(), soggetti: Object.keys(soggetti).map(id => ({ id, nome: soggetti[id] })).sort((x, y) => x.nome.localeCompare(y.nome)),
+      categorie: this.categorieUsate(sezione === ''), soggetti: Object.keys(soggetti).map(id => ({ id, nome: soggetti[id] })).sort((x, y) => x.nome.localeCompare(y.nome)),
       dichiarazioni: this.leggiDichiarazioni().dichiarazioni,
+      sezione: sezione === null ? null : sezione || 'banche', anni, totali: { importo: tot('importo'), pagato: tot('pagato'), daPagare: tot('daPagare') }, fiscale: this.listeFiscali(),
     };
   },
 
@@ -530,7 +560,7 @@ module.exports = {
 
   nomeDichiarazione(d) {
     if (d.nome) return d.nome;
-    return (d.modello || 'Redditi PF') + ' ' + (Number(d.anno_imposta) + 1) + ' – anno d\'imposta ' + d.anno_imposta;
+    return F.nomeDichiarazione(d.anno_imposta);
   },
 
   rigaDichiarazione(id) {
@@ -620,6 +650,9 @@ module.exports = {
     if (dich.consegnata_il) throw new Rifiuto('La raccolta «' + this.nomeDichiarazione(dich) + '» è già consegnata: riaprila prima');
     const idAllegato = vuoto(d.idAllegato) ? null : this.rigaAllegato(d.idAllegato).id;
     if (idAllegato !== null && this.rigaAllegato(idAllegato).impegno_id !== i.id) throw new Rifiuto('L\'allegato non è di questa voce');
+    // 30/11/2026 (fiscalita.md): una spesa entra nella dichiarazione dal suo anno di riferimento: richiamarla (le app di
+    // prima) vuol dire darle quell'anno.
+    if (i.sezione && i.anno_riferimento !== dich.anno_imposta) this.aggiorna('impegni', i.id, { anno_riferimento: dich.anno_imposta, modificato: adesso() }, 'id', 'anno di riferimento ' + dich.anno_imposta);
     const gia = this.db.riga('SELECT * FROM dichiarazione_voci WHERE dichiarazione_id = ? AND impegno_id = ? AND IFNULL(allegato_id, 0) = ? AND tolta_il IS NULL', dich.id, i.id, idAllegato || 0);
     const v = { note: d.note !== undefined ? testo(d.note).slice(0, 1000) : gia ? gia.note : '', da_verificare: d.daVerificare !== undefined ? (si(d.daVerificare) ? 1 : 0) : gia ? gia.da_verificare : 1, modificato: adesso() };
     let id;
@@ -656,7 +689,7 @@ module.exports = {
 
   /** consegnaDichiarazione {id, consegnata}: la raccolta e' andata al commercialista (le voci con lei); i suoi promemoria si fermano. */
   consegnaDichiarazione(d) {
-    const x = this.rigaDichiarazione(d.id);
+    const x = this.dichiarazioneDi(d, true);
     const c = d.consegnata === undefined ? true : si(d.consegnata);
     const giorno = c ? (x.consegnata_il || oggi()) : '';
     this.aggiorna('dichiarazioni', x.id, { consegnata_il: giorno, modificato: adesso() }, 'id', c ? 'raccolta consegnata' : 'raccolta riaperta');
@@ -665,45 +698,6 @@ module.exports = {
     if (c) this.db.esegui("UPDATE dichiarazione_voci SET consegnata_il = ?, con_la_raccolta = 1, modificato = ? WHERE dichiarazione_id = ? AND tolta_il IS NULL AND consegnata_il = ''", giorno, adesso(), x.id);
     else this.db.esegui("UPDATE dichiarazione_voci SET consegnata_il = '', con_la_raccolta = 0, modificato = ? WHERE dichiarazione_id = ? AND con_la_raccolta = 1", adesso(), x.id);
     return this.schedaDichiarazione({ id: x.id });
-  },
-
-  /**
-   * pacchettoDichiarazione {id}: uno ZIP con una cartella per voce (i suoi documenti, col ruolo davanti al nome) e il
-   * riepilogo (Riepilogo.csv, separato da punto e virgola, per Excel). Torna in base64.
-   */
-  pacchettoDichiarazione(d) {
-    const s = this.schedaDichiarazione(d);
-    const dich = s.dichiarazione;
-    const voci = [];
-    let byte = 0;
-    const righe = [['N.', 'Voce', 'Categoria', 'Soggetto', 'Entrata o spesa', 'Scadenza', 'Importo', 'Pagato o incassato', 'Stato', 'Documenti', 'Mancano', 'Da verificare col commercialista', 'Note per il commercialista']];
-    s.voci.forEach((v, n) => {
-      const cartella = String(n + 1).padStart(2, '0') + ' ' + nomeSicuro(v.voce.descrizione + (v.voce.soggetto ? ' - ' + v.voce.soggetto : ''));
-      const usati = new Set();
-      for (const a of v.allegati) {
-        const f = this.db.riga('SELECT * FROM file WHERE id = ?', a.idFile);
-        if (!f || !f.percorso) continue;
-        let dati;
-        try { dati = require('node:fs').readFileSync(this.percorsoFile(f.percorso)); } catch (e) { continue; }
-        byte += dati.length;
-        if (byte > PACCHETTO_MAX_BYTE) throw new Rifiuto('I documenti superano i ' + Math.round(PACCHETTO_MAX_BYTE / 1048576) + ' MB: scaricali dalle voci, uno per uno');
-        let nome = nomeFileSicuro(a.ruoloNome + ' - ' + a.nome);
-        while (usati.has(nome.toLowerCase())) nome = nome.replace(/(\.[a-z0-9]+)?$/i, ' (2)$1');
-        usati.add(nome.toLowerCase());
-        voci.push({ nome: cartella + '/' + nome, dati });
-      }
-      righe.push([n + 1, v.voce.descrizione, v.voce.categoriaNome, v.voce.soggetto, v.voce.verso === 'entrata' ? 'Entrata' : 'Spesa', dataIt(v.voce.scadenza),
-        v.voce.importo === null ? '' : C.euroIt(v.voce.importo), v.voce.pagato ? C.euroIt(v.voce.pagato) : '', v.voce.statoVisto,
-        v.allegati.map(a => a.ruoloNome + ': ' + a.nome).join(' | '), v.mancano.join(', '), v.daVerificare ? 'Sì' : 'No', v.note]);
-    });
-    const cella = x => { const t = String(x === null || x === undefined ? '' : x); return /[;"\n\r]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
-    const intestazione = [[dich.nome], ['Preparato da Wisper il ' + dataIt(oggi()) + '. Organizza i documenti: il trattamento fiscale lo decide il commercialista.'], []];
-    const csv = '﻿' + intestazione.concat(righe).map(r => r.map(cella).join(';')).join('\r\n') + '\r\n';
-    voci.unshift({ nome: 'Riepilogo.csv', dati: Buffer.from(csv, 'utf8') });
-    const zip = scriviZip(voci, new Date());
-    const nome = nomeSicuro(dich.nome) + '.zip';
-    this.annota('dichiarazioni', dich.id, null, { file: voci.length - 1 }, 'pacchetto scaricato');
-    return { ok: true, nome, byte: zip.length, file: voci.length - 1, voci: s.voci.length, base64: zip.toString('base64') };
   },
 
   // ------------------------------------------------------------------ il giro dei promemoria (ogni minuto, dall'ora del mattino)
@@ -726,7 +720,7 @@ module.exports = {
       const nome = testo(this.leggiImpostazioni().RAGIONE_SOCIALE) || 'Wisper';
       for (const m of daMandare) {
         try {
-          await this.postino.email({ a: m.a, nome, oggetto: 'Wisper · ' + m.titolo, messaggio: m.titolo + '\n' + m.dettaglio + '\n\nApri Wisper › Banche e scadenze per la scheda, i documenti e le azioni da fare.' });
+          await this.postino.email({ a: m.a, nome, oggetto: 'Wisper · ' + m.titolo, messaggio: m.titolo + '\n' + m.dettaglio + '\n\nApri Wisper › ' + (m.dove || 'Fiscalità') + ' per la scheda, i documenti e le azioni da fare.' });
           email++;
         } catch (err) { console.error('[promemoria] email non partita: ' + (err && err.message ? err.message : err)); }
       }
@@ -745,7 +739,7 @@ module.exports = {
       notifiche += this.notifica(perInterno.map(u => u.id), tipo, titolo, dettaglio, collegamento);
       for (const u of ids.filter(x => x.email)) {
         const r = this.db.riga('SELECT email FROM utenti WHERE id = ? AND attivo = 1', u.id);
-        if (r && /@/.test(r.email || '')) email.push({ a: r.email, titolo, dettaglio });
+        if (r && /@/.test(r.email || '')) email.push({ a: r.email, titolo, dettaglio, dove: collegamento && collegamento.sezione === '' ? 'Banche' : 'Fiscalità' });
       }
     };
     const destinatari = l => {
@@ -790,15 +784,15 @@ module.exports = {
         const titolo = (g > 1 ? 'Scade fra ' + g + ' giorni' : g === 1 ? 'Scade domani' : g === 0 ? 'Scade oggi' : 'Scaduta da ' + (-g === 1 ? '1 giorno' : -g + ' giorni')) + ': ' + i.descrizione;
         const dettaglio = [dataBreve(i.scadenza), i.importo === null ? 'importo da scrivere' : C.euroIt(i.daPagare === null ? i.importo : i.daPagare) + ' ' + cosa, i.soggetto,
           i.documentiMancanti.length ? 'manca ' + i.documentiMancanti.join(', ').toLowerCase() : ''].filter(Boolean).join(' · ');
-        manda(destinatari(scad), true, 'promemoria_scadenza', titolo, dettaglio, { pagina: 'voce', id: i.id });
+        manda(destinatari(scad), true, 'promemoria_scadenza', titolo, dettaglio, { pagina: 'voce', id: i.id, sezione: i.sezione });
       }
       for (const p of scad) segna(p, riga);
       const quiet = dovuti.filter(p => p.tipo === 'quietanza');
       if (quiet.length) {
-        const pag = { d: this.movimentiDellaVoce(riga).map(m => m.data).sort().pop() || '' };
+        const pag = { d: i.dataPagamento || this.movimentiDellaVoce(riga).map(m => m.data).sort().pop() || '' };
         manda(destinatari(quiet), true, 'promemoria_quietanza', (i.verso === 'entrata' ? 'Carica il riscontro dell\'incasso: ' : 'Carica la quietanza: ') + i.descrizione,
           [pag && pag.d ? (i.verso === 'entrata' ? 'Incassata il ' : 'Pagata il ') + dataBreve(pag.d) : '', i.soggetto, 'la voce resta tra i documenti mancanti'].filter(Boolean).join(' · '),
-          { pagina: 'voce', id: i.id });
+          { pagina: 'voce', id: i.id, sezione: i.sezione });
         for (const p of quiet) segna(p, null);
       }
     }
@@ -807,10 +801,12 @@ module.exports = {
       const dr = this.db.riga('SELECT * FROM dichiarazioni WHERE id = ?', p.dichiarazione_id);
       const q = dr ? this.quandoPromemoria(p, null, dr) : null;
       if (!q || q.data > t) continue;
-      const x = this.dichiarazioneDaRiga(dr);
-      manda(destinatari([p]), true, 'promemoria_dichiarazione', 'Prepara i documenti: ' + x.nome,
-        [x.voci === 1 ? '1 voce' : x.voci + ' voci', x.mancano ? (x.mancano === 1 ? '1 con documenti mancanti' : x.mancano + ' con documenti mancanti') : 'tutte complete', p.nota].filter(Boolean).join(' · '),
-        { pagina: 'dichiarazione', id: x.id });
+      // 30/11/2026 (fiscalita.md): le voci della dichiarazione sono quelle di Fiscalita' con quell'anno di riferimento.
+      const voci = this.vociFiscaliDi(dr.anno_imposta);
+      const mancano = voci.filter(v => v.documentiMancanti.length).length;
+      manda(destinatari([p]), true, 'promemoria_dichiarazione', 'Prepara i documenti: ' + this.nomeDichiarazione(dr),
+        [voci.length === 1 ? '1 voce' : voci.length + ' voci', mancano ? (mancano === 1 ? '1 con documenti mancanti' : mancano + ' con documenti mancanti') : voci.length ? 'tutte complete' : '', p.nota].filter(Boolean).join(' · '),
+        { pagina: 'dichiarazione', id: dr.id, anno: dr.anno_imposta });
       segna(p, null);
     }
     this.ultimeNotifichePromemoria = notifiche;

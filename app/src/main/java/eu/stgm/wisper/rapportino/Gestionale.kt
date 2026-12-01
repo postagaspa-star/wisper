@@ -78,6 +78,13 @@ object Moduli {
      */
     const val MODELLI = "modelli"
     val CHI_VEDE_MODELLI = listOf(RAPPORTINI, PREVENTIVI, FATTURAZIONE, DOCUMENTI, TICKET, COLLABORATORI)
+
+    /**
+     * 30/11/2026 (fiscalita.md): la voce Fiscalità del menu (spese personali, pagamenti e tasse, dichiarazione dei
+     * redditi). Non e' un permesso nuovo: la vede chi vede Banche (e i soldi) e ci scrive chi ha Banche in scrittura;
+     * si spegne con la funzione Banche.
+     */
+    const val FISCALITA = "fiscalita"
 }
 
 /** I quattro ruoli, con la frase che li spiega (docs/gestionale/fase1-schermate.md §7). */
@@ -165,6 +172,9 @@ data class Permessi(val livelli: Map<String, Int>) {
 
     /** 1.5.0: i Modelli dei documenti si vedono con almeno una delle parti che creano documenti (modelli.md). */
     val vedeModelli: Boolean get() = Moduli.CHI_VEDE_MODELLI.any { vede(it) }
+
+    /** 30/11/2026: la Fiscalità si vede con Banche (che chiede già i soldi), fiscalita.md. */
+    val vedeFiscalita: Boolean get() = vede(Moduli.BANCHE)
 
     /** 1.4.0: i Servizi li cambia chi ha Preventivi in scrittura, come il listino di prima. */
     val modificaServizi: Boolean get() = modifica(Moduli.PREVENTIVI)
@@ -575,8 +585,15 @@ data class Collegamento(
     val id: String = "",
     val filtro: String = "",
     val parametri: Map<String, String> = emptyMap(),
+    /**
+     * 30/11/2026 (fiscalita.md): quello che il server scrive accanto a pagina e id, non dentro il filtro: la `sezione`
+     * di una voce (spese | tasse; c'è ma vuota = un'entrata di Banche) e l'`anno` di una dichiarazione.
+     */
+    val altri: Map<String, String> = emptyMap(),
 ) {
     companion object {
+        private val NOTI = setOf("pagina", "id", "filtro")
+
         fun daJson(o: JSONObject?): Collegamento? = o?.let {
             val f = it.optJSONObject("filtro")
             Collegamento(
@@ -584,6 +601,8 @@ data class Collegamento(
                 id = it.testo("id"),
                 filtro = if (f == null) it.testo("filtro") else "",
                 parametri = f?.keys()?.asSequence()?.associateWith { k -> if (f.isNull(k)) "" else f.opt(k).toString() }.orEmpty(),
+                altri = it.keys().asSequence().filter { k -> k !in NOTI && it.opt(k) !is JSONObject && it.opt(k) !is org.json.JSONArray }
+                    .associateWith { k -> if (it.isNull(k)) "" else it.opt(k).toString() },
             )
         }
     }

@@ -353,7 +353,8 @@ async function main() {
     // ------------------------------------------------------------- 8. Collaboratore: niente Fatturazione né Banche
     await entra('marco@esempio.it');
     const voci = await valuta("[...document.querySelectorAll('#voci .voce')].map(v => v.dataset.nome)");
-    assert.ok(voci.indexOf('Fatture') < 0 && voci.indexOf('Banche') < 0, 'nel menu di Marco: ' + voci.join(', '));
+    // 30/11/2026: Fiscalità la vede chi vede Banche e i soldi, quindi nemmeno lei.
+    assert.ok(voci.indexOf('Fatture') < 0 && voci.indexOf('Banche') < 0 && voci.indexOf('Fiscalità') < 0, 'nel menu di Marco: ' + voci.join(', '));
     await vai('#fatturazione');
     assert.match(await testoPagina(), /Non hai il permesso/);
     const rifiuto = await server('daFatturare');

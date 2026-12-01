@@ -2556,3 +2556,45 @@ input.corto { width: 84px; }
 }
 .banda-quietanza { flex-wrap: wrap; }
 .banda-quietanza .spazio { flex: 1 1 260px; }
+
+/* ===================================================================== Fiscalità (30/11/2026, fiscalita.md) */
+.riquadri-voci.cinque { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.tre-riquadri { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.tre-riquadri .riquadro .quanto { font-size: 28px; }
+.zona-fisc { display: flex; flex-direction: column; gap: 14px; }
+.tab-fisc .r { align-items: center; }
+.tab-fisc .pill { max-width: 100%; }
+/* Nella scheda una frase lunga ("Mancano documento e quietanza") va a capo dentro il suo riquadro. */
+.cifre-voce .pill { white-space: normal; overflow: visible; text-overflow: clip; max-width: 100%; line-height: 1.25; height: auto; min-height: 26px; padding-top: 3px; padding-bottom: 3px; flex: 0 1 auto; }
+.riga-voce .a-destra { margin-left: auto; }
+.riga-voce .freccia { display: inline-flex; color: var(--tenue); }
+.campi-fisc { grid-template-columns: minmax(0, 1fr) 190px; }
+.allega-campo { display: flex; align-items: center; gap: 10px; min-height: 46px; min-width: 0; }
+.allega-campo .btn { height: 46px; white-space: nowrap; }
+.allega-campo .nome-allegato { flex: 1 1 auto; }
+.dich-colonne { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 22px; align-items: start; }
+.dich-parti { display: flex; flex-direction: column; gap: 6px; }
+.dich-parte { display: flex; flex-direction: column; gap: 2px; align-items: flex-start; text-align: left; min-height: 56px; justify-content: center; background: var(--carta); border: 2px solid transparent; border-radius: 16px; padding: 10px 14px; font: inherit; color: inherit; cursor: pointer; min-width: 0; }
+.dich-parte:hover { background: var(--carta-sopra); }
+.dich-parte.scelta { border-color: var(--testo); background: var(--scheda); }
+.dich-parte b { font-size: 15px; }
+.dich-parte span { font-size: 13px; font-weight: 600; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dich-corpo { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+.dich-corpo .sezione-voce p { margin: 0; }
+/* Accanto all'elenco delle parti lo spazio è la metà: i numeri stanno due per riga e non si toccano. */
+.dich-corpo .quattro-riquadri { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.dich-corpo .tre-riquadri .riquadro .quanto { font-size: 24px; }
+.dich-corpo .riquadro { padding: 14px 16px; }
+.testa-parte { display: flex; align-items: center; gap: 12px; justify-content: space-between; flex-wrap: wrap; }
+.testa-parte h2 { margin: 0; font-size: 22px; }
+.dich-corpo .campo textarea { min-height: 120px; }
+@media (max-width: 1200px) {
+  .riquadri-voci.cinque { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 1000px) {
+  .dich-colonne { grid-template-columns: minmax(0, 1fr); }
+  .dich-parti { flex-direction: row; flex-wrap: wrap; }
+  .dich-parte { flex: 1 1 200px; }
+  .tre-riquadri { grid-template-columns: minmax(0, 1fr); }
+  .campi-fisc { grid-template-columns: minmax(0, 1fr); }
+}

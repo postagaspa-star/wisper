@@ -396,6 +396,8 @@
     // Fase 4: fatture e banche si rileggono entrando (il telefono o un'altra persona possono averle cambiate).
     Fatture.daRileggere();
     Banche.daRileggere();
+    // 30/11/2026: anche Fiscalità (spese, pagamenti e tasse, dichiarazione dei redditi).
+    Fiscalita.daRileggere();
     if (percorso().indexOf('fatturazione/fatture') !== 0) Fatture.M.aperta = null;
     // Fase 5: Documenti e Ticket si rileggono entrando da un'altra voce; i loro pannelli si chiudono cambiando pagina.
     const modulo5 = percorso().split('/')[0];
@@ -485,6 +487,7 @@
     // Fase 4: Fatturazione (fatture da aprire, filtri) e Banche e scadenze (giorno, proposte, conto).
     if (d.hash.indexOf('#fatturazione') === 0) S.filtroFatture = f ? Object.assign({}, f) : null;
     if (d.hash.indexOf('#banche') === 0) S.filtroBanche = f ? Object.assign({}, f) : null;
+    if (d.hash.indexOf('#fiscalita') === 0) S.filtroFiscalita = f ? Object.assign({}, f) : null;
     if (d.hash === '#clienti' && f) S.filtriSoggetti = Object.assign({ tipo: 'clienti', testo: '', archiviati: false }, f);
     // Fase 5: una scadenza senza il permesso dei documenti (una visita di un contratto) si apre sulla pagina dove si è.
     if (c.pagina === 'scadenza' && !puo('documenti')) { Archivio.apriScadenza(c.id); return; }
@@ -540,7 +543,9 @@
     }
     // 03/11/2026 (progetti.md §5): anche la Dashboard si spegne. Senza Dashboard (spenta o senza permesso) si apre la
     // prima voce accesa del menu; senza nessuna voce, la pagina "Nessuna funzione accesa".
-    const modulo = R.moduloDi(p);
+    const modulo0 = R.moduloDi(p);
+    // 30/11/2026: una voce che si vede con un modulo solo (Fiscalità con Banche) si spegne con la funzione di quello.
+    const modulo = modulo0 && R.VEDE_CON[modulo0] && R.VEDE_CON[modulo0].length === 1 && !funzioneAccesa(R.VEDE_CON[modulo0][0]) ? R.VEDE_CON[modulo0][0] : modulo0;
     if (modulo === 'dashboard' && !(puo('dashboard') && funzioneAccesa('dashboard'))) {
       // (L'Amministrazione che il titolare vede spenta, solo per Funzioni, non è una voce accesa.)
       const prima = vociAccese().find(v => v.modulo !== 'dashboard' && funzioneAccesa(v.modulo));
@@ -566,6 +571,7 @@
     else if (nome === 'spese') { const f = S.filtroSpese; S.filtroSpese = null; Spese.vista(pagina, a1 ? decodeURIComponent(a1) : '', f); }
     else if (nome === 'fatturazione') { const f = S.filtroFatture; S.filtroFatture = null; Fatture.vista(pagina, a1 || '', a2 || '', f); }
     else if (nome === 'banche') { const f = S.filtroBanche; S.filtroBanche = null; Banche.vista(pagina, a1 || '', f); }
+    else if (nome === 'fiscalita') { const f = S.filtroFiscalita; S.filtroFiscalita = null; Fiscalita.vista(pagina, a1 || '', a2 ? decodeURIComponent(a2) : '', f); }
     else if (nome === 'amministrazione') Amministrazione.vista(pagina, a1 || '', a2 ? decodeURIComponent(a2) : '');
     else if (nome === 'preventivi') Preventivi.vista(pagina, a1 ? decodeURIComponent(a1) : '', a2 || '');
     else if (nome === 'servizi') Servizi.vista(pagina);
@@ -3285,6 +3291,9 @@
   const Banche = window.WisperBanche(W);
   W.Fatture = Fatture;
   W.Banche = Banche;
+  // 30/11/2026 (fiscalita.md): Fiscalità usa i pezzi delle entrate attese di Banche (documenti, promemoria).
+  const Fiscalita = window.WisperFiscalita(W);
+  W.Fiscalita = Fiscalita;
   // Fase 5: Documenti e Ticket e assistenza usano calendario, ore, spese e la scheda dell'impianto.
   W.Attivita = Attivita;
   W.Ore = Ore;
@@ -3439,6 +3448,7 @@
     Fatture.daRileggere();
     Object.assign(Fatture.M, { scelte: new Map(), cliente: null, aperta: null, conti: null, preselezione: null });
     Banche.daRileggere();
+    Fiscalita.daRileggere();
     // fase 5
     Archivio.daRileggere();
     Ticket.daRileggere();

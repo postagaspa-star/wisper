@@ -2,7 +2,8 @@
  * Wisper Ufficio: Banche e scadenze (docs/gestionale/fase4.md §10 e §13.5, prototipo
  * docs/prototipo/Gestionale-fase4.html vista Computer; risposte in architettura.md §15.13-15.15).
  *
- * Segmenti Scadenziario · Movimenti · Tributi e F24 · Conti · Situazione. Solo scadenziario
+ * Segmenti Scadenziario · Entrate attese · Movimenti · Conti · Situazione (30/11/2026, fiscalita.md: tributi, F24 e le
+ * altre spese coi documenti stanno in Fiscalità, la dichiarazione dei redditi pure). Solo scadenziario
  * (decisione 6 di Andrea): incassi e pagamenti si segnano a mano, anche in parte, e
  * Previsto, Registrato e Verificato in banca si vedono sempre diversi, con la parola.
  * Collegamento alla banca e import dell'estratto conto: "Non collegato", nessun pulsante.
@@ -62,8 +63,8 @@
     }
 
     function segmentiBanche(seg) {
-      // 29/11/2026 (scadenziario.md): "Tributi e F24" diventa "Spese ed entrate" (tutte le voci, tributi compresi) e arrivano le Dichiarazioni.
-      return segmenti([['scadenziario', 'Scadenziario'], ['voci', 'Spese ed entrate'], ['dichiarazioni', 'Dichiarazioni'], ['movimenti', 'Movimenti'], ['conti', 'Conti'], ['situazione', 'Situazione']], seg,
+      // 30/11/2026 (fiscalita.md): le spese e la dichiarazione dei redditi sono in Fiscalità; qui restano le entrate attese.
+      return segmenti([['scadenziario', 'Scadenziario'], ['entrate', 'Entrate attese'], ['movimenti', 'Movimenti'], ['conti', 'Conti'], ['situazione', 'Situazione']], seg,
         x => W.vai(x === 'scadenziario' ? '#banche' : '#banche/' + x), 'segmenti-fatt');
     }
 
@@ -76,11 +77,14 @@
         if (fra > M.periodo) { M.periodo = fra > 60 ? 90 : 60; M.scad = null; }
       }
       if (f.id && a1 === 'conti') M.apriConto = f.id;
-      // Una voce chiesta da fuori (notifica, calendario, Dashboard) si apre sulla pagina delle voci.
-      if (f.voce && a1 !== 'voci' && a1 !== 'tributi') { SC.M.apriVoce = f.voce; a1 = 'voci'; }
+      // 30/11/2026 (fiscalita.md): gli indirizzi di prima (Spese ed entrate, Tributi e F24, Dichiarazioni) portano in Fiscalità,
+      // con quello che chiedevano (una voce da aprire, le proposte di Wisper, una dichiarazione).
+      if (a1 === 'voci' || a1 === 'tributi') { S.filtroFiscalita = Object.keys(f).length ? Object.assign({}, f) : null; location.replace('#fiscalita/tasse'); return; }
+      if (a1 === 'dichiarazioni') { S.filtroFiscalita = f.id ? { id: f.id } : null; location.replace('#fiscalita/dichiarazione'); return; }
+      // Un'entrata chiesta da fuori (notifica, calendario) si apre sulla pagina delle entrate attese.
+      if (f.voce && a1 !== 'entrate') { SC.M.apriVoce = f.voce; a1 = 'entrate'; }
       if (a1 === 'movimenti') paginaMovimenti(pagina);
-      else if (a1 === 'tributi' || a1 === 'voci') SC.paginaVoci(pagina, f);
-      else if (a1 === 'dichiarazioni') SC.paginaDichiarazioni(pagina, f);
+      else if (a1 === 'entrate') SC.paginaVoci(pagina, f);
       else if (a1 === 'conti') paginaConti(pagina);
       else if (a1 === 'situazione') paginaSituazione(pagina);
       else paginaScadenziario(pagina);
@@ -174,8 +178,8 @@
         const x = await lavora('Apro la ricevuta', () => Rete.get('/server/ricevuta?id=' + r.id));
         if (x && x.ricevuta) segnaPagamento({ ricevuta: x.ricevuta }, aggiorna);
       } else if (r.tipo === 'impegno') {
-        // 29/11/2026: la scheda della voce (pagare, documenti, promemoria, dichiarazione) in scadenziario.js.
-        SC.apriVoce(r.id);
+        // La scheda della voce: una spesa (la riga ha la sezione) in Fiscalità, un'entrata qui in Banche (scadenziario.js).
+        if (r.sezione && W.Fiscalita) W.Fiscalita.apriScheda(r.id); else SC.apriVoce(r.id);
       }
     }
 
@@ -214,7 +218,7 @@
 
     function apriFinestraSoldi(o) {
       let parte = false;
-      const importo = h('input', { type: 'text', inputmode: 'decimal', class: 'importo-grande', value: o.residuo ? C.numero(o.residuo) : '', readonly: !o.importoLibero, 'aria-label': 'Importo' });
+      const importo = h('input', { type: 'text', inputmode: 'decimal', class: 'importo-grande', value: o.residuo ? W.R.numeroCampo(o.residuo) : '', readonly: !o.importoLibero, 'aria-label': 'Importo' });
       const data = h('input', { type: 'date', value: oggi(), max: oggi() });
       const conti = contiAttivi();
       const p = predefinito();
@@ -228,7 +232,7 @@
         o.residuo ? segmenti([['tutto', 'Tutto'], ['parte', 'In parte']], 'tutto', x => {
           parte = x === 'parte';
           importo.readOnly = !parte;
-          if (!parte) importo.value = C.numero(o.residuo); else { importo.value = ''; importo.focus(); }
+          if (!parte) importo.value = W.R.numeroCampo(o.residuo); else { importo.value = ''; importo.focus(); }
           zona.querySelectorAll('.segmenti button').forEach(b => { const si = (b.textContent === 'In parte') === parte; b.classList.toggle('scelto', si); b.setAttribute('aria-pressed', si ? 'true' : 'false'); });
         }) : null,
         zonaImporto,
@@ -344,7 +348,7 @@
       const sola = !scrive() || (m0 && m0.annullato);
       const m = m0 ? JSON.parse(JSON.stringify(m0)) : { verso: 'entrata', importo: '', data: oggi(), idConto: (predefinito() || {}).id || '', descrizione: '', idSoggetto: '', categoria: 'incasso', verificato: false, abbinamenti: [] };
       const abb = new Map((m.abbinamenti || []).map(a => [a.tipo + ':' + a.id, Object.assign({}, a)]));
-      const importo = h('input', { type: 'text', inputmode: 'decimal', class: 'importo-grande', value: m.importo !== '' ? C.numero(m.importo) : '', disabled: sola, 'aria-label': 'Importo' });
+      const importo = h('input', { type: 'text', inputmode: 'decimal', class: 'importo-grande', value: m.importo !== '' ? W.R.numeroCampo(m.importo) : '', disabled: sola, 'aria-label': 'Importo' });
       const data = h('input', { type: 'date', value: m.data, disabled: sola });
       const descrizione = h('input', { type: 'text', value: m.descrizione || '', disabled: sola });
       const verificato = h('input', { type: 'checkbox', checked: !!m.verificato, disabled: sola });
@@ -387,7 +391,7 @@
         aperti.forEach(x => {
           const k = x.tipo + ':' + x.id;
           const si = abb.has(k);
-          const quanto = h('input', { type: 'text', inputmode: 'decimal', class: 'num-riga', value: si ? C.numero(abb.get(k).importo) : '', disabled: sola || !si, 'aria-label': 'Quanto paga di ' + x.etichetta,
+          const quanto = h('input', { type: 'text', inputmode: 'decimal', class: 'num-riga', value: si ? W.R.numeroCampo(abb.get(k).importo) : '', disabled: sola || !si, 'aria-label': 'Quanto paga di ' + x.etichetta,
             onchange: e => { const v = RF.leggiImporto(e.target.value); if (v !== null) abb.get(k).importo = v; } });
           aggiungi(tab, [h('div', { class: 'r', style: { gridTemplateColumns: colonne } },
             h('input', { type: 'checkbox', class: 'casella-df', checked: si, disabled: sola, 'aria-label': 'Abbina a ' + x.etichetta, onclick: e => {
@@ -506,7 +510,7 @@
         // 1.4.0 (servizi.md §3): nel Pagamento di parcella pro-forma e parcella, sotto l'IBAN.
         bic: h('input', { type: 'text', value: c.bic || '', disabled: sola, autocomplete: 'off', spellcheck: 'false', maxlength: '11' }),
         beneficiario: h('input', { type: 'text', value: c.beneficiario || '', disabled: sola, placeholder: S.ana.impostazioni.RAGIONE_SOCIALE || '' }),
-        soglia: h('input', { type: 'text', inputmode: 'decimal', value: c.soglia === null || c.soglia === undefined ? '' : C.numero(c.soglia), placeholder: C.numero(S.ana.impostazioni.SOGLIA_CASSA || 3000) + ' (di tutti i conti)', disabled: sola }),
+        soglia: h('input', { type: 'text', inputmode: 'decimal', value: c.soglia === null || c.soglia === undefined ? '' : W.R.numeroCampo(c.soglia), placeholder: C.numero(S.ana.impostazioni.SOGLIA_CASSA || 3000) + ' (di tutti i conti)', disabled: sola }),
         predefinito: h('input', { type: 'checkbox', checked: !!c.predefinito, disabled: sola }),
         attivo: h('input', { type: 'checkbox', checked: c.attivo !== false, disabled: sola }),
         note: h('textarea', { rows: 2, disabled: sola }),
@@ -604,13 +608,13 @@
       });
     }
 
-    // 29/11/2026: lo scadenziario di spese ed entrate coi documenti e le dichiarazioni (scadenziario.js), coi pezzi di qui.
+    // Le entrate attese coi loro documenti (scadenziario.js), coi pezzi di qui; i suoi pezzi servono anche a Fiscalità (SC.pezzi).
     const SC = radice.WisperScadenziario(W, {
       testataBanche, segmentiBanche, conDati, leggiConti, contiAttivi, nomeConto, predefinito, sceltaRicorrenza,
       confermaProposta,
       daRileggere: () => { M.scad = null; M.sit = null; M.impegni = null; },
     });
 
-    return { vista, M, daRileggere, segnaIncasso, segnaPagamento, apriVoce: SC.apriVoce, chipVoce: SC.chipVoce };
+    return { vista, M, daRileggere, segnaIncasso, segnaPagamento, apriVoce: SC.apriVoce, chipVoce: SC.chipVoce, SC, sceltaRicorrenza, confermaProposta };
   };
 })(window);

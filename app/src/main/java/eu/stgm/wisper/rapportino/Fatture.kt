@@ -1041,6 +1041,8 @@ data class ElencoMovimenti(val pagina: Int, val pagine: Int, val quante: Int, va
 data class RigaScadenziario(
     val tipo: String, val id: String, val data: String, val verso: String, val titolo: String, val dettaglio: String, val importo: Double?,
     val stato: String, val proposta: Boolean, val contaNelSaldo: Boolean, val importoDaScrivere: Boolean,
+    /** Di un impegno: la parte di Fiscalità in cui sta (spese, tasse); vuota per un'entrata attesa di Banche. */
+    val sezione: String = "",
 ) {
     val entrata: Boolean get() = verso == "entrata"
 
@@ -1057,7 +1059,7 @@ data class RigaScadenziario(
     companion object {
         fun daJson(o: JSONObject) = RigaScadenziario(
             o.testo("tipo"), o.testo("id"), o.testo("data"), o.testo("verso"), o.testo("titolo"), o.testo("dettaglio"), o.numero("importo"),
-            o.testo("stato"), o.vero("proposta"), o.vero("contaNelSaldo"), o.vero("importoDaScrivere"),
+            o.testo("stato"), o.vero("proposta"), o.vero("contaNelSaldo"), o.vero("importoDaScrivere"), o.testo("sezione"),
         )
     }
 }

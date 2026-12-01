@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wisper · Fiscalità sul telefono (prototipo)</title>
+<style>
+@font-face { font-family: 'Plus Jakarta Sans'; src: url('../../pc/ui/font/PlusJakartaSans.ttf') format('truetype'); font-weight: 200 800; }
+:root { --fondo: #FFFFFF; --carta: #F4F5F7; --sopra: #ECEEF2; --riga: #E4E7EC; --bordo: #D5D7DC; --testo: #16171B; --testo2: #44474F; --tenue: #5C606A;
+  --giallo: #FFC53D; --su-giallo: #1A1A1A; --collegamento: #2F48D9; --foglio: #FFFFFF; --velo: rgba(0,0,0,.45);
+  --verde-t: #E0F6EC; --verde: #0B5F37; --rosso-t: #FDE3E1; --rosso: #B42318; --blu-t: #E6EAFF; --blu: #2F48D9; --ambra-t: #FFF4D6; --ambra: #7A5600; }
+body.scuro { --fondo: #121316; --carta: #1E2025; --sopra: #2A2D33; --riga: #2C2F35; --bordo: #4A4D55; --testo: #F2F3F5; --testo2: #D3D5DB; --tenue: #A4A8B2;
+  --collegamento: #9DB0FF; --foglio: #191B1F; --velo: rgba(0,0,0,.6);
+  --verde-t: #14352A; --verde: #7FE3B4; --rosso-t: #3A1C1C; --rosso: #FFA8A8; --blu-t: #1F2748; --blu: #9DB0FF; --ambra-t: #3A2F14; --ambra: #FFD98A; }
+* { box-sizing: border-box; }
+body { margin: 0; font-family: 'Plus Jakarta Sans', system-ui, sans-serif; background: #D9DCE3; color: var(--testo); display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 18px 12px 40px; }
+body.scuro { background: #050607; }
+.sopra { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+.sopra button { font: inherit; font-weight: 600; font-size: 14px; border: 0; border-radius: 999px; padding: 10px 16px; background: #fff; color: #16171B; cursor: pointer; }
+.sopra button.scelto { background: #16171B; color: #fff; }
+.telefono { width: 390px; max-width: 100%; height: 844px; background: var(--fondo); border-radius: 36px; overflow: hidden; position: relative; display: flex; flex-direction: column; box-shadow: 0 12px 40px rgba(0,0,0,.25); }
+.barra { display: flex; align-items: center; gap: 8px; padding: 18px 16px 6px; }
+.barra h1 { font-size: 24px; font-weight: 800; letter-spacing: -.02em; margin: 0; flex: 1; }
+.barra .tondo { width: 48px; height: 48px; border-radius: 50%; border: 0; background: var(--carta); color: var(--testo); font-size: 20px; cursor: pointer; }
+.segmenti { display: flex; gap: 4px; background: var(--carta); border-radius: 14px; padding: 4px; margin: 6px 16px 0; overflow-x: auto; }
+.segmenti button { font: inherit; font-size: 14px; font-weight: 600; border: 0; background: transparent; color: var(--testo2); border-radius: 10px; min-height: 40px; padding: 0 12px; white-space: nowrap; cursor: pointer; }
+.segmenti button.scelto { background: var(--foglio); color: var(--testo); box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+.filtri { display: flex; gap: 8px; padding: 12px 16px 4px; overflow-x: auto; }
+.filtri button { font: inherit; font-size: 14px; font-weight: 600; min-height: 48px; padding: 0 16px; border-radius: 999px; border: 1.5px solid var(--bordo); background: var(--fondo); color: var(--testo); white-space: nowrap; cursor: pointer; }
+.filtri button.scelto { background: var(--testo); color: var(--fondo); border-color: var(--testo); }
+.corpo { flex: 1; overflow-y: auto; padding: 4px 16px 110px; }
+.gruppo { display: flex; justify-content: space-between; align-items: baseline; margin: 18px 4px 8px; font-size: 13px; font-weight: 700; color: var(--tenue); text-transform: uppercase; letter-spacing: .04em; }
+.gruppo.rosso { color: var(--rosso); }
+.voce { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; background: var(--carta); border-radius: 18px; padding: 14px 16px; margin-bottom: 8px; cursor: pointer; min-height: 64px; }
+.voce b { font-size: 16px; font-weight: 700; }
+.voce .imp { font-size: 16px; font-weight: 800; text-align: right; }
+.voce .imp.entrata { color: var(--verde); }
+.voce .sotto { font-size: 13px; color: var(--tenue); }
+.voce .stati { grid-column: 1 / -1; display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
+.pill { font-size: 12.5px; font-weight: 700; padding: 4px 10px; border-radius: 999px; background: var(--sopra); color: var(--testo2); }
+.pill.verde { background: var(--verde-t); color: var(--verde); } .pill.rosso { background: var(--rosso-t); color: var(--rosso); }
+.pill.blu { background: var(--blu-t); color: var(--blu); } .pill.ambra { background: var(--ambra-t); color: var(--ambra); }
+.giallo { position: absolute; left: 16px; right: 16px; bottom: 22px; min-height: 56px; border: 0; border-radius: 18px; background: var(--giallo); color: var(--su-giallo); font: inherit; font-size: 17px; font-weight: 800; cursor: pointer; }
+.testa-voce { background: var(--carta); border-radius: 22px; padding: 18px; margin-top: 6px; }
+.testa-voce .grande { font-size: 34px; font-weight: 800; letter-spacing: -.02em; }
+.testa-voce .riga { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
+.testa-voce p { margin: 8px 0 0; font-size: 14px; color: var(--tenue); }
+.sez { margin-top: 18px; }
+.sez h3 { font-size: 16px; font-weight: 800; margin: 0 4px 8px; display: flex; justify-content: space-between; align-items: center; }
+.sez h3 button, .bordo { font: inherit; font-size: 14px; font-weight: 700; min-height: 48px; padding: 0 14px; border-radius: 14px; border: 1.5px solid var(--bordo); background: var(--fondo); color: var(--testo); cursor: pointer; }
+.r { background: var(--carta); border-radius: 16px; padding: 14px 16px; margin-bottom: 8px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; font-size: 15px; min-height: 52px; }
+.r .spazio { flex: 1; } .r small { color: var(--tenue); font-size: 13px; }
+.banda { background: var(--ambra-t); color: var(--ambra); border-radius: 16px; padding: 14px 16px; margin-bottom: 8px; font-weight: 700; font-size: 15px; }
+.banda .azioni { display: flex; gap: 8px; margin-top: 10px; }
+.velo { position: absolute; inset: 0; background: var(--velo); display: none; align-items: flex-end; }
+.velo.aperto { display: flex; }
+.foglio { background: var(--foglio); width: 100%; border-radius: 26px 26px 0 0; padding: 10px 18px 22px; }
+.foglio .maniglia { width: 40px; height: 4px; border-radius: 4px; background: var(--bordo); margin: 0 auto 12px; }
+.foglio h2 { margin: 0 0 4px; font-size: 20px; font-weight: 800; display: flex; justify-content: space-between; align-items: center; }
+.foglio label { display: block; font-size: 13px; font-weight: 700; color: var(--testo2); margin: 12px 0 6px; }
+.foglio .campo { border: 1.5px solid var(--bordo); border-radius: 14px; min-height: 52px; display: flex; align-items: center; padding: 0 14px; font-size: 17px; font-weight: 700; justify-content: space-between; }
+.foglio .due { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.foglio .spunta { display: flex; gap: 12px; align-items: center; min-height: 52px; font-size: 15px; font-weight: 600; cursor: pointer; }
+.foglio .quadro { width: 26px; height: 26px; border-radius: 8px; border: 2px solid var(--bordo); display: grid; place-items: center; font-weight: 800; }
+.foglio .quadro.si { background: var(--testo); color: var(--fondo); border-color: var(--testo); }
+.foglio .giallo { position: static; width: 100%; margin-top: 16px; }
+.avviso { position: absolute; left: 16px; right: 16px; bottom: 92px; background: var(--testo); color: var(--fondo); border-radius: 16px; padding: 14px 16px; font-size: 15px; font-weight: 600; display: none; justify-content: space-between; gap: 12px; }
+.avviso.aperto { display: flex; } .avviso button { font: inherit; font-weight: 800; background: none; border: 0; color: var(--giallo); cursor: pointer; }
+.barra-avanzo { height: 10px; border-radius: 10px; background: var(--sopra); overflow: hidden; margin-top: 12px; } .barra-avanzo i { display: block; height: 100%; background: #12B76A; border-radius: 10px; }
+.segmenti.tre { overflow: visible; } .segmenti.tre button { flex: 1; padding: 0 4px; font-size: 13px; min-height: 44px; }
+.nota { max-width: 620px; font-size: 14px; color: #44474F; line-height: 1.5; } body.scuro .nota { color: #A4A8B2; }
+</style>
+</head>
+<body>
+<div class="sopra">
+  <button data-vista="elenco" class="scelto">Pagamenti e tasse</button><button data-vista="modulo">Nuovo pagamento</button><button data-vista="scheda">Scheda</button><button data-vista="dich">Dichiarazione dei redditi</button>
+  <button id="tema">Tema scuro</button>
+</div>
+<div class="telefono" id="telefono"></div>
+<p class="nota">Prototipo delle schermate del telefono di Fiscalità (30/11/2026), con dati di esempio. Si può toccare: le tre parti in alto, «Da fare» e «Tutte», l'anno, una voce, «Segna pagata», «Allega la quietanza», «Non è pagata», «Non serve», le nove parti della dichiarazione, lo stato di una parte. Struttura: Fiscalità è una voce del menu a sé, fuori da Banche, con tre parti (Spese personali, Pagamenti e tasse, Dichiarazione dei redditi). I campi di una voce sono quelli della mappa, nello stesso ordine. Per pagare si scrive solo la data: niente conto, niente movimento. La dichiarazione è una pagina per anno con le nove parti di Flextax: le voci ci entrano da sole dal loro anno di riferimento.</p>
+<script>
+const euro = n => n.toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: 'always' }) + ' €';
+const S = { vista: 'elenco', parte: 'tasse', filtro: 'fare', anno: 2026, foglio: false, ricorda: true, avviso: '', aperta: '', immobili: 'fatto',
+  voce: { titolo: 'Liquidazione IVA · III trimestre · 2026', importo: 2380, pagata: false, quietanza: '' } };
+const TASSE = () => [
+  { titolo: S.voce.titolo, sotto: '16/11 · Liquidazione IVA · III trimestre', imp: S.voce.importo, apre: true, anno: 2026,
+    soldi: S.voce.pagata ? ['Pagato il 30/11', 'verde'] : ['Scaduto', 'rosso'], doc: S.voce.quietanza === 'attesa' ? 'Manca la quietanza' : '', fatta: S.voce.pagata && S.voce.quietanza !== 'attesa' },
+  { titolo: 'IMU · IMU saldo · 2026', sotto: '16/12 · IMU · IMU saldo', imp: 310, anno: 2026, soldi: ['Da pagare', 'blu'], doc: 'Manca il documento' },
+  { titolo: 'Dichiarazione dei redditi · Versamento unico novembre · 2026', sotto: '30/11 · Dichiarazione dei redditi', imp: 3400, anno: 2026, soldi: ['Da pagare', 'blu'] },
+  { titolo: 'Ritenute sui compensi pagati a ottobre', sotto: '16/11 · Altri pagamenti · proposta di Wisper', imp: 100, anno: 2026, soldi: ['Proposta', 'ambra'] },
+  { titolo: 'Tassa Albo professionale · 2026', sotto: '28/02 · Tassa Albo professionale', imp: 180, anno: 2026, soldi: ['Pagato il 20/02', 'verde'], fatta: true },
+  { titolo: 'Liquidazione IVA · IV trimestre · 2025', sotto: '16/03 · Liquidazione IVA · IV trimestre', imp: 1500, anno: 2025, soldi: ['Pagato il 14/03', 'verde'], doc: 'Manca la quietanza' },
+];
+const SPESE = () => [
+  { titolo: 'Assicurazione del furgone', sotto: '20/12 · Assicurazioni · ogni anno', imp: 480, anno: 2026, soldi: ['Da pagare', 'blu'] },
+  { titolo: 'Spese sanitarie presenti in Tessera Sanitaria · Farmacia · 2026', sotto: '12/11 · Spese sanitarie presenti in Tessera Sanitaria', imp: 36.5, anno: 2026, soldi: ['Pagato il 12/11', 'verde'], fatta: true },
+  { titolo: 'Contributi EPPI · saldo 2025', sotto: '30/09 · Contributi e previdenza obbligatoria', imp: 1200, anno: 2026, soldi: ['Pagato il 29/09', 'verde'], doc: 'Manca il documento', fatta: true },
+  { titolo: 'Affitto dell\'ufficio', sotto: '26/11 · Spese per immobili · ogni mese', imp: 850, anno: 2026, soldi: ['Scaduto', 'rosso'] },
+];
+const PARTI = () => [
+  ['sintesi', 'Sintesi', S.voce.quietanza === 'attesa' ? 'Mancano 1 documento e 2 quietanze' : 'Mancano 1 documento e 1 quietanza'], ['generali', 'Dati generali', 'Dalle Impostazioni dello studio'],
+  ['altri_dati', 'Altri dati', 'Da fare'], ['altri_redditi', 'Altri redditi', 'Non mi riguarda'],
+  ['immobili', 'Immobili', S.immobili === 'fatto' ? 'Fatto' : S.immobili === 'no' ? 'Non mi riguarda' : '1 documento'],
+  ['entrate', 'Sintesi entrate', 'Fatturato 48.200,00 € · incassato 44.950,00 €'], ['spese', 'Spese personali', '4 spese · 2.566,50 €'],
+  ['f24', 'Sintesi F24', '5 pagamenti · 6.370,00 €'], ['crediti', 'Crediti imposta', 'Da fare'],
+];
+const testa = scelta => '<div class="barra"><button class="tondo" aria-label="Menu">≡</button><h1>Fiscalità</h1></div><div class="segmenti tre">' +
+  [['spese', 'Spese personali'], ['tasse', 'Pagamenti e tasse'], ['dich', 'Dichiarazione']].map(s => '<button data-parte="' + s[0] + '" class="' + (s[0] === scelta ? 'scelto' : '') + '">' + s[1] + '</button>').join('') + '</div>';
+const indietro = (titolo, dove) => '<div class="barra"><button class="tondo" data-vista="' + dove + '" aria-label="Indietro">‹</button><h1 style="font-size:20px">' + titolo + '</h1><button class="tondo" aria-label="Altre azioni">⋯</button></div>';
+const riga = v => '<div class="voce"' + (v.apre ? ' data-apri="1"' : '') + '><b>' + v.titolo + '</b><span class="imp">' + euro(v.imp) + '</span><span class="sotto">' + v.sotto + '</span><span></span>' +
+  '<span class="stati"><span class="pill ' + v.soldi[1] + '">' + v.soldi[0] + '</span>' + (v.doc ? '<span class="pill rosso">' + v.doc + '</span>' : '') + '</span></div>';
+
+function elenco() {
+  const tutte = S.parte === 'tasse' ? TASSE() : SPESE();
+  const voci = S.filtro === 'fare' ? tutte.filter(v => !v.fatta || v.doc === 'Manca la quietanza') : tutte.filter(v => v.anno === S.anno);
+  const tot = voci.reduce((a, v) => a + v.imp, 0);
+  return testa(S.parte) + '<div class="filtri"><button data-filtro="fare" class="' + (S.filtro === 'fare' ? 'scelto' : '') + '">Da fare</button>' +
+    '<button data-filtro="tutte" class="' + (S.filtro === 'tutte' ? 'scelto' : '') + '">Tutte</button>' +
+    (S.filtro === 'tutte' ? '<button data-anno="1">Anno ' + S.anno + ' ▾</button>' : '') + '<button>Categoria ▾</button></div><div class="corpo">' +
+    '<div class="gruppo"><span>' + (S.filtro === 'fare' ? 'Da fare' : 'Anno di riferimento ' + S.anno) + '</span><span>' + euro(tot) + '</span></div>' +
+    (voci.length ? voci.map(riga).join('') : '<p style="text-align:center;color:var(--tenue);margin-top:60px">Niente da fare.</p>') +
+    '</div><button class="giallo" data-vista="modulo">' + (S.parte === 'tasse' ? 'Nuovo pagamento' : 'Nuova spesa') + '</button>';
+}
+function modulo() {
+  const tasse = S.parte === 'tasse';
+  const campo = (e, v, tenue) => '<label>' + e + '</label><div class="campo"><span' + (tenue ? ' style="color:var(--tenue);font-weight:600"' : '') + '>' + v + '</span></div>';
+  return indietro(tasse ? 'Nuovo pagamento' : 'Nuova spesa', 'elenco') + '<div class="corpo foglio" style="border-radius:0;padding-top:0">' +
+    campo('Categoria', (tasse ? 'IMU' : 'Assicurazioni') + ' ▾') +
+    '<div class="due"><div>' + campo('Anno di riferimento', '2026') + '</div><div>' + campo('Tipologia', tasse ? 'IMU saldo ▾' : 'Polizza del furgone') + '</div></div>' +
+    campo('Descrizione', tasse ? 'IMU · IMU saldo · 2026' : 'Assicurazioni · Polizza del furgone · 2026', true) +
+    campo('Importo', '310,00 €') +
+    '<div class="due"><div>' + campo('Data documento', '01/12/2026') + '</div><div><label>Documento</label><button class="bordo" style="width:100%;min-height:52px">Allega</button></div></div>' +
+    '<div class="due"><div>' + campo('Scadenza', '16/12/2026') + '</div><div>' + campo('Scadenza periodica', 'Ogni anno ▾') + '</div></div>' +
+    '<div class="due"><div>' + campo('Data pagamento', 'non pagata', true) + '</div><div><label>Quietanza</label><button class="bordo" style="width:100%;min-height:52px">Allega</button></div></div>' +
+    '<div class="spunta" style="margin-top:8px"><span style="flex:1">Altro</span><span style="color:var(--tenue)">promemoria, dati per pagare, note ›</span></div>' +
+    '</div><button class="giallo" data-vista="elenco">Salva</button>';
+}
+function scheda() {
+  const v = S.voce;
+  const soldi = v.pagata ? ['Pagato il 30/11', 'verde'] : ['Scaduto', 'rosso'];
+  const giallo = !v.pagata ? ['paga', 'Segna pagata'] : v.quietanza === 'attesa' ? ['quietanza', 'Allega la quietanza'] : null;
+  return indietro('Pagamento', 'elenco') + '<div class="corpo">' +
+    '<div class="testa-voce"><div class="grande">' + euro(v.importo) + '</div><div class="riga"><span class="pill ' + soldi[1] + '">' + soldi[0] + '</span>' +
+    (v.quietanza === 'attesa' ? '<span class="pill rosso">Manca la quietanza</span>' : '') + '</div><p>' + v.titolo + '</p><p>Scadenza 16/11/2026 · anno di riferimento 2026</p></div>' +
+    '<div class="sez"><h3>Documento<button>Allega</button></h3><div class="r"><span>F24 IVA terzo trimestre.pdf</span><span class="spazio"></span><span class="pill">Documento</span></div></div>' +
+    '<div class="sez"><h3>Pagamento</h3>' + (v.pagata ? '<div class="r"><b>' + euro(v.importo) + '</b><small>pagata il 30/11/2026</small><span class="spazio"></span><button class="bordo" data-nonpagata="1">Non è pagata</button></div>'
+      : '<div class="r"><small>Non ancora pagata</small></div>') + '</div>' +
+    '<div class="sez"><h3>Quietanza' + (v.pagata && v.quietanza !== 'arrivata' ? '<button data-giallo="quietanza">Allega</button>' : '') + '</h3>' +
+    (v.quietanza === 'attesa' ? '<div class="banda">Manca la quietanza' + (S.ricorda ? ' · promemoria il 05/12' : '') + '<div class="azioni"><button class="bordo">Rimanda</button><button class="bordo" data-nonserve="1">Non serve</button></div></div>'
+      : v.quietanza === 'arrivata' ? '<div class="r"><span>Quietanza F24.pdf</span><span class="spazio"></span><span class="pill verde">Quietanza</span></div>'
+      : '<div class="r"><small>' + (v.pagata ? 'Non serve' : 'Arriva dopo il pagamento') + '</small></div>') + '</div>' +
+    '<div class="sez"><h3>Promemoria<button>Cambia</button></h3><div class="r">7 giorni prima<span class="spazio"></span><small>' + (v.pagata ? 'non serve più' : 'già partito') + '</small></div></div>' +
+    '</div>' + (giallo ? '<button class="giallo" data-giallo="' + giallo[0] + '">' + giallo[1] + '</button>' : '') +
+    '<div class="avviso' + (S.avviso ? ' aperto' : '') + '"><span>' + S.avviso + '</span></div>' +
+    '<div class="velo' + (S.foglio ? ' aperto' : '') + '"><div class="foglio"><div class="maniglia"></div><h2>Segna pagata<button class="tondo" data-chiudi="1" style="width:48px;height:48px;border-radius:50%;border:0;background:var(--carta);color:var(--testo);font-size:18px;cursor:pointer" aria-label="Chiudi">×</button></h2>' +
+    '<div class="due"><div><label>Data del pagamento</label><div class="campo">30/11/2026</div></div><div><label>Importo pagato</label><div class="campo">2.380,00 €</div></div></div>' +
+    '<div class="spunta" data-spunta="1"><span class="quadro' + (S.ricorda ? ' si' : '') + '">' + (S.ricorda ? '✓' : '') + '</span>Ricordami la quietanza fra 5 giorni</div>' +
+    '<button class="giallo" data-segna="1">Segna pagata</button></div></div>';
+}
+function dich() {
+  return testa('dich') + '<div class="filtri"><button data-anno="1" class="scelto">Redditi ' + S.anno + ' ▾</button></div><div class="corpo">' +
+    '<div class="testa-voce"><div class="grande" style="font-size:24px">Dichiarazione ' + (S.anno + 1) + ' · redditi ' + S.anno + '</div><div class="riga"><span class="pill ambra">In raccolta</span></div><p>Promemoria il 15/05/' + (S.anno + 1) + '</p></div>' +
+    '<div style="margin-top:14px">' + PARTI().map(p => '<div class="voce" data-aperta="' + p[0] + '"><b>' + p[1] + '</b><span class="imp" style="color:var(--tenue)">›</span><span class="sotto">' + p[2] + '</span></div>').join('') + '</div>' +
+    '</div><button class="giallo">Scarica documenti e riepilogo</button>';
+}
+function parte() {
+  const p = PARTI().find(x => x[0] === S.aperta);
+  let dentro;
+  if (S.aperta === 'spese') {
+    dentro = '<div class="gruppo"><span>Assicurazioni</span><span>480,00 €</span></div><div class="voce"><b>Assicurazione del furgone</b><span class="imp">480,00 €</span><span class="sotto">Documento: c\'è · quietanza: non pagata</span></div>' +
+      '<div class="gruppo"><span>Contributi e previdenza obbligatoria</span><span>1.200,00 €</span></div><div class="voce"><b>Contributi EPPI · saldo 2025</b><span class="imp">1.200,00 €</span><span class="sotto">Pagata il 29/09</span><span></span><span class="stati"><span class="pill rosso">Manca il documento</span></span></div>' +
+      '<div class="gruppo"><span>Spese sanitarie presenti in Tessera Sanitaria</span><span>36,50 €</span></div><div class="voce"><b>Farmacia</b><span class="imp">36,50 €</span><span class="sotto">Pagata il 12/11 · documento: c\'è</span></div>';
+  } else if (S.aperta === 'f24') {
+    dentro = TASSE().filter(v => v.anno === 2026).map(riga).join('');
+  } else if (S.aperta === 'entrate') {
+    dentro = '<div class="testa-voce"><div class="grande">48.200,00 €</div><p>Fatturato del 2026 · incassato 44.950,00 €</p></div>' +
+      ['Ottobre · 4 parcelle · 6.120,00 €', 'Novembre · 3 parcelle · 4.380,00 €'].map(m => '<div class="r" style="margin-top:8px">' + m + '</div>').join('');
+  } else if (S.aperta === 'sintesi') {
+    dentro = '<div class="testa-voce"><div class="grande" style="font-size:24px">In raccolta</div><p>4 spese personali · 2.566,50 €</p><p>5 pagamenti e tasse · 6.370,00 €</p><p>' + p[2] + '</p></div>' +
+      '<div class="sez"><button class="bordo" style="width:100%">Segna consegnata al commercialista</button></div>';
+  } else {
+    const st = S.immobili;
+    dentro = (S.aperta === 'generali' ? '<div class="r"><small>Nome</small><span class="spazio"></span>Studio Tecnico Esempio</div><div class="r"><small>Codice fiscale</small><span class="spazio"></span>RSSMRA70A01L840X</div><div class="r"><small>Partita IVA</small><span class="spazio"></span>01234567890</div>' : '') +
+      '<div class="filtri" style="padding-left:0">' + [['', 'Da fare'], ['fatto', 'Fatto'], ['no', 'Non mi riguarda']].map(x => '<button data-stato="' + x[0] + '" class="' + (S.aperta === 'immobili' && st === x[0] ? 'scelto' : '') + '">' + x[1] + '</button>').join('') + '</div>' +
+      '<div class="sez"><h3>Note per il commercialista</h3><div class="r" style="align-items:flex-start;min-height:96px">' + (S.aperta === 'immobili' ? 'Casa di abitazione: nessuna variazione rispetto all\'anno scorso.' : '<small>Niente scritto</small>') + '</div></div>' +
+      '<div class="sez"><h3>Documenti<button>Allega</button></h3>' + (S.aperta === 'immobili' ? '<div class="r"><span>Visura catastale.pdf</span></div>' : '<div class="r"><small>Nessun documento</small></div>') + '</div>';
+  }
+  return indietro(p[1], 'dich') + '<div class="corpo">' + dentro + '</div>';
+}
+function disegna() {
+  const v = S.vista;
+  document.getElementById('telefono').innerHTML = v === 'scheda' ? scheda() : v === 'modulo' ? modulo() : v === 'dich' ? dich() : v === 'parte' ? parte() : elenco();
+  document.querySelectorAll('.sopra [data-vista]').forEach(b => b.classList.toggle('scelto', b.dataset.vista === (v === 'parte' ? 'dich' : v)));
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('button, .voce, .spunta');
+  if (!b) return;
+  const d = b.dataset;
+  if (b.id === 'tema') { document.body.classList.toggle('scuro'); b.textContent = document.body.classList.contains('scuro') ? 'Tema chiaro' : 'Tema scuro'; return; }
+  if (d.vista) { S.vista = d.vista; S.foglio = false; S.avviso = ''; if (d.vista !== 'dich') S.parte = S.parte === 'dich' ? 'tasse' : S.parte; }
+  else if (d.parte) { if (d.parte === 'dich') S.vista = 'dich'; else { S.parte = d.parte; S.vista = 'elenco'; } }
+  else if (d.filtro) S.filtro = d.filtro;
+  else if (d.anno) S.anno = S.anno === 2026 ? 2025 : 2026;
+  else if (d.apri) { S.vista = 'scheda'; S.avviso = ''; }
+  else if (d.aperta) { S.aperta = d.aperta; S.vista = 'parte'; }
+  else if (d.stato !== undefined) S.immobili = d.stato;
+  else if (d.giallo === 'paga') S.foglio = true;
+  else if (d.giallo === 'quietanza') { S.voce.quietanza = 'arrivata'; S.avviso = 'Quietanza allegata'; }
+  else if (d.chiudi) S.foglio = false;
+  else if (d.spunta) S.ricorda = !S.ricorda;
+  else if (d.segna) { S.voce.pagata = true; S.voce.quietanza = 'attesa'; S.foglio = false; S.avviso = 'Segnata pagata: manca la quietanza'; }
+  else if (d.nonpagata) { S.voce.pagata = false; S.voce.quietanza = ''; S.avviso = 'Non è più segnata pagata'; }
+  else if (d.nonserve) { S.voce.quietanza = ''; S.avviso = ''; }
+  else return;
+  disegna();
+});
+disegna();
+</script>
+</body>
+</html>

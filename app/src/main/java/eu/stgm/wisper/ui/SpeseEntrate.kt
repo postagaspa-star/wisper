@@ -53,11 +53,12 @@ import kotlinx.coroutines.launch
 import java.time.LocalDate
 
 /*
- * Banche › Spese ed entrate (scadenziario.md): le voci dello scadenziario, tributi
- * compresi (prima stavano in "Tributi"). Si apre su quello che resta da fare; le pillole
- * filtrano, i gruppi dicono cosa è scaduto, cosa scade in settimana e cosa più avanti.
- * Soldi e documenti sono due stati: la pillola dei documenti compare solo quando mancano.
- * Le regole sono in rapportino/Scadenze.kt ([RegoleScadenze]).
+ * Banche › Entrate attese (scadenziario.md, poi fiscalita.md): le voci in entrata dello
+ * scadenziario. Fino alla 1.6.0 qui c'erano anche le spese e i tributi ("Spese ed
+ * entrate"): ora stanno in Fiscalità (ui/Fiscalita.kt). Si apre su quello che resta da
+ * fare; le pillole filtrano, i gruppi dicono cosa è scaduto, cosa scade in settimana e
+ * cosa più avanti. Soldi e documenti sono due stati: la pillola dei documenti compare solo
+ * quando mancano. Le regole sono in rapportino/Scadenze.kt ([RegoleScadenze]).
  */
 
 /** Dove si era rimasti nell'elenco: resta quando si apre una voce e si torna indietro. */
@@ -129,13 +130,14 @@ private fun <T> PilloleScorrevoli(opzioni: List<Pair<T, String>>, scelta: T, onS
 }
 
 
+/** Banche › Entrate attese: le voci in entrata (senza sezione). Spese e tasse stanno in Fiscalità. */
 @Composable
-internal fun PaginaSpeseEntrate(dati: Dati, nav: Navigatore, scrive: Boolean) {
+internal fun PaginaEntrateAttese(dati: Dati, nav: Navigatore, scrive: Boolean) {
     val c = W.colori
     val avvisi = LocalAvvisi.current
     val scope = rememberCoroutineScope()
     var giro by remember { mutableIntStateOf(0) }
-    val filtro = RicordoVoci.filtro
+    val filtro = RegoleScadenze.filtroEntrate(RicordoVoci.filtro)
     var cerca by remember { mutableStateOf(RicordoVoci.cerca) }
     // La ricerca parte quando si smette di scrivere, non a ogni lettera.
     var cercato by remember { mutableStateOf(RicordoVoci.cerca) }
@@ -145,20 +147,20 @@ internal fun PaginaSpeseEntrate(dati: Dati, nav: Navigatore, scrive: Boolean) {
         cercato = cerca
         RicordoVoci.cerca = cerca
     }
-    val lettura = rememberLettura(filtro to cercato, giro + RicordoBanche.giro * 1000) { dati.fase4.scadenze.elenco(filtro.segmento, cercato) }
+    val lettura = rememberLettura(filtro to cercato, giro + RicordoBanche.giro * 1000) { dati.fase4.scadenze.entrate(filtro.segmento, cercato) }
     LaunchedEffect(lettura) { (lettura as? Lettura.Pronta)?.let { RicordoVoci.conteggi = it.dato.conteggi } }
     // I gruppi lunghi (Più avanti, Chiuse) aperti per intero con "Mostra le altre".
     var interi by remember(filtro, cercato) { mutableStateOf(emptySet<String>()) }
 
-    PilloleScorrevoli(RegoleScadenze.pillole(RicordoVoci.conteggi, filtro), filtro, { RicordoVoci.filtro = it }, Modifier.bersaglio("filtri-voci"))
-    CampoCerca(cerca, { cerca = it }, "Cerca una voce")
+    PilloleScorrevoli(RegoleScadenze.pilloleEntrate(RicordoVoci.conteggi), filtro, { RicordoVoci.filtro = it }, Modifier.bersaglio("filtri-voci"))
+    CampoCerca(cerca, { cerca = it }, "Cerca un'entrata")
     when (lettura) {
         is Lettura.InCorso -> { Segnaposto(80.dp); Segnaposto(200.dp) }
         is Lettura.Errore -> SchedaErrore(lettura.messaggio) { giro++ }
         is Lettura.Pronta -> {
             val oggi = dataDi(lettura.dato.oggi) ?: LocalDate.now()
             val gruppi = RegoleScadenze.gruppi(lettura.dato.voci, oggi)
-            if (gruppi.isEmpty()) Scheda(orizzontale = 18.dp, verticale = 16.dp) { RigaCalma(if (cercato.isNotBlank()) "Niente con «$cercato»." else RegoleScadenze.vuoto(filtro)) }
+            if (gruppi.isEmpty()) Scheda(orizzontale = 18.dp, verticale = 16.dp) { RigaCalma(if (cercato.isNotBlank()) "Niente con «$cercato»." else RegoleScadenze.vuotoEntrate(filtro)) }
             gruppi.forEach { g ->
                 val inVista = RegoleScadenze.inVista(g.chiave, cercato.isNotBlank())
                 val corte = inVista != null && g.chiave !in interi && g.voci.size > inVista
@@ -171,7 +173,7 @@ internal fun PaginaSpeseEntrate(dati: Dati, nav: Navigatore, scrive: Boolean) {
                     voci.forEachIndexed { i, v ->
                         if (i > 0) LineaElenco()
                         RigaVoceScadenza(
-                            v, oggi, onApri = { nav.vai("banche-voce/${v.id}") },
+                            v, oggi, onApri = { nav.vai(rottaVoce(v.id, v.sezione)) },
                             onConferma = if (scrive && v.proposta && v.aperta && v.puoScrivere) ({
                                 scope.launch {
                                     dati.fase4.scadenze.conferma(v.id)

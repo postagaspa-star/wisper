@@ -70,9 +70,13 @@ import java.time.LocalDate
  * 30/11/2026 (scadenziario.md): "Tributi" diventa "Spese ed entrate" (tutte le voci,
  * tributi compresi: ui/SpeseEntrate.kt, la scheda in ui/VoceScheda.kt) e arrivano le
  * Dichiarazioni (ui/Dichiarazioni.kt). L'ordine è quello del computer.
+ *
+ * Fiscalità (fiscalita.md): le spese e le tasse hanno la loro sezione (ui/Fiscalita.kt) e
+ * la dichiarazione dei redditi sta lì. Qui restano Scadenziario · Entrate attese ·
+ * Movimenti · Conti: le entrate attese sono le voci in entrata di prima (ui/SpeseEntrate.kt).
  */
 
-enum class SegmentoBanche { SCADENZIARIO, VOCI, DICHIARAZIONI, MOVIMENTI, CONTI }
+enum class SegmentoBanche { SCADENZIARIO, ENTRATE, MOVIMENTI, CONTI }
 
 object RicordoBanche {
     var segmento by mutableStateOf(SegmentoBanche.SCADENZIARIO)
@@ -91,7 +95,6 @@ fun SchermataBanche(dati: Dati, nav: Navigatore) {
     val seg = RicordoBanche.segmento
     var menu by remember { mutableStateOf(false) }
     var nuovoMovimento by remember { mutableStateOf(false) }
-    var nuovaRaccolta by remember { mutableStateOf(false) }
     var saldo by remember { mutableStateOf(false) }
     var nuovoConto by remember { mutableStateOf(false) }
     val esporta: (String, String) -> Unit = { cosa, titolo ->
@@ -107,16 +110,15 @@ fun SchermataBanche(dati: Dati, nav: Navigatore) {
             TitoloPagina("Banche e scadenze")
             SegmentiScorrevoli(
                 listOf(
-                    SegmentoBanche.SCADENZIARIO to "Scadenziario", SegmentoBanche.VOCI to "Spese ed entrate", SegmentoBanche.DICHIARAZIONI to "Dichiarazioni",
+                    SegmentoBanche.SCADENZIARIO to "Scadenziario", SegmentoBanche.ENTRATE to "Entrate attese",
                     SegmentoBanche.MOVIMENTI to "Movimenti", SegmentoBanche.CONTI to "Conti",
                 ),
                 seg, { RicordoBanche.segmento = it },
-                bersagli = { if (it == SegmentoBanche.VOCI) "segmento-voci" else if (it == SegmentoBanche.DICHIARAZIONI) "segmento-dichiarazioni" else null },
+                bersagli = { if (it == SegmentoBanche.ENTRATE) "segmento-entrate" else null },
             )
             when (seg) {
                 SegmentoBanche.SCADENZIARIO -> PaginaScadenziario(dati, nav, scrive)
-                SegmentoBanche.VOCI -> PaginaSpeseEntrate(dati, nav, scrive)
-                SegmentoBanche.DICHIARAZIONI -> PaginaDichiarazioni(dati, nav)
+                SegmentoBanche.ENTRATE -> PaginaEntrateAttese(dati, nav, scrive)
                 SegmentoBanche.MOVIMENTI -> PaginaMovimenti(dati, scrive)
                 SegmentoBanche.CONTI -> PaginaConti(dati, scrive)
             }
@@ -124,8 +126,7 @@ fun SchermataBanche(dati: Dati, nav: Navigatore) {
         if (scrive) {
             val giallo: Pair<String, () -> Unit>? = when (seg) {
                 SegmentoBanche.MOVIMENTI -> "Nuovo movimento" to { nuovoMovimento = true }
-                SegmentoBanche.VOCI -> "Nuova voce" to { nav.vai("banche-voce-nuova") }
-                SegmentoBanche.DICHIARAZIONI -> "Nuova raccolta" to { nuovaRaccolta = true }
+                SegmentoBanche.ENTRATE -> "Nuova entrata" to { nav.vai("banche-voce-nuova") }
                 SegmentoBanche.CONTI -> "Aggiorna il saldo" to { saldo = true }
                 SegmentoBanche.SCADENZIARIO -> null
             }
@@ -143,7 +144,6 @@ fun SchermataBanche(dati: Dati, nav: Navigatore) {
         VoceMenu(Icone.scarica, "Esporta spese ed entrate", { menu = false; esporta("impegni", "Spese ed entrate") })
     }
     if (nuovoMovimento) FoglioNuovoMovimento(dati, { nuovoMovimento = false }) { nuovoMovimento = false; RicordoBanche.giro++ }
-    if (nuovaRaccolta) FoglioNuovaRaccolta(dati, { nuovaRaccolta = false }) { idRaccolta -> nuovaRaccolta = false; RicordoBanche.giro++; nav.vai("banche-dichiarazione/$idRaccolta") }
     if (saldo) FoglioAggiornaSaldo(dati, { saldo = false }) { saldo = false; RicordoBanche.giro++ }
     if (nuovoConto) FoglioConto(dati, null, { nuovoConto = false }) { nuovoConto = false; RicordoBanche.giro++ }
 }
@@ -209,8 +209,8 @@ private fun PaginaScadenziario(dati: Dati, nav: Navigatore, scrive: Boolean) {
                 onSegna = { imp, data, conto, ver -> dati.fase4.segnaIncasso(r.id, imp, data, conto, ver).map { it.first.id } }, onFatto = { giro++; RicordoFatture.giro++ })
             r.tipo == "ricevuta" && scrive -> FoglioSegnaSoldi(dati, "Segna pagato", r.titolo, r.importo ?: 0.0, false, { segna = null },
                 onSegna = { imp, data, conto, ver -> dati.fase4.segnaPagamento("ricevuta", r.id, imp, data, conto, ver).map { it.id } }, onFatto = { giro++ })
-            // 30/11/2026: un impegno è una voce di Spese ed entrate, con la sua scheda (pagamento, documenti, promemoria).
-            r.tipo == "impegno" -> { segna = null; nav.vai("banche-voce/${r.id}") }
+            // Un impegno è una voce con la sua scheda: in Fiscalità se ha una sezione (spese, tasse), qui se è un'entrata attesa.
+            r.tipo == "impegno" -> { segna = null; nav.vai(rottaVoce(r.id, r.sezione)) }
             r.tipo == "fattura" -> { segna = null; nav.vai("fattura/${r.id}") }
             r.tipo == "ricevuta" -> { segna = null; nav.vai("ricevuta/${r.id}") }
             else -> segna = null
