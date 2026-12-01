@@ -124,7 +124,8 @@ scuro, e i permessi (chi non vede Banche non vede Fiscalità). Non provato: i te
 telefono la foto come allegato, la conferma di una proposta e la notifica di una voce di Fiscalità.
 
 **Versione:** [v1.7.0](https://github.com/postagaspa-star/wisper/releases/tag/v1.7.0) (telefono codice 27, computer
-1.7.0). Accordo: [docs/gestionale/fiscalita.md](docs/gestionale/fiscalita.md).
+1.7.0), pubblicata alle 22:53; il NAS la annuncia alle app dalle 23:00. Il server 0.17.0 è sul NAS dalle 22:50. Accordo:
+[docs/gestionale/fiscalita.md](docs/gestionale/fiscalita.md).
 
 <a id="v1-6-0"></a>
 ## 30 novembre 2026 · 1.6.0, server 0.16.0 · Lo scadenziario di spese ed entrate coi documenti, la quietanza attesa, la raccolta per la dichiarazione
