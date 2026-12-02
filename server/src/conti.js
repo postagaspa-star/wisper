@@ -7,6 +7,8 @@
 'use strict';
 
 const { numero, numeroONull, normalizza, centesimi, testo, due, Rifiuto } = require('./utili');
+// 1.8.0: le righe del lavoro (invoice.md §1).
+const Righe = require('./righe');
 
 /**
  * Elettrodinamica: il cliente a cui si fattura a tariffa fissa, 30 euro l'ora,
@@ -530,8 +532,14 @@ function orePagate(r, pagaViaggioCliente) {
   return due2(numero(r.oreLavoro) + numero(r.oreExtra) + (paga ? numero(r.oreViaggio) : 0));
 }
 
-/** Quanto vale un rapportino come sorgente: compenso ore + rimborso km (+ le spese vecchie senza righe, §5.1). */
+/**
+ * Quanto vale un rapportino come sorgente: compenso ore + rimborso km (+ le spese vecchie senza righe, §5.1).
+ * 1.8.0 (invoice.md §1.8): un lavoro con le sue righe vale la somma dei loro Tot. IE.
+ */
 function importoRapportino(r) {
+  if (Array.isArray(r.righe) && r.righe.length) {
+    return centesimi(r.righe.reduce((t, x) => t + Righe.importoRiga(x), 0) + numero(r.speseSenzaRighe));
+  }
   return centesimi(numero(r.compensoOre) + numero(r.rimborsoKm) + numero(r.speseSenzaRighe) + importoIndennita(r.indennita));
 }
 
@@ -636,9 +644,54 @@ function righeRapportini(x) {
     const commessa = stessaCommessa(lista);
     const periodoDa = lista[0].data;
     const periodoA = lista[lista.length - 1].data;
-    // Ore: una riga per tariffa.
+    // 1.8.0 (invoice.md §1.8): i lavori con le righe. Le righe col codice si mettono insieme per servizio (stesso
+    // codice, nome, unita', prezzo, sconto); quelle senza codice di ore e km (i lavori di prima) seguono le regole di
+    // sempre qui sotto, per prezzo; le altre senza codice come le indennita'.
+    const conRighe = r => Array.isArray(r.righe) && r.righe.length > 0;
+    const servizi = { ore: new Map(), km: new Map(), altro: new Map() };
+    const sezioneDi = g => (g === 'km' ? 'km' : g === 'altro' ? 'altro' : 'ore');
     const perTariffa = new Map();
-    for (const r of lista) {
+    const perEuroKm = new Map();
+    for (const r of lista.filter(conRighe)) {
+      for (const x0 of r.righe) {
+        const x = Righe.completa(x0);
+        if (!(x.importo > 0)) continue;
+        if (!x.codice && x.genere !== 'altro') {
+          const mappa = x.genere === 'km' ? perEuroKm : perTariffa;
+          if (!mappa.has(x.prezzo)) mappa.set(x.prezzo, x.genere === 'km' ? { km: 0, importo: 0 } : { ore: 0, extra: 0, importo: 0 });
+          const g = mappa.get(x.prezzo);
+          if (x.genere === 'km') g.km = due2(g.km + x.quantita);
+          else {
+            g.ore = due2(g.ore + x.quantita);
+            if (x.genere === 'extra') g.extra = due2(g.extra + x.quantita);
+          }
+          g.importo = centesimi(g.importo + x.importo);
+          continue;
+        }
+        const m = servizi[sezioneDi(x.genere)];
+        const chiave = [x.codice, x.nome, x.unita, x.prezzo, x.sconto].join('\u0001');
+        if (!m.has(chiave)) m.set(chiave, []);
+        m.get(chiave).push(x);
+      }
+    }
+    const nomeListinoR = c => (typeof x.nomeServizio === 'function' && testo(c) ? testo(x.nomeServizio(c)) : '');
+    const righeDiServizio = mappa => {
+      for (const uguali of mappa.values()) {
+        const quantita = Math.round(uguali.reduce((t, i) => t + i.quantita, 0) * 10000) / 10000;
+        const importo = centesimi(uguali.reduce((t, i) => t + i.importo, 0));
+        const u = uguali[0];
+        const insieme = centesimi(quantita * u.prezzo * (1 - u.sconto / 100)) === importo;
+        for (const i of insieme ? [Object.assign({}, u, { quantita, importo })] : uguali) {
+          const nl = nomeListinoR(i.codice);
+          const descrizione = i.codice && nl && nl.toLowerCase() === i.nome.toLowerCase() ? i.nome + ' | ' + soloMese : i.nome;
+          righe.push({ tipo: 'compenso', codice: i.codice, descrizione, quantita: i.quantita, unita: i.unita, prezzo: i.prezzo, sconto: i.sconto,
+            importo: i.importo, idCommessa: commessa, periodoDa, periodoA });
+        }
+      }
+    };
+    righeDiServizio(servizi.ore);
+    // Ore: una riga per tariffa.
+    for (const r of lista.filter(r => !conRighe(r))) {
       const t = numero(r.tariffa);
       if (!perTariffa.has(t)) perTariffa.set(t, { ore: 0, extra: 0, importo: 0 });
       const g = perTariffa.get(t);
@@ -661,9 +714,9 @@ function righeRapportini(x) {
         righe.push({ tipo: 'compenso', codice, descrizione: descrizione + dettaglio, quantita: 1, unita: '', prezzo: g.importo, sconto: 0, importo: g.importo, idCommessa: commessa, periodoDa, periodoA });
       }
     }
+    righeDiServizio(servizi.km);
     // Km: una riga per euro al km.
-    const perEuroKm = new Map();
-    for (const r of lista) {
+    for (const r of lista.filter(r => !conRighe(r))) {
       if (!(numero(r.km) > 0) || !(numero(r.rimborsoKm) > 0)) continue;
       const e = numero(r.euroKm);
       if (!perEuroKm.has(e)) perEuroKm.set(e, { km: 0, importo: 0 });
@@ -685,8 +738,9 @@ function righeRapportini(x) {
     }
     // Le indennita' (1.4.0): una riga per servizio col suo codice. Le uguali (codice, nome, unita' e prezzo) nello stesso
     // mese stanno insieme e la quantita' e' la somma: tre trasferte sono una riga da 3, non tre righe da 1.
+    righeDiServizio(servizi.altro);
     const perIndennita = new Map();
-    for (const r of lista) {
+    for (const r of lista.filter(r => !conRighe(r))) {
       for (const i of righeIndennita(r, periodoDa, periodoA)) {
         const chiave = [i.codice, i.descrizione, i.unita, i.prezzo].join('\u0001');
         if (!perIndennita.has(chiave)) perIndennita.set(chiave, []);

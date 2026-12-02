@@ -86,7 +86,8 @@
     }
 
     function testataFatt(titolo, destra) {
-      return h('div', { class: 'testata alta' }, h('div', { class: 'titoli' }, h('span', { class: 'dove' }, 'Fatturazione'), h('h1', null, titolo)),
+      // 1.8.0: la voce del menu si chiama Invoice (invoice.md §2).
+      return h('div', { class: 'testata alta' }, h('div', { class: 'titoli' }, h('span', { class: 'dove' }, 'Invoice'), h('h1', null, titolo)),
         destra ? h('div', { class: 'azioni-testa' }, destra) : null);
     }
 
@@ -437,7 +438,7 @@
           modificabile() ? { testo: 'Scarta la bozza', pericolo: true, fn: () => scarta(f, () => W.vai('#fatturazione')) } : null,
         ]));
         aggiungi(corpoPagina, [
-          h('div', { class: 'indietro-riga' }, tondo('indietro', 'Torna a Fatturazione', () => W.vai('#fatturazione')), h('span', { class: 'dove' }, 'Fatturazione')),
+          h('div', { class: 'indietro-riga' }, tondo('indietro', 'Torna a Invoice', () => W.vai('#fatturazione')), h('span', { class: 'dove' }, 'Invoice')),
           h('div', { class: 'testata alta' },
             h('div', { class: 'titoli' },
               h('div', { class: 'pillole-testa' }, pillStato('Bozza'), h('span', { class: 'sotto-titolo' }, 'Rif. ' + f.riferimento + ' · non è ancora una fattura')),
@@ -475,12 +476,12 @@
           modificabile() ? h('div', { class: 'fila-azioni' },
             h('button', { type: 'button', class: 'btn', onclick: () => { righe.push({ id: null, gruppo: '', tipo: 'compenso', codice: '', descrizione: '', quantita: 1, unita: '', prezzo: 0, sconto: 0, nuova: true }); sporca = true; disegna(); } },
               icona('piu', 18, 2.6), 'Aggiungi una riga'),
-            // Da Servizi e prodotti: la riga nasce col codice, la descrizione, l'unità e il prezzo del servizio.
+            // Da Prodotti e servizi: la riga nasce col codice, la descrizione, l'unità e il prezzo del servizio.
             h('button', { type: 'button', class: 'btn', 'data-azione': 'riga-da-servizio', onclick: e => W.Servizi.scegli(e.currentTarget, s => {
               righe.push({ id: null, gruppo: '', tipo: 'compenso', codice: s.codice || '', descrizione: s.nome || '', quantita: 1, unita: radice.WisperRegoleServizi.unitaDi(s) || '',
                 prezzo: s.prezzo === null || s.prezzo === undefined ? 0 : s.prezzo, sconto: 0, nuova: true });
               sporca = true; disegna();
-            }) }, icona('libro', 18, 2.2), 'Da Servizi e prodotti')) : null);
+            }) }, icona('libro', 18, 2.2), 'Da Prodotti e servizi')) : null);
       }
 
       function rigaBozza(r, i, colonne, importoAnteprima) {
@@ -1525,7 +1526,7 @@
       const anno = M.anno;
       const sposta = d => { M.anno = anno + d; M.riep = null; W.disegnaPagina(); };
       aggiungi(pagina, [h('div', { class: 'testata alta' },
-        h('div', { class: 'titoli' }, h('span', { class: 'dove' }, 'Fatturazione'),
+        h('div', { class: 'titoli' }, h('span', { class: 'dove' }, 'Invoice'),
           h('div', { class: 'titolo-mese' }, h('h1', null, 'Riepilogo del ' + anno), tondo('indietro', 'Anno prima', () => sposta(-1)), tondo('avanti', 'Anno dopo', () => sposta(1)))),
         h('div', { class: 'azioni-testa' }, h('button', { type: 'button', class: 'btn', onclick: () => W.esporta('riepilogo', { anno, per: M.per }) }, icona('scarica', 18, 2.4), 'Esporta'))),
       fasciaRegole(), segmentiFatt('riepilogo')]);

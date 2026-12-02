@@ -388,6 +388,8 @@ module.exports = {
       r.mezzi = this.mezziPerAnagrafiche();
       r.mieiStrumenti = this.mieiStrumenti();
     }
+    // 02/12/2026 (invoice.md §1.5): le righe che ogni cliente usa, per il lavoro nuovo (anche senza rete).
+    if (this.livello('rapportini') > 0) r.clienti = this.conRigheSolite(r.clienti);
     // 12/11/2026: i km dallo studio (andata e ritorno) su progetti, commesse e clienti, per proporli nel rapportino.
     return this.conKmStudio(r);
   },
@@ -410,7 +412,8 @@ module.exports = {
     const c = this.chi();
     return this.conKmStudio({
       ok: true,
-      clienti: this.leggiClienti({ archiviati: true }).filter(s => idClienti.has(s.id)).map(s => ({ id: s.id, nome: s.nome, alias: [], gruppo: '', cliente: true, fornitore: false })),
+      clienti: this.conRigheSolite(this.leggiClienti({ archiviati: true }).filter(s => idClienti.has(s.id)))
+        .map(s => ({ id: s.id, nome: s.nome, alias: [], gruppo: '', cliente: true, fornitore: false, righeSolite: s.righeSolite })),
       commesse,
       gruppi: [],
       impostazioni,

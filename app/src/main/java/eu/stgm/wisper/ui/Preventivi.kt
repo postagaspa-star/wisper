@@ -175,7 +175,7 @@ fun SchermataPreventivi(dati: Dati, nav: Navigatore) {
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 // 1.4.0 (servizi.md §1): il listino sono i Servizi, con la loro voce nel menu.
-                PulsanteRiga("Servizi e prodotti", { nav.sezione(Sezione.SERVIZI) })
+                PulsanteRiga("Prodotti e servizi", { nav.sezione(Sezione.SERVIZI) })
                 PulsanteRiga("Contratti", { nav.vai("contratti") })
             }
             CampoCerca(RicordoPreventivi.cerca, { RicordoPreventivi.cerca = it }, "Numero, oggetto, cliente")
@@ -218,7 +218,7 @@ fun SchermataPreventivi(dati: Dati, nav: Navigatore) {
 }
 
 /** "Da un modello": un preventivo nuovo con le voci del modello, da completare nell'editor. */
-private fun usaModello(dati: Dati, nav: Navigatore, m: Preventivo, avvisi: Avvisi) {
+internal fun usaModello(dati: Dati, nav: Navigatore, m: Preventivo, avvisi: Avvisi) {
     avvisi.mostra("Preparo il preventivo…")
     ambitoPreventivi.launch {
         dati.duplicaPreventivo(m.id, comeModello = false)

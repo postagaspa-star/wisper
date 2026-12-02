@@ -24,6 +24,7 @@ const {
 const C = require('../conti');
 const passaggio = require('../passaggio');
 const Servizi = require('../servizi');
+const Righe = require('../righe');
 const { etichettaPreventivo } = require('./preventivi');
 
 const si = v => v === true || v === 1 || v === '1' || v === 'true' || v === 'SI' || v === 'si' || v === 'Sì';
@@ -275,7 +276,10 @@ module.exports = {
       const v = {
         // 06/11/2026: il numero che si vede e' quello del rapportino (la giornata), non quello del lavoro.
         tipo: 'rapportino', id: r.id, idCliente: r.id_cliente, idCommessa: testo(r.id_commessa), data: dataIso(r.data), titolo: testo(r.descrizione) || 'Rapportino ' + (testo(r.id_giornata) || r.id),
-        dettaglio, pronta: true, importo: centesimi(numero(r.compenso_ore) + numero(r.rimborso_km) + speseSenzaRighe + numero(r.importo_indennita)),
+        dettaglio, pronta: true,
+        // 1.8.0: con le righe, la somma dei loro Tot. IE (lo stesso numero che fara' la bozza).
+        importo: Righe.righeProprie(r).length ? C.importoRapportino({ righe: Righe.righeProprie(r), speseSenzaRighe })
+          : centesimi(numero(r.compenso_ore) + numero(r.rimborso_km) + speseSenzaRighe + numero(r.importo_indennita)),
         anticipazione: false, gruppo: 'rapportini:' + r.id_cliente + ':' + String(dataIso(r.data)).slice(0, 7), riga: r, speseSenzaRighe, spese: [],
       };
       elencati[r.id] = v;
@@ -502,6 +506,8 @@ module.exports = {
           speseSenzaRighe: v.speseSenzaRighe, idCommessa: testo(v.riga.id_commessa), progetto: testo(v.riga.progetto),
           // 1.4.0: le indennita' del lavoro diventano righe loro, col codice del servizio.
           indennita: Servizi.indennitaDi(v.riga),
+          // 1.8.0 (invoice.md §1.8): le righe scritte nel lavoro; quelle fatte dalle colonne (lavori di prima) no: regola di sempre.
+          righe: Righe.righeProprie(v.riga),
           // 06/11/2026: "Rapportino RAP/2026/0153 del ...": il numero del rapportino, non quello del lavoro.
           numero: testo(v.riga.id_giornata) || v.id,
         })),

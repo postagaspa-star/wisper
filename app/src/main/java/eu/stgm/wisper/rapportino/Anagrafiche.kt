@@ -70,6 +70,11 @@ data class Cliente(
      * dal computer.
      */
     val etichettaCommessa: String? = null,
+    /**
+     * 1.8.0 (invoice.md §1.5): le righe che il cliente usa di solito (senza quantità), per il lavoro nuovo anche senza rete.
+     * Null = non lette (un server o una copia di prima).
+     */
+    val righeSolite: List<RigaLavoro>? = null,
 ) {
     /** "C001 · Thiene": la citta', o l'indirizzo se la citta' non c'e' ancora (i clienti del foglio). */
     val luogo: String get() = citta.ifBlank { indirizzo }
@@ -99,6 +104,7 @@ data class Cliente(
             if (portale) put("portale", true)
             if (kmStudio != null) put("kmStudio", kmStudio)
             if (etichettaCommessa != null) put("etichettaCommessa", etichettaCommessa)
+            righeSolite?.let { l -> put("righeSolite", JSONArray().apply { l.forEach { put(it.aJson()) } }) }
             if (fatturazioneLetta) {
                 put("sostitutoImposta", sostitutoImposta ?: JSONObject.NULL)
                 put("pagamentoGiorni", pagamentoGiorni ?: JSONObject.NULL)
@@ -144,6 +150,7 @@ data class Cliente(
             collaboratore = c.vero("collaboratore"),
             portale = c.vero("portale"),
             etichettaCommessa = if (c.has("etichettaCommessa")) c.testo("etichettaCommessa") else null,
+            righeSolite = if (c.has("righeSolite") && !c.isNull("righeSolite")) RigaLavoro.lista(c.optJSONArray("righeSolite")) else null,
         )
     }
 }

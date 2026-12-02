@@ -189,6 +189,9 @@ class Wisper {
     if (this.pianificazione) clearInterval(this.pianificazione);
     // Fase 7: il giro del portale (avvisi, pulizie) e il secondo giro di porta.js, quello del portale.
     if (this.giroPortaleTimer) clearInterval(this.giroPortaleTimer);
+    // 1.8.0: il giro della PEC.
+    if (this.giroPecTimer) clearInterval(this.giroPecTimer);
+    if (this.giroPecPrimo) clearTimeout(this.giroPecPrimo);
     if (this.portaPortale) this.portaPortale.ferma();
     // La porta Google (porta.js): la chiamata aperta verso lo script si chiude subito.
     if (this.porta) this.porta.ferma();
@@ -543,6 +546,8 @@ for (const parte of ['anagrafiche', 'rapportini', 'file', 'accesso', 'amministra
   // salvaImpegno qui avvolge salvaImpegnoBase di banche.js.
   'scadenziario',
   // 30/11/2026: Fiscalita' (docs/gestionale/fiscalita.md): spese personali, pagamenti e tasse, la dichiarazione per anno.
-  'fiscalita']) {
+  'fiscalita',
+  // 02/12/2026: Invoice (docs/gestionale/invoice.md): le pagine con riepilogo ed elenco, le notifiche SdI, la PEC.
+  'invoice', 'pec']) {
   Object.assign(Wisper.prototype, require('./azioni/' + parte));
 }

@@ -82,18 +82,21 @@ class Visita {
 
     val passi = listOf(
         // 09/11/2026 (fai.md §5): la casa nuova. La settimana è passata in cima ai Rapportini.
-        Passo("menu", "Il menu", "Clienti, commesse, preventivi, rapportini, spese, fatture e il resto: tocca Menu, o scorri dal bordo sinistro.", false, "dashboard"),
+        // 1.8.0: fatture, preventivi e clienti stanno sotto Invoice.
+        Passo("menu", "Il menu", "Commesse, rapportini, spese, Invoice con fatture, preventivi e clienti, e il resto: tocca Menu, o scorri dal bordo sinistro.", false, "dashboard"),
         Passo("cosa-fare", "La casa", "Sulla scheda gialla c'è la cosa più importante di adesso.", false, "dashboard"),
         Passo("altre", "Da sistemare", "Le prossime cose da fare: il resto e i numeri sono in Vedi tutto.", false, "dashboard"),
         Passo("scrivi", "Cosa vuoi fare?", "Le cose che fai più spesso, a un tocco. Tocca Scrivi un rapportino.", true, "dashboard"),
         Passo("recente-0", "Per chi", "I clienti di questi giorni sono già qui. Tocca Elettrodinamica.", true, "rapportino"),
-        Passo("ore-6", "Le ore", "Tocca 6 h, poi aggiusti con più e meno.", true, "rapportino"),
+        // 1.8.0 (invoice.md §1): le ore e i km sono righe del lavoro, arrivate da sole col cliente.
+        Passo("ore-6", "Le ore", "Le ore sono una riga del lavoro: tocca 6 h, o tocca la riga per cambiarla.", true, "rapportino"),
         // 12/11/2026: i km li scrive Wisper da soli (l'ultima volta qui o la strada dallo studio); la pillola li conferma.
-        Passo("km-ultimi", "I chilometri", "Wisper scrive da solo i km dell'ultima volta qui. Tocca la pillola per confermarli.", true, "rapportino"),
+        Passo("km-ultimi", "I chilometri", "Wisper scrive da solo nella riga dei km quelli dell'ultima volta qui. Tocca la pillola per confermarli.", true, "rapportino"),
+        Passo("inserisci-articolo", "Le altre righe", "Un'indennità, un materiale, un servizio: Inserisci articolo lo prende da Prodotti e servizi, Nuova riga lo scrivi tu.", false, "rapportino"),
         Passo("totale", "Il conto", "Il totale si aggiorna mentre scrivi.", false, "rapportino"),
         Passo("scontrino", "Gli scontrini", "Fotografa lo scontrino subito, o aggiungilo dopo.", false, "rapportino"),
         // 11/11/2026: una pagina sola, niente piu' Avanti e Aggiungi al rapportino. Il rapportino del giorno può avere più lavori.
-        Passo("aggiungi", "Più lavori in un giorno", "Hai lavorato anche per un altro cliente? Aggiungi un lavoro: va nella fila in alto, con le sue ore e i suoi km.", false, "rapportino"),
+        Passo("aggiungi", "Più lavori in un giorno", "Hai lavorato anche per un altro cliente? Aggiungi un lavoro: va nella fila in alto, con le sue righe.", false, "rapportino"),
         Passo("salva-rapportino", "Salva il rapportino", "In basso ore, km e totale del giorno. Il pulsante giallo salva tutto.", false, "rapportino"),
         Passo("giorno", "Il tuo giorno", "In cima ai Rapportini vedi subito se quello di oggi è scritto.", false, "rapportini"),
         Passo("manca", "I giorni che mancano", "Un giorno senza rapportino si vede subito: toccalo per scriverlo.", false, "rapportini"),
@@ -105,7 +108,7 @@ class Visita {
         // Fase 3, come i passi nuovi del computer (pc/ui/visita.js).
         Passo("nuova-spesa", "Spese", "Scontrini, trasferte e rimborsi stanno qui: una spesa comincia dalla foto dello scontrino.", false, "spese"),
         // Fase 4: Fatturazione e Banche e scadenze (fase4.md §13).
-        Passo("prepara-bozza", "Fatture", "Quello che è pronto da fatturare, per cliente: scegli le voci e prepara la bozza per il tuo programma.", false, "fatturazione"),
+        Passo("prepara-bozza", "Invoice", "Quello che è pronto da fatturare, per cliente: scegli le voci e prepara la bozza. Vendite, acquisti e preventivi sono sotto Invoice, nel menu.", false, "fatturazione"),
         Passo("scadenziario", "Banche", "Quando entrano ed escono i soldi: tocca una scadenza per segnare l'incasso, anche in parte.", false, "banche"),
         // Fiscalità (fiscalita.md): spese, tasse e dichiarazione hanno la loro sezione; si insegna qui, non con frasi
         // fisse nelle sue pagine. Prende il posto del passo "Spese ed entrate" di Banche (scadenziario.md).

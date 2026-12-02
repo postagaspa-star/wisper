@@ -297,6 +297,13 @@ fun apriCollegamento(col: Collegamento?, nav: Navigatore, rapportini: List<Rappo
         }
         "calendario" -> nav.vai("calendario/" + (p["giorno"] ?: col.id).orEmpty())
         "fatturazione" -> { RicordoFatture.segmento = SegmentoFatture.DA_FATTURARE; nav.sezione(Sezione.FATTURAZIONE) }
+        // 1.8.0 (invoice.md §7): Invoice › Impostazioni ("La PEC non si legge") e le pagine di Invoice.
+        "invoice" -> when (val q = col.id.ifBlank { p["parte"].orEmpty() }) {
+            "impostazioni" -> nav.apriIn(Sezione.FATTURAZIONE, "invoice/impostazioni")
+            "preventivi" -> nav.apriIn(Sezione.PREVENTIVI, "invoice/preventivi")
+            else -> eu.stgm.wisper.rapportino.ParteInvoice.da(q)?.let { nav.apriIn(Sezione.FATTURAZIONE, "invoice/${it.codice}") }
+                ?: nav.sezione(Sezione.FATTURAZIONE)
+        }
         // Fase 4 (§15.16): fatture, ricevute, scadenziario, movimenti, impegni, conti, situazione.
         "fatture" -> { RicordoFatture.mostra(p["stato"].orEmpty(), p["pagamento"].orEmpty(), p["scadute"] == "true"); nav.sezione(Sezione.FATTURAZIONE) }
         "fattura" -> if (col.id.isNotBlank()) nav.vai("fattura/${col.id}") else nav.sezione(Sezione.FATTURAZIONE)

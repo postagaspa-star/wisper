@@ -15,7 +15,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 const assert = require('node:assert/strict');
-const { portaDevtools, chiudiEdge } = require('./edge-prova.js');
+const { portaDevtools, chiudiEdge, scriviInRiga } = require('./edge-prova.js');
 
 const arg = process.argv.slice(2);
 const opz = (n, d) => { const i = arg.indexOf(n); return i >= 0 ? arg[i + 1] : d; };
@@ -82,8 +82,9 @@ async function main() {
         const radice = [...document.querySelectorAll(${JSON.stringify(dove || '.finestra')})].pop();
         if (!radice) return 'non trovo ' + ${JSON.stringify(dove || '.finestra')};
         const c = [...radice.querySelectorAll('.campo')].find(x => x.querySelector('label') && x.querySelector('label').textContent.trim() === ${JSON.stringify(etichetta)});
-        if (!c) return 'non trovo il campo';
-        const i = c.querySelector('input, textarea, select');
+        // 1.8.0: un campo senza etichetta (Lavoro svolto, sotto il suo titolo) si trova dal suo nome.
+        const i = c ? c.querySelector('input, textarea, select') : radice.querySelector('[aria-label="${JSON.stringify(etichetta).slice(1, -1)}"]');
+        if (!i) return 'non trovo il campo';
         i.value = ${JSON.stringify(valore)};
         i.dispatchEvent(new Event('input', { bubbles: true }));
         i.dispatchEvent(new Event('change', { bubbles: true }));
@@ -290,8 +291,8 @@ async function main() {
     })()`);
     await aspetta(400);
     assert.ok(await valuta("!!document.querySelector('.finestra [data-campo=progetto] .pillola.scelta')"), 'il progetto della commessa è già scelto');
-    await clicca('4 h', '.finestra', 300);
-    await scrivi('Cosa hai fatto', 'Misure di terra di prova');
+    assert.equal(await valuta(scriviInRiga('ore', 'quantita', 4)), true, 'le ore nella riga delle ore'); await aspetta(300);
+    await scrivi('Lavoro svolto', 'Misure di terra di prova');
     await clicca('+ Strumenti usati', '.finestra', 500);
     await clicca('AT004 · Multimetro 87V', '.finestra', 600);
     testo = await testoFinestra();

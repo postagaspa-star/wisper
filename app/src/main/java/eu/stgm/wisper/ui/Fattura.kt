@@ -512,8 +512,8 @@ private fun FoglioRiga(
     val sorgenti = fattura.sorgenti.filter { it.attiva && riga.gruppo.isNotBlank() && it.gruppo == riga.gruppo }
     FoglioDalBasso(onChiudi) {
         if (scegli) {
-            // Da Servizi e prodotti: la riga prende codice, descrizione, unità e prezzo del servizio.
-            Text("Servizi e prodotti", style = Testi.titoloScheda, color = c.testo)
+            // Da Prodotti e servizi: la riga prende codice, descrizione, unità e prezzo del servizio.
+            Text("Prodotti e servizi", style = Testi.titoloScheda, color = c.testo)
             CampoCerca(cerca, { cerca = it }, "Descrizione, codice, tag")
             val voci = eu.stgm.wisper.rapportino.Servizi.perIndennita(listino, cerca)
             if (voci.isEmpty()) TestoVuoto(if (cerca.isBlank()) "Ancora nessun servizio o prodotto" else "Niente con questo nome")
@@ -538,7 +538,7 @@ private fun FoglioRiga(
             if (riga.gruppo.isBlank()) Segmenti(listOf("compenso" to "Compenso", "anticipazione" to "Spesa anticipata"), tipo, { tipo = it })
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                 CampoTesto(codice, { codice = it }, "Codice", Modifier.weight(1f).bersaglio("riga-codice"))
-                PulsanteBordo("Da Servizi e prodotti", { scegli = true }, Modifier.weight(1.4f).bersaglio("riga-da-servizio"), altezza = 56.dp)
+                PulsanteBordo("Da Prodotti e servizi", { scegli = true }, Modifier.weight(1.4f).bersaglio("riga-da-servizio"), altezza = 56.dp)
             }
             CampoTesto(descrizione, { descrizione = it }, "Descrizione", Modifier.fillMaxWidth(), righe = 2, errore = if (provato && descrizione.isBlank()) "Scrivi la descrizione" else null)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {

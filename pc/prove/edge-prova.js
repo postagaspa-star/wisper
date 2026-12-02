@@ -42,4 +42,25 @@ async function togliCartella(dir) {
   return false;
 }
 
-module.exports = { portaDevtools, chiudiEdge, togliCartella };
+/**
+ * 1.8.0 (invoice.md §1): nell'editor del rapportino le ore, la tariffa e i km sono righe del lavoro. Il JavaScript da far
+ * girare nella pagina per scrivere un campo della riga di un genere ('ore', 'km', ...) del lavoro aperto (nella finestra
+ * in cima). soloSeVuoto: non tocca un campo già scritto. Torna true, o il motivo per cui non ha potuto.
+ */
+function scriviInRiga(genere, campo, valore, soloSeVuoto) {
+  return `(() => {
+    const RR = window.WisperRegoleRighe;
+    const f = [...document.querySelectorAll('.velo .finestra')].pop() || document;
+    const tr = [...f.querySelectorAll('table.righe tbody tr')].find(t => RR.genereRiga({ unita: t.querySelector('select[data-campo=unita]').value, nome: t.querySelector('input[data-campo=nome]').value }) === ${JSON.stringify(genere)});
+    if (!tr) return 'nessuna riga di ' + ${JSON.stringify(genere)};
+    const i = tr.querySelector(${JSON.stringify('input[data-campo=' + campo + ']')});
+    if (!i) return 'la riga non ha il campo ' + ${JSON.stringify(campo)};
+    if (${soloSeVuoto ? 'true' : 'false'} && i.value) return true;
+    i.value = ${JSON.stringify(String(valore))};
+    i.dispatchEvent(new Event('input', { bubbles: true }));
+    i.dispatchEvent(new Event('change', { bubbles: true }));
+    return true;
+  })()`;
+}
+
+module.exports = { portaDevtools, chiudiEdge, togliCartella, scriviInRiga };

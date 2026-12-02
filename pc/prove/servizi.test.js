@@ -138,4 +138,12 @@ test('rapportino e riepilogo: le indennità sotto il lavoro e nel conto', () => 
   assert.ok(html.includes('<tr><td>Indennità</td><td class="n">60,00 €</td></tr>'));
   const senza = D.riepilogo([Object.assign({}, r, { indennita: [], importoIndennita: 0, totale: 180 })], ana, { nome: 'Rossi', righe: [] }, 'ottobre 2026', { conImporti: true });
   assert.ok(!senza.includes('Indennità'), 'senza indennità il foglio resta com\'era');
+  // 1.8.0 (invoice.md §1.7): una riga "altro" che non è un'indennità va sotto il lavoro senza "Indennità:", e nel conto la
+  // voce si chiama "Altre righe".
+  const altre = Object.assign({}, r, { importoIndennita: 440, totale: 620,
+    indennita: r.indennita.concat([{ codice: 'CO', descrizione: 'Collaudo', quantita: 1, unita: 'A corpo', prezzo: 380 }]) });
+  const h2 = D.riepilogo([altre], ana, { nome: 'Rossi', righe: [] }, 'ottobre 2026', { conImporti: true });
+  assert.ok(h2.includes('<div class="sotto-riga">Indennità: IND-TR Indennità di trasferta, 2 Giorni</div>'));
+  assert.ok(h2.includes('<div class="sotto-riga">CO Collaudo, 1 A corpo</div>'), 'il collaudo non si chiama indennità');
+  assert.ok(h2.includes('<tr><td>Altre righe</td><td class="n">440,00 €</td></tr>'));
 });

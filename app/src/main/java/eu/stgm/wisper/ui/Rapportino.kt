@@ -82,6 +82,7 @@ import eu.stgm.wisper.rapportino.Numeri
 import eu.stgm.wisper.rapportino.Progetto
 import eu.stgm.wisper.rapportino.ProgettoNuovo
 import eu.stgm.wisper.rapportino.RegoleProgetti
+import eu.stgm.wisper.rapportino.Righe
 import eu.stgm.wisper.rapportino.Stato
 import java.io.File
 import java.time.Instant
@@ -188,7 +189,21 @@ internal fun ColumnScope.LavoroNellaPagina(
         val kmPrima = giornata.lavori.takeWhile { it.idLocale != stato.base.idLocale }.any { it.km > 0 }
         Km.proposte(Km.Lavoro(stato.idCliente, stato.idCommessa, idProgetto), luogo, ana.commessa(stato.idCommessa)?.kmStudio, clienteScelto?.kmStudio, storico, kmPrima)
     }
-    LaunchedEffect(kmProposte.proposta, bloccato) { if (!bloccato) stato.proponiKm(kmProposte.proposta?.km) }
+    // 1.8.0 (invoice.md §1): le righe del lavoro. Un lavoro di prima senza righe le prende dai suoi campi appena si apre;
+    // in un lavoro nuovo, scelto il cliente, arrivano le sue righe solite (o ore e km), con la quantità da scrivere.
+    val attivita = remember(ana.impostazioni) { Righe.attivitaDa(ana.impostazioni) }
+    val attivitaBase = attivita.firstOrNull()?.codice.orEmpty()
+    stato.regole = regole
+    remember(stato.base.idLocale, bloccato) {
+        if (!bloccato && stato.righe == null) giornata.conRighe(stato, Righe.daCampi(stato.rapportino(), regole, costi))
+        true
+    }
+    LaunchedEffect(stato.idCliente, stato.cliente, stato.idCommessa, regole.tariffaFissa, proposta, bloccato) {
+        if (!bloccato && stato.nuovo && stato.cliente.isNotBlank()) {
+            stato.proponiRighe(Righe.proposte(clienteScelto, regole, regole.tariffaFissa ?: proposta, attivitaBase))
+        }
+    }
+    LaunchedEffect(kmProposte.proposta, bloccato, stato.giroRighe, stato.rigaKm?.id) { if (!bloccato) stato.proponiKm(kmProposte.proposta?.km) }
     // "Come il lavoro prima": l'ultimo lavoro scritto prima di questo nella fila.
     val prima = giornata.lavori.takeWhile { it.idLocale != stato.base.idLocale }.lastOrNull { it.cliente.isNotBlank() }
 
@@ -278,24 +293,41 @@ internal fun ColumnScope.LavoroNellaPagina(
             PerChiScelto(stato, regole, commesseAccese)
         }
 
-        // ---------------------------------------------------------- Il lavoro
-        TitoloGruppo("Il lavoro")
-        OreDiLavoro(stato)
-        CampoTesto(
-            stato.descrizione, { stato.descrizione = it; stato.errori = stato.errori - "descrizione" }, "Cosa hai fatto",
-            Modifier.vaiAllErrore(stato, "descrizione"), righe = 4, errore = stato.errori["descrizione"],
-        )
+        if (stato.righe != null) {
+            // ---------------------------------------------------------- 1.8.0: Lavoro svolto, poi le Righe
+            TitoloGruppo("Lavoro svolto")
+            CampoTesto(
+                stato.descrizione, { stato.descrizione = it; stato.errori = stato.errori - "descrizione" }, null,
+                Modifier.vaiAllErrore(stato, "descrizione").bersaglio("lavoro-svolto"), segnaposto = "Cosa hai fatto", righe = 4,
+                errore = stato.errori["descrizione"],
+            )
+            TitoloGruppo("Righe")
+            RigheDelLavoro(stato, regole, costi, kmProposte, attivitaBase)
 
-        // ---------------------------------------------------------- Strada e tariffa
-        TitoloGruppo(if (costi) "Strada e tariffa" else "Strada")
-        Chilometri(stato, regole, kmProposte)
-        if (costi) Tariffa(stato, regole, proposta, clienteScelto, prezzoCommessa != null)
+            // ---------------------------------------------------------- Altro
+            TitoloGruppo("Altro")
+            SpeseDelLavoro(stato, vista, dati, onScatta = { scatta() }, onGalleria = { dallaGalleria() })
+            AltroDelLavoro(stato, ana.ticketAttivo, dati, conRighe = true)
+        } else {
+            // ---------------------------------------------------------- Il lavoro (un lavoro di prima, senza righe)
+            TitoloGruppo("Il lavoro")
+            OreDiLavoro(stato)
+            CampoTesto(
+                stato.descrizione, { stato.descrizione = it; stato.errori = stato.errori - "descrizione" }, "Cosa hai fatto",
+                Modifier.vaiAllErrore(stato, "descrizione"), righe = 4, errore = stato.errori["descrizione"],
+            )
 
-        // ---------------------------------------------------------- Altro
-        TitoloGruppo("Altro")
-        ViaggioEdExtra(stato, regole)
-        SpeseDelLavoro(stato, vista, dati, onScatta = { scatta() }, onGalleria = { dallaGalleria() })
-        AltroDelLavoro(stato, ana.ticketAttivo, dati)
+            // ---------------------------------------------------------- Strada e tariffa
+            TitoloGruppo(if (costi) "Strada e tariffa" else "Strada")
+            Chilometri(stato, regole, kmProposte)
+            if (costi) Tariffa(stato, regole, proposta, clienteScelto, prezzoCommessa != null)
+
+            // ---------------------------------------------------------- Altro
+            TitoloGruppo("Altro")
+            ViaggioEdExtra(stato, regole)
+            SpeseDelLavoro(stato, vista, dati, onScatta = { scatta() }, onGalleria = { dallaGalleria() })
+            AltroDelLavoro(stato, ana.ticketAttivo, dati)
+        }
 
         // ---------------------------------------------------------- Il conto
         if (costi) {
@@ -303,6 +335,14 @@ internal fun ColumnScope.LavoroNellaPagina(
             ContoDelLavoro(r, conto, regole)
         }
     }
+
+    // "Inserisci articolo": la scelta da Prodotti e servizi; "Nuovo" apre la scheda di un servizio nuovo sopra la pagina.
+    if (stato.articoliAperti) FoglioArticoli(
+        dati, costi,
+        onScelto = { v -> stato.inserisci(Righe.daServizio(v, Righe.idNuovo(stato.righe.orEmpty()), attivitaBase, regole)) },
+        onNuovo = if (perm.modificaServizi && !dati.esempio) ({ stato.articoliAperti = false; stato.servizioNuovo = true }) else null,
+        onChiudi = { stato.articoliAperti = false },
+    )
 
     if (chiediTogli) {
         FoglioConferma(
@@ -558,7 +598,7 @@ private fun SpeseDelLavoro(stato: ModuloStato, vista: Vista?, dati: Dati, onScat
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ColumnScope.AltroDelLavoro(stato: ModuloStato, ticketAttivo: Boolean, dati: Dati) {
+private fun ColumnScope.AltroDelLavoro(stato: ModuloStato, ticketAttivo: Boolean, dati: Dati, conRighe: Boolean = false) {
     // Fase 6 (§3.9): gli strumenti usati, chiusi in una riga come la nota; aperti se il rapportino ne ha.
     val conMezzi = LocalPermessi.current.vede(eu.stgm.wisper.rapportino.Moduli.MEZZI)
     val avvisi = LocalAvvisi.current
@@ -566,6 +606,18 @@ private fun ColumnScope.AltroDelLavoro(stato: ModuloStato, ticketAttivo: Boolean
     if (ticketAttivo || stato.ticket.isNotBlank()) CampoTesto(stato.ticket, { stato.ticket = it }, "Ticket")
     if (stato.notaAperta) CampoTesto(stato.noteInterne, { stato.noteInterne = it }, "Nota per te, non va al cliente", righe = 2)
     if (conMezzi && stato.strumentiAperti) StrumentiUsati(stato, dati)
+    // 1.8.0: con le righe le ore extra e le indennità sono righe (Nuova riga, Inserisci articolo).
+    if (conRighe) {
+        val chiusi = listOfNotNull(
+            if (!stato.luogoAperto) "+ Luogo" to { stato.luogoAperto = true } else null,
+            if (!stato.notaAperta) "+ Una nota per te" to { stato.notaAperta = true } else null,
+            if (conMezzi && !stato.strumentiAperti) "+ Strumenti usati" to { stato.strumentiAperti = true; if (stato.strumenti == null) stato.strumenti = emptyList() } else null,
+        )
+        if (chiusi.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            chiusi.forEach { (testo, apri) -> Pillola(testo, false, apri, altezza = 44.dp) }
+        }
+        return
+    }
     RigheIndennita(
         stato.indennita.orEmpty(), LocalPermessi.current.costi,
         onApri = { stato.apriIndennita(it) },
@@ -593,11 +645,14 @@ private fun ColumnScope.AltroDelLavoro(stato: ModuloStato, ticketAttivo: Boolean
 private fun ContoDelLavoro(r: eu.stgm.wisper.rapportino.Rapportino, conto: eu.stgm.wisper.rapportino.Conto, regole: eu.stgm.wisper.rapportino.Regole) {
     val c = W.colori
     Scheda(verticale = 16.dp, spazio = 8.dp) {
-        val orePagate = r.oreLavoro + r.oreExtra + if (conto.pagaViaggio || regole.pagaViaggio) r.oreViaggio else 0.0
-        RigaConto("Ore · ${Numeri.ore(orePagate)} × ${Numeri.scrivi(conto.tariffa)} €", Numeri.euro(conto.compensoOre))
-        RigaConto("Km · ${Numeri.scrivi(r.km)} × ${Numeri.scrivi(conto.euroKm)} €", Numeri.euro(conto.rimborsoKm))
-        RigaConto("Spese", Numeri.euro(r.spese))
-        if (!r.indennita.isNullOrEmpty() || conto.indennita > 0) RigaConto("Indennità", Numeri.euro(conto.indennita))
+        if (r.righe != null) RigheDelConto(r, conto)
+        else {
+            val orePagate = r.oreLavoro + r.oreExtra + if (conto.pagaViaggio || regole.pagaViaggio) r.oreViaggio else 0.0
+            RigaConto("Ore · ${Numeri.ore(orePagate)} × ${Numeri.scrivi(conto.tariffa)} €", Numeri.euro(conto.compensoOre))
+            RigaConto("Km · ${Numeri.scrivi(r.km)} × ${Numeri.scrivi(conto.euroKm)} €", Numeri.euro(conto.rimborsoKm))
+            RigaConto("Spese", Numeri.euro(r.spese))
+            if (!r.indennita.isNullOrEmpty() || conto.indennita > 0) RigaConto("Indennità", Numeri.euro(conto.indennita))
+        }
         Box(Modifier.fillMaxWidth().height(1.dp).background(c.bordoScheda))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
             Text("Totale del lavoro", style = Testi.forteGrande, color = c.testo, modifier = Modifier.weight(1f))
@@ -606,9 +661,22 @@ private fun ContoDelLavoro(r: eu.stgm.wisper.rapportino.Rapportino, conto: eu.st
     }
 }
 
+/**
+ * Il conto di un lavoro con le righe (1.8.0): le ore e i km come prima (dalle righe di quel genere), poi le altre righe
+ * ("Indennità" se sono tutte indennità, se no "Altre righe", invoice.md §1.7) e le spese.
+ */
+@Composable
+private fun RigheDelConto(r: eu.stgm.wisper.rapportino.Rapportino, conto: eu.stgm.wisper.rapportino.Conto) {
+    val l = r.righe.orEmpty().filter { it.conQuantita }
+    if (r.oreTotali > 0 || conto.compensoOre > 0) RigaConto("Ore · ${Numeri.ore(r.oreTotali)}", Numeri.euro(conto.compensoOre))
+    if (r.km > 0 || conto.rimborsoKm > 0) RigaConto("Km · ${Numeri.scrivi(r.km)}", Numeri.euro(conto.rimborsoKm))
+    if (l.any { it.genere == Righe.ALTRO }) RigaConto(if (Righe.soloIndennita(l)) "Indennità" else "Altre righe", Numeri.euro(conto.indennita))
+    RigaConto("Spese", Numeri.euro(r.spese))
+}
+
 /** Dopo Salva rapportino con qualcosa che manca: la pagina scorre fino al primo campo con l'errore. */
 @OptIn(ExperimentalFoundationApi::class)
-private fun Modifier.vaiAllErrore(stato: ModuloStato, vararg campi: String): Modifier = composed {
+internal fun Modifier.vaiAllErrore(stato: ModuloStato, vararg campi: String): Modifier = composed {
     val richiesta = remember { BringIntoViewRequester() }
     var alto by remember { mutableStateOf(0) }
     // Sotto il campo resta lo spazio per l'avviso (se no copre la frase rossa).
@@ -949,15 +1017,19 @@ private fun ColumnScope.PassoRiepilogo(
         }
     }
 
-    // 1.4.0: le indennità del lavoro, in lettura (si cambiano solo da Da inviare).
-    RigheIndennita(r.indennita.orEmpty(), LocalPermessi.current.costi, onApri = null, onTogli = null)
+    // 1.8.0: le righe del lavoro, in lettura; prima della 1.8.0 le indennità (si cambiano solo da Da inviare).
+    if (r.righe != null) RigheInLettura(r.righe.filter { it.conQuantita }, LocalPermessi.current.costi)
+    else RigheIndennita(r.indennita.orEmpty(), LocalPermessi.current.costi, onApri = null, onTogli = null)
 
     if (LocalPermessi.current.costi) Scheda(verticale = 16.dp, spazio = 8.dp) {
-        val orePagate = r.oreLavoro + r.oreExtra + if (conto.pagaViaggio || regole.pagaViaggio) r.oreViaggio else 0.0
-        RigaConto("Ore · ${Numeri.ore(orePagate)} × ${Numeri.scrivi(conto.tariffa)} €", Numeri.euro(conto.compensoOre))
-        RigaConto("Km · ${Numeri.scrivi(r.km)} × ${Numeri.scrivi(conto.euroKm)} €", Numeri.euro(conto.rimborsoKm))
-        RigaConto("Spese", Numeri.euro(r.spese))
-        if (!r.indennita.isNullOrEmpty() || conto.indennita > 0) RigaConto("Indennità", Numeri.euro(conto.indennita))
+        if (r.righe != null) RigheDelConto(r, conto)
+        else {
+            val orePagate = r.oreLavoro + r.oreExtra + if (conto.pagaViaggio || regole.pagaViaggio) r.oreViaggio else 0.0
+            RigaConto("Ore · ${Numeri.ore(orePagate)} × ${Numeri.scrivi(conto.tariffa)} €", Numeri.euro(conto.compensoOre))
+            RigaConto("Km · ${Numeri.scrivi(r.km)} × ${Numeri.scrivi(conto.euroKm)} €", Numeri.euro(conto.rimborsoKm))
+            RigaConto("Spese", Numeri.euro(r.spese))
+            if (!r.indennita.isNullOrEmpty() || conto.indennita > 0) RigaConto("Indennità", Numeri.euro(conto.indennita))
+        }
         Box(Modifier.fillMaxWidth().height(1.dp).background(c.bordoScheda))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
             Text("Totale", style = Testi.forteGrande, color = c.testo, modifier = Modifier.weight(1f))

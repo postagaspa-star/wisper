@@ -2598,3 +2598,213 @@ input.corto { width: 84px; }
   .tre-riquadri { grid-template-columns: minmax(0, 1fr); }
   .campi-fisc { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* ------------------------------------------------------------ 1.8.0 Invoice (docs/gestionale/invoice.md, prototipo docs/prototipo/Invoice.html) */
+:root { --verde-pieno: #12B76A; --ambra-pieno: #F79009; --rosso-pieno: #D92D20; }
+/* Il sottomenu di Invoice nel menu laterale (§2): rientrato, con la riga a sinistra, senza colori propri. */
+.lato .voce.aperta { font-weight: 800; }
+.sotto-voci { display: flex; flex-direction: column; gap: 1px; margin: 2px 0 6px 25px; padding-left: 12px; border-left: 2px solid var(--riga); flex: none; }
+.sotto-voci.apre { animation: sotto-apri .24s ease-out; }
+@keyframes sotto-apri { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+.lato .voce-sotto {
+  display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 10px; border-radius: 10px; flex: none;
+  font-size: 14px; font-weight: 600; color: var(--testo2); text-decoration: none; white-space: nowrap; transition: background .15s;
+}
+.lato .voce-sotto:hover { background: var(--carta-sopra); }
+.lato .voce-sotto.attiva { background: var(--giallo-tenue); color: var(--testo); font-weight: 800; }
+.lato .voce-sotto .num-v {
+  margin-left: auto; min-width: 22px; height: 22px; border-radius: 11px; background: var(--testo); color: var(--fondo);
+  font-size: 12px; font-weight: 800; display: flex; align-items: center; justify-content: center; padding: 0 7px;
+}
+.lato.chiuso .sotto-voci { display: none; }
+@media (prefers-reduced-motion: reduce) { .sotto-voci, .tessera-inv, .elenco-inv tbody tr { animation: none !important; } }
+
+/* Il riepilogo (§3): tre tessere sopra, tre con la barra sotto. */
+.riepilogo-inv { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.tessera-inv { background: var(--carta); border-radius: 22px; padding: 16px 18px; min-height: 92px; display: flex; flex-direction: column; gap: 4px; min-width: 0; animation: entra .34s ease-out both; }
+.tessera-inv .et { font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: .05em; color: var(--tenue); }
+.tessera-inv .num { font-size: 26px; font-weight: 800; letter-spacing: -.02em; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tessera-inv.verde .num { color: var(--firmato); } .tessera-inv.ambra .num { color: var(--giallo-testo); } .tessera-inv.rosso .num { color: var(--rosso-testo); }
+.barra-inv { height: 8px; border-radius: 8px; background: var(--carta-sopra); overflow: hidden; margin-top: 6px; }
+.barra-inv i { display: block; height: 100%; border-radius: 8px; transition: width .6s cubic-bezier(.34, 1.56, .64, 1); }
+.tessera-inv.verde .barra-inv i { background: var(--verde-pieno); } .tessera-inv.ambra .barra-inv i { background: var(--ambra-pieno); } .tessera-inv.rosso .barra-inv i { background: var(--rosso-pieno); }
+.tessera-inv .perc { font-size: 13px; font-weight: 600; color: var(--tenue); margin-top: 2px; }
+/* I filtri: Cerca, anno, stato, Filtri (cliente o fornitore, mese). */
+.filtri-inv .btn.scelto-inv { background: var(--testo); color: var(--fondo); }
+.filtri-inv.altri { padding: 2px 0; }
+.contati-inv { font-size: 13px; color: var(--tenue); font-weight: 700; margin: 0 2px 2px; }
+.vuota-inv { color: var(--tenue); font-weight: 600; padding: 40px; text-align: center; background: var(--carta); border-radius: 22px; }
+/* L'elenco: una riga per documento, le celle sulla carta, le estremità arrotondate (come il prototipo). */
+.tabella-inv { overflow-x: auto; margin: 0 -4px; padding: 0 4px; }
+table.elenco-inv { width: 100%; border-collapse: separate; border-spacing: 0 6px; font-size: 13.5px; margin-top: -6px; }
+table.elenco-inv th { text-align: left; font-size: 12px; font-weight: 800; color: var(--tenue); text-transform: uppercase; letter-spacing: .04em; padding: 0 7px 0; white-space: nowrap; }
+table.elenco-inv th.n, table.elenco-inv td.n { text-align: right; font-variant-numeric: tabular-nums; }
+table.elenco-inv td { background: var(--carta); padding: 9px 7px; white-space: nowrap; transition: background .15s; }
+table.elenco-inv td.sogg { white-space: normal; min-width: 150px; }
+table.elenco-inv td.ogg { white-space: normal; min-width: 160px; }
+table.elenco-inv tr td:first-child { border-radius: 14px 0 0 14px; padding-left: 12px; }
+table.elenco-inv tr td:last-child { border-radius: 0 14px 14px 0; padding-right: 10px; }
+table.elenco-inv tbody tr { cursor: pointer; animation: entra .34s ease-out both; }
+table.elenco-inv tbody tr:hover td { background: var(--carta-sopra); }
+table.elenco-inv tbody tr:focus-visible { outline: none; }
+table.elenco-inv tbody tr:focus-visible td { box-shadow: inset 0 3px 0 var(--fuoco), inset 0 -3px 0 var(--fuoco); }
+table.elenco-inv td.forte { font-weight: 800; }
+table.elenco-inv tr.spenta td { color: var(--tenue); }
+table.elenco-inv tr.spenta td.forte { font-weight: 700; }
+.etic { display: inline-block; font-size: 11px; font-weight: 800; padding: 2px 7px; border-radius: 6px; margin-left: 6px; background: var(--carta-sopra); color: var(--testo2); vertical-align: 1px; }
+.etic.pa { background: var(--inviato-fondo); color: var(--inviato); }
+.busta { color: var(--firmato); font-weight: 700; font-size: 13px; }
+/* Il codice SdI tondo: verde, giallo, rosso (il colore lo manda il server); senza colore si legge lo stesso. */
+.sdi-tondo {
+  display: inline-flex; align-items: center; justify-content: center; min-width: 40px; height: 28px; border-radius: 999px; border: 0; padding: 0 10px;
+  font-size: 12px; font-weight: 800; white-space: nowrap; background: var(--carta-sopra); color: var(--testo2); flex: none;
+}
+button.sdi-tondo { cursor: pointer; }
+button.sdi-tondo:hover { filter: brightness(.96); }
+.sdi-tondo.verde { background: var(--firmato-fondo); color: var(--firmato); }
+.sdi-tondo.giallo { background: var(--giallo-tenue); color: var(--giallo-testo); }
+.sdi-tondo.rosso { background: var(--rosso-fondo); color: var(--rosso-testo); }
+.sdi-tondo.vuoto { min-width: 28px; }
+table.elenco-inv td .sdi-tondo { background: var(--scheda); }
+table.elenco-inv td .sdi-tondo.verde { background: var(--firmato-fondo); } table.elenco-inv td .sdi-tondo.giallo { background: var(--giallo-tenue); } table.elenco-inv td .sdi-tondo.rosso { background: var(--rosso-fondo); }
+/* La finestra delle notifiche e la legenda (§4.2, §4.3). */
+.finestra.finestra-sdi { width: 600px; }
+.eventi-sdi { display: flex; flex-direction: column; }
+.evento-sdi { display: flex; gap: 12px; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--riga); font-size: 15px; }
+.evento-sdi:last-child { border-bottom: none; }
+.evento-sdi .testo { flex: 1; min-width: 0; }
+.evento-sdi .quando { color: var(--tenue); font-size: 13px; font-weight: 700; white-space: nowrap; }
+.legenda-sdi h3 { font-size: 15px; font-weight: 800; margin: 14px 0 8px; }
+.legenda-sdi h3:first-child { margin-top: 0; }
+.legenda-sdi p { margin: 0 0 8px; font-size: 14px; line-height: 1.45; display: flex; gap: 10px; align-items: baseline; }
+.legenda-sdi p .sdi-tondo { height: 24px; min-width: 70px; }
+
+/* Impostazioni (§6): tre schede. */
+.scheda-inv { display: flex; flex-direction: column; gap: 14px; }
+.scheda-inv > h2 + * { margin-top: 0; }
+.riga-interr { display: flex; align-items: center; gap: 12px; min-height: 48px; }
+.stato-pec { display: flex; align-items: center; gap: 10px; border-radius: 14px; padding: 12px 14px; font-weight: 700; }
+.stato-pec svg { stroke: currentColor; flex: none; }
+.stato-pec.ok { background: var(--firmato-fondo); color: var(--firmato); }
+.stato-pec.errore { background: var(--rosso-fondo); color: var(--rosso-testo); }
+.stato-pec.spenta { background: var(--carta-sopra); color: var(--testo2); }
+.campi-pec { gap: 14px; }
+.azioni-pec, .azioni-regole { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.scheda-inv .btn { background: var(--scheda); }
+.scheda-inv .btn:hover { background: var(--carta-sopra); }
+.scheda-inv .btn.testo { background: transparent; }
+.elenco-ateco { display: flex; flex-direction: column; gap: 8px; }
+.riga-ateco { display: grid; grid-template-columns: 150px minmax(0, 1fr) 80px 140px; gap: 10px; align-items: center; }
+.riga-ateco.testa { font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: .04em; color: var(--tenue); }
+.riga-ateco input { height: 46px; border-radius: 14px; border: 1.5px solid var(--bordo-campo); background: var(--scheda); padding: 0 14px; font-size: 15px; font-weight: 600; outline: none; width: 100%; }
+.riga-ateco input:focus { border-color: var(--fuoco); }
+.riga-ateco input:disabled { background: var(--carta); color: var(--tenue); }
+.riga-ateco .base { justify-self: start; }
+.tondi-ateco { display: flex; gap: 4px; justify-content: flex-end; }
+.tondo.invisibile { visibility: hidden; }
+.riga-ateco input.cod-ateco { font-variant-numeric: tabular-nums; }
+/* Sotto i 1500 px (un portatile col menu aperto) la colonna ATECO lascia il posto alle altre: l'attività di base si
+   vede in Impostazioni, e quella di ogni riga nel documento. */
+@media (max-width: 1499px) {
+  table.elenco-inv .c-ateco { display: none; }
+  table.elenco-inv th { padding: 0 6px; }
+  table.elenco-inv td { padding: 9px 6px; }
+  table.elenco-inv td.c-numero { white-space: normal; min-width: 92px; }
+  table.elenco-inv td.sogg { min-width: 116px; }
+  table.elenco-inv td.ogg { min-width: 118px; }
+}
+@media (max-width: 1100px) {
+  .riepilogo-inv { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .riga-ateco { grid-template-columns: 120px minmax(0, 1fr) 140px; }
+  .riga-ateco .base { display: none; }
+}
+
+/* 1.8.0: le Righe del lavoro nell'editor del rapportino (invoice.md §1, foto 1; prototipo docs/prototipo/Invoice.html). */
+.finestra.piena.editor { width: min(1680px, 100%); }
+.modulo.modulo-lavoro { max-width: none; }
+.modulo-lavoro > section:not(.sezione-righe), .modulo-lavoro > .pillole-testa { max-width: 760px; }
+.modulo-lavoro .campo textarea[data-campo="descrizione"] { min-height: 84px; }
+.tabella-righe { overflow-x: auto; margin: 0 -4px; padding: 0 4px 2px; }
+table.righe { width: 100%; border-collapse: separate; border-spacing: 0 6px; font-size: 14px; margin-top: -6px; }
+table.righe th { font-size: 12px; font-weight: 800; color: var(--tenue); text-transform: uppercase; letter-spacing: .03em; text-align: left; padding: 0 4px; white-space: nowrap; }
+table.righe th.n { text-align: right; }
+table.righe td { padding: 0 3px; vertical-align: middle; }
+table.righe input, table.righe select {
+  width: 100%; height: 40px; border: 1.5px solid var(--bordo-campo); border-radius: 10px; background: var(--scheda); color: var(--testo);
+  font-size: 14px; font-weight: 600; padding: 0 8px; outline: none; min-width: 0;
+}
+table.righe input:focus, table.righe select:focus { border-color: var(--fuoco); }
+table.righe input.n { text-align: right; font-variant-numeric: tabular-nums; }
+table.righe input.sbagliato { border-color: var(--rosso); box-shadow: 0 0 0 1px var(--rosso); }
+table.righe input.fermo { background: var(--carta-sopra); color: var(--tenue); border-color: transparent; }
+table.righe .calc { text-align: right; font-weight: 800; padding: 0 8px; white-space: nowrap; font-variant-numeric: tabular-nums; min-width: 72px; }
+table.righe .td-codice { width: 92px; }
+table.righe .td-nome { min-width: 220px; }
+table.righe .td-n { width: 76px; }
+table.righe .td-um { width: 92px; }
+table.righe .td-sconto { width: 64px; }
+table.righe .td-iva { width: 80px; }
+table.righe .td-att { width: 108px; }
+table.righe td.azioni { width: 68px; }
+table.righe select.um { min-width: 70px; }
+table.righe select.iva { min-width: 70px; }
+table.righe select.att { min-width: 92px; }
+.nome-riga { display: flex; align-items: center; gap: 2px; }
+.nome-riga input { flex: 1; min-width: 120px; }
+.azioni-riga { display: flex; align-items: center; }
+.icona-riga, .maniglia {
+  width: 32px; height: 40px; border: 0; border-radius: 10px; background: none; color: var(--tenue); padding: 0; flex: none;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.icona-riga svg, .maniglia svg { stroke: currentColor; }
+.icona-riga:hover, .maniglia:hover { background: var(--carta-sopra); color: var(--testo); }
+.maniglia { cursor: grab; }
+table.righe tr.trascinata { opacity: .45; }
+table.righe tr.sopra td { box-shadow: inset 0 3px 0 var(--fuoco); }
+.piede-righe { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.totali-righe { display: flex; gap: 20px; font-size: 15px; font-weight: 700; color: var(--testo2); white-space: nowrap; }
+.totali-righe b { font-size: 18px; font-weight: 800; color: var(--testo); font-variant-numeric: tabular-nums; margin-left: 4px; }
+.sotto-righe:empty { display: none; }
+.pillole-km { align-items: center; gap: 6px; }
+.pillole-km:empty { display: none; }
+.etichetta-km { font-size: 13px; font-weight: 700; color: var(--tenue); padding: 0 4px 0 2px; }
+.errore-righe:empty { display: none; }
+.col-riassunto .conto .rc.con-iva { color: var(--tenue); font-size: 14px; }
+.rc .rc-det { display: block; color: var(--tenue); font-size: 13px; font-weight: 600; margin-top: 1px; }
+/* La finestra Prodotti e servizi (la lente e Inserisci articolo) e la riga intera (la matita). */
+.finestra.finestra-articolo { width: 580px; }
+.finestra-articolo .cerca { flex: none; }
+.scelta-articolo { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; max-height: 52vh; overflow: auto; padding: 2px; }
+.scelta-articolo button {
+  display: flex; justify-content: space-between; align-items: center; gap: 12px; text-align: left; background: var(--carta); border: 0;
+  border-radius: 14px; padding: 10px 14px; font-size: 15px; color: var(--testo); min-height: 50px;
+}
+.scelta-articolo button:hover, .scelta-articolo button:focus-visible { background: var(--carta-sopra); }
+.scelta-articolo .nome-art { min-width: 0; overflow-wrap: anywhere; }
+.scelta-articolo small { color: var(--tenue); font-weight: 600; font-size: 13px; white-space: nowrap; }
+.campi-riga { gap: 14px; }
+.campi-riga input.fermo { background: var(--carta-sopra); color: var(--tenue); }
+.conto-riga { font-weight: 700; color: var(--testo2); font-variant-numeric: tabular-nums; }
+/* Sotto i 1800 px le righe non ci stanno fra tre colonne: il conto e il rapportino vanno sotto l'elenco dei lavori. */
+@media (max-width: 1799px) {
+  .editor-rap { grid-template-columns: 290px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
+  .editor-rap .col-elenco { grid-column: 1; grid-row: 1; }
+  .editor-rap .zona-lavoro { grid-column: 2; grid-row: 1 / span 2; }
+  .editor-rap .col-riassunto {
+    grid-column: 1; grid-row: 2; border-left: none; border-right: 1px solid var(--riga); border-top: 1px solid var(--riga);
+    background: var(--superficie-tenue); max-height: 46vh; padding: 14px 16px 16px 22px; gap: 16px;
+  }
+  .col-riassunto .conto .tot span:last-child { font-size: 22px; }
+}
+/* Sotto i 1500 px (un portatile): l'elenco dei lavori più stretto e niente colonna Attività (si cambia dalla matita). */
+@media (max-width: 1499px) {
+  .editor-rap { grid-template-columns: 240px minmax(0, 1fr); }
+  table.righe td.td-att, table.righe th.att { display: none; }
+  table.righe .td-codice { width: 74px; }
+  table.righe .td-sconto { width: 58px; }
+  table.righe .calc { min-width: 64px; padding: 0 6px; }
+}
+@media (max-width: 1100px) {
+  .editor-rap { grid-template-columns: 240px minmax(0, 1fr); }
+  .editor-rap .col-riassunto { padding: 12px 12px 14px 16px; }
+}

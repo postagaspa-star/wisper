@@ -138,6 +138,7 @@ const NASCOSTE = {
   PORTALE_INFORMATIVA_DATA: 'cambia da sola quando cambia l\'informativa',
   CAMBIO: 'si segna nella Lista di controllo',
   CONDIVISIONE_INDIRIZZO: 'dalla fase 7 i link per i clienti passano dal portale (PORTALE_INDIRIZZO)',
+  ATTIVITA_ATECO: 'si cambia in Invoice › Impostazioni (salvaAttivitaAteco)',
 };
 
 /** I limiti delle altre pagine (Sicurezza, Notifiche), controllati anche loro quando si salva. */

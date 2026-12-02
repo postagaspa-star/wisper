@@ -18,11 +18,11 @@
     progetti: { breve: 'Progetti', f: '#FFF0E6', t: '#C4320A', d: 'M4 4h16v16H4zM4 15h16M12 15v5' },
     preventivi: { breve: 'Preventivi', f: '#ECE7FF', t: '#5925DC', d: 'M7 3h7l5 5v13H7zM14 3v5h5M10 13h6M10 17h4' },
     // 1.4.0: i Servizi, col cartellino del prezzo.
-    servizi: { breve: 'Servizi e prodotti', f: '#FFE4E8', t: '#C01048', d: 'M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8zM7.5 7.5h.01' },
+    servizi: { breve: 'Prodotti e servizi', f: '#FFE4E8', t: '#C01048', d: 'M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8zM7.5 7.5h.01' },
     attivita: { breve: 'Calendario', f: '#DCE8FF', t: '#1849A9', d: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4' },
     rapportini: { breve: 'Rapportini', f: '#FFF0C2', t: '#7A5600', d: 'M9 3h6v3H9zM7 4.5H5V21h14V4.5h-2M9 14l2 2 4-4' },
     spese: { breve: 'Spese', f: '#FFE4DE', t: '#B93815', d: 'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6M9 16h3' },
-    fatturazione: { breve: 'Fatture', f: '#D9F4FA', t: '#0E7090', d: 'M6 3h12v18H6zM9 8h6M9 12h6M9 16h4' },
+    fatturazione: { breve: 'Invoice', f: '#D9F4FA', t: '#0E7090', d: 'M6 3h12v18H6zM9 8h6M9 12h6M9 16h4' },
     banche: { breve: 'Banche', f: '#DDF3EF', t: '#107569', d: 'M3 10l9-6 9 6M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18' },
     // 30/11/2026 (fiscalita.md): Fiscalità, ocra, il cerchio col per cento.
     fiscalita: { breve: 'Fiscalità', f: '#FBEFD5', t: '#8A5A00', d: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18M15.2 8.8l-6.4 6.4M9.2 8.2a1 1 0 1 0 0 2 1 1 0 0 0 0-2M14.8 13.8a1 1 0 1 0 0 2 1 1 0 0 0 0-2' },

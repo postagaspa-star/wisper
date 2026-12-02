@@ -257,6 +257,9 @@ class ServizioFase4(
     /** Lo scadenziario di spese ed entrate coi documenti (scadenziario.md): stesso trasporto, stesse regole di Banche. */
     val scadenze = ServizioScadenze(trasporto, cartella, esecutore, dopoScrittura)
 
+    /** 1.8.0 (invoice.md): le pagine di Invoice, la PEC e le attività ATECO; stesso trasporto. */
+    val invoice = ServizioInvoice(trasporto, esecutore, dopoScrittura, impostazioniCambiate)
+
     private suspend fun <T> leggi(lavoro: suspend Fase4.() -> T): Result<T> = esecutore.esegui { f.lavoro() }
     private suspend fun <T> scrivi(lavoro: suspend Fase4.() -> T): Result<T> = esecutore.esegui { f.lavoro() }.also { if (it.isSuccess) dopoScrittura() }
 

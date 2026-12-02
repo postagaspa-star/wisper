@@ -1173,6 +1173,8 @@ internal fun CampoPassword(
     errore: String? = null,
     azione: ImeAction = ImeAction.Done,
     onAzione: () -> Unit = {},
+    /** 1.8.0: il testo tenue nel campo vuoto (la PEC: "già salvata"). */
+    segnaposto: String = "",
 ) {
     val c = W.colori
     var vedi by remember { mutableStateOf(false) }
@@ -1191,7 +1193,10 @@ internal fun CampoPassword(
                         .padding(start = 16.dp, end = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Box(Modifier.weight(1f)) { campo() }
+                    Box(Modifier.weight(1f)) {
+                        if (valore.isEmpty() && segnaposto.isNotEmpty()) Text(segnaposto, style = Testi.testoGrande, color = c.moltoTenue)
+                        campo()
+                    }
                     Box(
                         Modifier.size(48.dp).clip(CircleShape).clickable { vedi = !vedi }
                             .semantics { contentDescription = if (vedi) "Nascondi la password" else "Mostra la password"; role = Role.Button },

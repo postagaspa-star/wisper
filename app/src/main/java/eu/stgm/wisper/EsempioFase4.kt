@@ -23,7 +23,11 @@ import java.time.LocalDate
  * Si può preparare una bozza, passarla al programma e segnare un incasso; il resto
  * dice che è un esempio. Niente esce dal telefono.
  */
-class EsempioFase4(private val oggi: LocalDate = LocalDate.now()) : TrasportoFase4 {
+class EsempioFase4(
+    private val oggi: LocalDate = LocalDate.now(),
+    /** I preventivi della visita come li elenca Invoice (righe dell'azione `invoice`, parte preventivi, coi `filtri`). */
+    private val preventivi: () -> List<JSONObject> = { emptyList() },
+) : TrasportoFase4 {
 
     private fun d(giorni: Long): String = oggi.plusDays(giorni).toString()
     private val esempio = "Nella visita guidata è un esempio: qui non si salva niente"
@@ -161,6 +165,12 @@ class EsempioFase4(private val oggi: LocalDate = LocalDate.now()) : TrasportoFas
                     ))
                 }
                 "situazione" -> situazione(this)
+                "invoice" -> invoice(this, p)
+                "pec" -> put("pec", JSONObject().put("acceso", true).put("indirizzo", "studio.esempio@pec.example").put("server", "imaps.pec.aruba.it").put("porta", 993)
+                    .put("fornitore", "Aruba").put("passwordSalvata", true).put("ultimoGiro", oggi.toString() + "T10:42:00").put("esito", "ok").put("errore", "")
+                    .put("nuove", 1).put("nuoveTotale", 1).put("fermoFinoA", "")
+                    .put("serverNoti", JSONArray().put(JSONObject().put("nome", "Aruba").put("server", "imaps.pec.aruba.it").put("porta", 993))
+                        .put(JSONObject().put("nome", "Legalmail").put("server", "mbox.cert.legalmail.it").put("porta", 993))))
                 "esporta" -> throw PonteServer.Rifiutato("Nella visita il file non si prepara")
                 else -> throw PonteServer.Rifiutato(esempio)
             }
@@ -168,6 +178,122 @@ class EsempioFase4(private val oggi: LocalDate = LocalDate.now()) : TrasportoFas
     }
 
     private fun ok() = JSONObject().put("ok", true).put("oggi", oggi.toString())
+
+    // ------------------------------------------------------------------ Invoice (invoice.md §3, §4)
+
+    /** PA, AZ o PF dei soggetti della visita (come etichettaSoggetto del server). */
+    private fun etichetta(idSoggetto: String): String = if (idSoggetto == "C003") "PF" else "AZ"
+
+    private fun quandoIl(data: String, ora: String) = data.take(10) + "T" + ora
+
+    private fun evento(codice: String, colore: String, quando: String, testo: String) =
+        JSONObject().put("codice", codice).put("esito", "").put("colore", colore).put("quando", quando).put("testo", testo)
+
+    private fun sdi(eventi: List<JSONObject>): JSONObject {
+        val ultimo = eventi.lastOrNull { it.testo("codice").isNotBlank() }
+        return JSONObject().put("codice", ultimo?.testo("codice").orEmpty()).put("esito", "").put("colore", ultimo?.testo("colore").orEmpty()).put("eventi", JSONArray(eventi))
+    }
+
+    private fun filtri(vararg l: String?) = JSONArray(l.filterNotNull())
+
+    /** Le fatture emesse della visita come le elenca Invoice › Vendite. */
+    private fun invoiceVendite(): List<JSONObject> = fatture.values.filter { it.testo("stato") == "emessa" }.sortedByDescending { it.testo("data") }.map { f ->
+        val k = f.getJSONObject("conti")
+        val incassato = f.numero("incassato") ?: 0.0
+        val residuo = f.numero("residuo") ?: 0.0
+        val (stato, testo) = when {
+            residuo <= 0 -> "incassata" to "Incassata"
+            f.optBoolean("scaduta") -> "scaduta" to "Scaduta"
+            incassato > 0 -> "in_parte" to "In parte"
+            else -> "da_incassare" to "Da incassare"
+        }
+        val data = f.testo("data")
+        val eventi = listOf(
+            evento("", "", quandoIl(data, "17:20:00"), "Emessa nel programma (XML importato in Wisper)"),
+            evento("RC", "verde", quandoIl(LocalDate.parse(data).plusDays(1).toString(), "09:05:00"), "Consegnata al cliente"),
+        )
+        JSONObject().put("id", f.testo("id")).put("tipo", "TD01").put("tipoNome", "Fattura").put("numero", f.testo("numero")).put("data", data)
+            .put("idSoggetto", f.testo("idCliente")).put("soggetto", f.testo("cliente")).put("etichetta", etichetta(f.testo("idCliente"))).put("ateco", "71.12.10")
+            .put("oggetto", f.testo("causale")).put("imponibile", k.numero("baseIva") ?: 0.0).put("iva", k.numero("iva") ?: 0.0).put("totale", k.numero("totale") ?: 0.0)
+            .put("fatto", incassato).put("daFare", residuo).put("stato", stato).put("statoTesto", testo)
+            .put("scadenza", f.optJSONArray("scadenze").oggetti().firstOrNull()?.testo("data").orEmpty()).put("annullata", false)
+            .put("email", JSONObject().put("il", quandoIl(data, "17:40:00"))).put("sdi", sdi(eventi))
+            .put("filtri", filtri(if (stato != "incassata") "da_incassare" else "incassate", if (stato == "scaduta") "scadute" else null))
+    }
+
+    /** Le fatture ricevute della visita come le elenca Invoice › Acquisti: la prima arrivata dalla PEC. */
+    private fun invoiceAcquisti(): List<JSONObject> = ricevute().mapIndexed { i, r ->
+        val totale = r.numero("totale") ?: 0.0
+        val imponibile = RegoleFattura.centesimi(totale / 1.22)
+        val data = r.testo("data")
+        val eventi = listOf(
+            evento("RIC", "verde", quandoIl(data, "08:12:00"), "Ricevuta dallo SDI"),
+            evento("", "", quandoIl(data, if (i == 0) "08:15:00" else "11:30:00"), if (i == 0) "Arrivata in Wisper dalla PEC" else "XML importato in Wisper"),
+        )
+        JSONObject().put("id", r.testo("id")).put("tipo", "TD01").put("tipoNome", "Fattura").put("numero", r.testo("numero")).put("data", data)
+            .put("idSoggetto", "F00${i + 1}").put("soggetto", r.testo("fornitore")).put("etichetta", "AZ").put("ateco", "").put("oggetto", r.testo("categoria"))
+            .put("imponibile", imponibile).put("iva", RegoleFattura.centesimi(totale - imponibile)).put("totale", totale)
+            .put("fatto", r.numero("pagato") ?: 0.0).put("daFare", r.numero("daPagare") ?: 0.0).put("stato", "da_pagare").put("statoTesto", "Da pagare")
+            .put("scadenza", r.optJSONArray("scadenze").oggetti().firstOrNull()?.testo("data").orEmpty()).put("annullata", false)
+            .put("arrivata", if (i == 0) "PEC" else "XML").put("email", JSONObject.NULL).put("sdi", sdi(eventi)).put("filtri", filtri("da_pagare"))
+    }
+
+    /** Le bozze e le pronte della visita come le elenca Invoice › Parcelle pro-forma (la pronta è già mandata). */
+    private fun invoiceProforma(): List<JSONObject> = fatture.values.filter { it.testo("stato") in setOf("bozza", "pronta") }.sortedByDescending { it.testo("id").toIntOrNull() ?: 0 }.map { f ->
+        val k = f.getJSONObject("conti")
+        val mandata = f.testo("stato") == "pronta"
+        val scaduta = f.optBoolean("scaduta")
+        val (stato, testo) = when {
+            scaduta -> "scaduta" to "Scaduta"
+            mandata -> "mandata" to "Mandata"
+            else -> "da_mandare" to "Da mandare"
+        }
+        JSONObject().put("id", f.testo("id")).put("tipo", "proforma").put("tipoNome", "Parcella pro-forma").put("numero", f.testo("riferimento")).put("data", f.testo("data"))
+            .put("idSoggetto", f.testo("idCliente")).put("soggetto", f.testo("cliente")).put("etichetta", etichetta(f.testo("idCliente"))).put("ateco", "71.12.10")
+            .put("oggetto", f.testo("causale")).put("imponibile", k.numero("baseIva") ?: 0.0).put("iva", k.numero("iva") ?: 0.0).put("totale", k.numero("totale") ?: 0.0)
+            .put("fatto", f.numero("incassato") ?: 0.0).put("daFare", f.numero("residuo") ?: 0.0).put("stato", stato).put("statoTesto", testo)
+            .put("scadenza", f.optJSONArray("scadenze").oggetti().firstOrNull()?.testo("data").orEmpty()).put("annullata", false)
+            .put("email", if (mandata) JSONObject().put("il", f.testo("prontaIl")) else JSONObject.NULL).put("sdi", JSONObject.NULL)
+            .put("filtri", filtri(if (mandata) "mandate" else "da_mandare"))
+    }
+
+    private fun riepilogoInvoice(righe: List<JSONObject>): JSONObject {
+        val vive = righe.filter { !it.optBoolean("annullata") }
+        fun somma(l: List<JSONObject>, campo: String) = RegoleFattura.centesimi(l.sumOf { it.numero(campo) ?: 0.0 })
+        val fatto = somma(vive, "fatto")
+        val daFare = somma(vive, "daFare")
+        val scadute = vive.filter { it.testo("stato") == "scaduta" || it.testo("stato") == "scaduto" }
+        val base = RegoleFattura.centesimi(fatto + daFare)
+        fun percento(a: Double) = if (base > 0) Math.round(a / base * 10000) / 100.0 else 0.0
+        return JSONObject().put("n", righe.size).put("totale", somma(vive, "totale")).put("imponibile", somma(vive, "imponibile")).put("iva", somma(vive, "iva"))
+            .put("fatto", fatto).put("daFare", daFare).put("scadute", somma(scadute, "daFare")).put("nScadute", scadute.size).put("base", base)
+            .put("percentuale", percento(fatto)).put("percentualeDaFare", percento(daFare)).put("percentualeScadute", percento(somma(scadute, "daFare")))
+    }
+
+    /**
+     * invoice {parte, anno?, stato?}: le quattro pagine di Invoice coi dati della visita. I preventivi li dà la visita
+     * ([preventivi], gli stessi della pagina Preventivi); il riepilogo è dell'anno intero, lo stato filtra solo l'elenco.
+     */
+    private fun invoice(o: JSONObject, p: Map<String, String>) {
+        val parte = p["parte"].orEmpty().ifBlank { "vendite" }
+        val anno = p["anno"]?.takeIf { Regex("""\d{4}""").matches(it) } ?: oggi.year.toString()
+        val (tutte, stati) = when (parte) {
+            "acquisti" -> invoiceAcquisti() to listOf("tutte" to "Tutte", "da_pagare" to "Da pagare", "pagate" to "Pagate", "scadute" to "Scadute")
+            "preventivi" -> preventivi().map { JSONObject(it.toString()) } to listOf("tutti" to "Tutti", "bozze" to "Bozze", "in_attesa" to "In attesa", "accettati" to "Accettati", "rifiutati" to "Rifiutati")
+            "proforma" -> invoiceProforma() to listOf("tutte" to "Tutte", "da_mandare" to "Da mandare", "mandate" to "Mandate", "pagate" to "Pagate")
+            else -> invoiceVendite() to listOf("tutte" to "Tutte", "da_incassare" to "Da incassare", "incassate" to "Incassate", "scadute" to "Scadute")
+        }
+        val anni = (tutte.map { it.testo("data").take(4) } + oggi.year.toString() + anno).filter { it.length == 4 }.distinct().sortedDescending()
+        val dellAnno = tutte.filter { it.testo("data").take(4) == anno }
+        val stato = p["stato"].orEmpty()
+        val righe = dellAnno.filter { r ->
+            stato.isBlank() || stato == "tutte" || stato == "tutti" || r.testo("stato") == stato ||
+                r.optJSONArray("filtri")?.let { a -> (0 until a.length()).any { a.optString(it) == stato } } == true
+        }
+        o.put("parte", parte).put("anno", anno).put("anni", JSONArray(anni)).put("riepilogo", riepilogoInvoice(dellAnno))
+            .put("stati", JSONArray(stati.map { JSONArray().put(it.first).put(it.second) }))
+            .put("righe", JSONArray(righe.map { JSONObject(it.toString()).apply { remove("filtri") } }))
+    }
 
     private fun filtra(f: JSONObject, p: Map<String, String>): Boolean = when {
         p["stato"] == "da_emettere" -> f.testo("stato") in setOf("bozza", "pronta")

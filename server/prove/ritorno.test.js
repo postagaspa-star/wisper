@@ -99,7 +99,7 @@ test('confermaXml: abbina la certa, crea la senza bozza collegando settembre, ag
     { chiave: doc(l, '1301').chiave, azione: 'nuova', categoria: 'materiale' },
     { chiave: doc(l, '45/2026').chiave, azione: 'salta' }] });
   assert.equal(r.ok, true, r.errore);
-  assert.deepEqual(r.conteggi, { abbinate: 1, nuove: 1, ricevute: 1, note: 0, esiti: 0, saltate: 1 });
+  assert.deepEqual(r.conteggi, { abbinate: 1, nuove: 1, ricevute: 1, note: 0, esiti: 0, notifiche: 0, saltate: 1 });
   const w14 = r.fatture.find(f => f.riferimento === 'W-14');
   assert.deepEqual([w14.stato, w14.numero, w14.numeroDa, w14.etichetta, w14.data, w14.statoVisto, w14.residuo], ['emessa', '46/2026', 'xml', '46/2026', '2026-10-22', 'Pagata', 0]);
   assert.equal(w14.file.nome, 'IT00000000000_00046.xml.p7m');

@@ -139,7 +139,7 @@ internal fun SchermataIndennita(dati: Dati, stato: ModuloStato, aperta: Indennit
                 ) {
                     Testata(onIndietro = { chiudi() }, chiudi = true)
                     TitoloPagina("Indennità", sopra = if (aperta.nuova) "Nuova" else null)
-                    CampoScelta("Da Servizi e prodotti", nomeServizio, vuoto = base.idServizio.isBlank() && m.descrizione.isBlank()) { scegli = true }
+                    CampoScelta("Da Prodotti e servizi", nomeServizio, vuoto = base.idServizio.isBlank() && m.descrizione.isBlank()) { scegli = true }
                     CampiServizio(dati, m, costi, perIndennita = true, conQuantita = true, titoloPrima = null, prezzoObbligatorio = costi)
                     if (!aperta.nuova) PulsanteTesto("Togli l'indennità", { chiediTogli = true }, Modifier.fillMaxWidth(), colore = c.rossoTesto)
                 }
@@ -169,7 +169,7 @@ internal fun SchermataIndennita(dati: Dati, stato: ModuloStato, aperta: Indennit
     }
 
     if (scegli) FoglioDalBasso({ scegli = false }) {
-        Text("Servizi e prodotti", style = Testi.titoloScheda, color = c.testo)
+        Text("Prodotti e servizi", style = Testi.titoloScheda, color = c.testo)
         CampoCerca(cerca, { cerca = it }, "Descrizione, codice, tag")
         val voci = Servizi.perIndennita(listino, cerca)
         if (voci.isEmpty()) TestoVuoto(if (cerca.isBlank()) "Ancora nessun servizio o prodotto" else "Niente con questo nome")

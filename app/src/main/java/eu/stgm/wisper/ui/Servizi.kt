@@ -109,7 +109,7 @@ fun SchermataServizi(dati: Dati, nav: Navigatore) {
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             Testata(onIndietro = { nav.indietro() })
-            TitoloPagina("Servizi e prodotti")
+            TitoloPagina("Prodotti e servizi")
             Segmenti(
                 listOf(false to "Tutti · ${attivi.size}", true to "Archiviati · ${fermi.size}"),
                 archiviati, { RicordoServizi.archiviati = it },
@@ -237,7 +237,7 @@ fun SchermataServizio(dati: Dati, nav: Navigatore, id: String?) {
             Testata(onIndietro = { nav.indietro() }, chiudi = true)
             TitoloPagina(
                 if (nuovo) "Nuovo" else esistente!!.nome.ifBlank { "Servizio" },
-                sopra = if (nuovo) "Servizi e prodotti" else if (esistente != null && !esistente.attivo) "Archiviato" else esistente?.codice?.ifBlank { null },
+                sopra = if (nuovo) "Prodotti e servizi" else if (esistente != null && !esistente.attivo) "Archiviato" else esistente?.codice?.ifBlank { null },
             )
             if (puo) {
                 CampiServizio(dati, m, costi, perIndennita = false, conQuantita = false, titoloPrima = "Anagrafica prodotti/servizi")

@@ -184,6 +184,9 @@ module.exports = {
       if (x.v.chiave === 'postino' && urgenti.some(u => u.oggetto === 'integrazione:postino')) continue;
       voce(settimana, { tipo: 'integrazione', gravita: 'attenzione', titolo: 'Errore: ' + x.v.nome, dettaglio: x.s.esito, collegamento: { pagina: 'integrazione', id: x.v.chiave }, oggetto: 'integrazione:' + x.v.chiave });
     }
+    // 1.8.0 (invoice.md §5): la PEC che non si legge (password cambiata, server che non risponde): gli acquisti non arrivano.
+    const pec = this.avvisoPec();
+    if (pec) voce(settimana, { tipo: 'integrazione', gravita: 'attenzione', titolo: 'La PEC non si legge', dettaglio: pec.errore, collegamento: { pagina: 'invoice', id: 'impostazioni' }, oggetto: 'integrazione:pec' });
     // Il ripristino a mano da provare (dopo PROVA_RIPRISTINO_GIORNI), solo quando c'e' gia' una copia da provare.
     const imp = this.leggiImpostazioni();
     const giorni = numero(imp.PROVA_RIPRISTINO_GIORNI) || 90;

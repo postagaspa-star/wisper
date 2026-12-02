@@ -33,6 +33,8 @@
   // 06/11/2026: il rapportino con più lavori (raggruppare, stati senza firma, invio diviso per destinatario).
   const RL = window.WisperRegoleLavori;
   const RSV = window.WisperRegoleServizi;
+  // 1.8.0 (invoice.md §1): le righe del lavoro (Codice, Prodotto o servizio, Q.tà, Unitario, Tot. IE, Tot. IC).
+  const RRi = window.WisperRegoleRighe;
   const { $, h, aggiungi, svuota, icona, tondo, iniziali, stato, avviso, lavora, finestra, conferma, apriMenu, chiudiMenu,
     campo, conSuffisso, selezione, segmenti, cerca, riga, quadrato, segnaposto } = B;
 
@@ -398,6 +400,8 @@
     Banche.daRileggere();
     // 30/11/2026: anche Fiscalità (spese, pagamenti e tasse, dichiarazione dei redditi).
     Fiscalita.daRileggere();
+    // 1.8.0: anche Invoice (vendite, acquisti, preventivi, pro-forma, la PEC).
+    Invoice.daRileggere();
     if (percorso().indexOf('fatturazione/fatture') !== 0) Fatture.M.aperta = null;
     // Fase 5: Documenti e Ticket si rileggono entrando da un'altra voce; i loro pannelli si chiudono cambiando pagina.
     const modulo5 = percorso().split('/')[0];
@@ -488,6 +492,8 @@
     if (d.hash.indexOf('#fatturazione') === 0) S.filtroFatture = f ? Object.assign({}, f) : null;
     if (d.hash.indexOf('#banche') === 0) S.filtroBanche = f ? Object.assign({}, f) : null;
     if (d.hash.indexOf('#fiscalita') === 0) S.filtroFiscalita = f ? Object.assign({}, f) : null;
+    // 1.8.0: Invoice (anno, stato, soggetto delle quattro pagine con l'elenco).
+    if (d.hash.indexOf('#invoice') === 0) S.filtroInvoice = f ? Object.assign({}, f) : null;
     if (d.hash === '#clienti' && f) S.filtriSoggetti = Object.assign({ tipo: 'clienti', testo: '', archiviati: false }, f);
     // Fase 5: una scadenza senza il permesso dei documenti (una visita di un contratto) si apre sulla pagina dove si è.
     if (c.pagina === 'scadenza' && !puo('documenti')) { Archivio.apriScadenza(c.id); return; }
@@ -572,6 +578,8 @@
     else if (nome === 'fatturazione') { const f = S.filtroFatture; S.filtroFatture = null; Fatture.vista(pagina, a1 || '', a2 || '', f); }
     else if (nome === 'banche') { const f = S.filtroBanche; S.filtroBanche = null; Banche.vista(pagina, a1 || '', f); }
     else if (nome === 'fiscalita') { const f = S.filtroFiscalita; S.filtroFiscalita = null; Fiscalita.vista(pagina, a1 || '', a2 ? decodeURIComponent(a2) : '', f); }
+    // 1.8.0 (invoice.md): Vendite, Acquisti, Preventivi, Parcelle pro-forma e Impostazioni di Invoice.
+    else if (nome === 'invoice') { const f = S.filtroInvoice; S.filtroInvoice = null; Invoice.vista(pagina, a1 || '', f); }
     else if (nome === 'amministrazione') Amministrazione.vista(pagina, a1 || '', a2 ? decodeURIComponent(a2) : '');
     else if (nome === 'preventivi') Preventivi.vista(pagina, a1 ? decodeURIComponent(a1) : '', a2 || '');
     else if (nome === 'servizi') Servizi.vista(pagina);
@@ -690,46 +698,77 @@
     const aFuoco = contenitore.contains(document.activeElement) ? document.activeElement.getAttribute('href') : null;
     const voci = svuota(contenitore);
     if (S.entrato === false && !S.esempio) { sfumaVoci(); return; }
-    const attiva = R.moduloDi(percorso());
+    const pc = percorso();
+    // 1.8.0 (invoice.md §2): Invoice al posto di Fatturazione; Preventivi, Clienti e Prodotti e servizi stanno nel suo
+    // sottomenu, che si apre quando la pagina è Invoice o una delle sue voci (e resta aperto lì).
+    const inInvoice = R.inInvoice(pc);
+    // Il gruppo si anima e si porta in vista solo quando si apre, non a ogni pagina dentro Invoice.
+    const gruppoNuovo = inInvoice && !S.invoiceAperto;
+    const sottoSua = R.sottoAttiva(pc);
+    const attiva = inInvoice ? 'fatturazione' : R.moduloDi(pc);
     const esterno = eEsterno();
+    // Col server della fase 8 i numerini arrivano già fatti con la regola sola (§8.6): S.dash.numerini {modulo: n}.
+    const numerini8 = S.dash && S.dash.numerini && typeof S.dash.numerini === 'object' ? S.dash.numerini : null;
     // Fase 8 (§9.5): le funzioni spente spariscono dal menu di tutti.
-    vociAccese().forEach(v => {
-      // Col server della fase 8 i numerini arrivano già fatti con la regola sola (§8.6): S.dash.numerini {modulo: n}.
-      const numerini8 = S.dash && S.dash.numerini && typeof S.dash.numerini === 'object' ? S.dash.numerini : null;
+    R.menuLaterale(vociAccese()).forEach(v => {
       const n0 = numerini8 && S.caricato ? Number(numerini8[v.modulo]) || 0
-        : v.modulo === 'fatturazione' && S.caricato ? clientiDaFatturare() : (v.modulo === 'documenti' || v.modulo === 'ticket') && S.caricato ? numerinoFase5(v.modulo)
+        : v.modulo === 'fatturazione' && S.caricato ? (v.senzaPagina ? 0 : clientiDaFatturare()) : (v.modulo === 'documenti' || v.modulo === 'ticket') && S.caricato ? numerinoFase5(v.modulo)
         : (v.modulo === 'persone' || v.modulo === 'mezzi' || v.modulo === 'collaboratori') && S.caricato && !esterno ? numerinoFase6(v.modulo)
           // Fase 7 (§11.1): da mandare oggi più preparati; da guardare.
           : (v.modulo === 'comunicazioni' || v.modulo === 'portale') && S.caricato ? K7.numerino(S.dash && S.dash.numeri, v.modulo)
             // Fase 8 (§8.6): i collegamenti in Errore, solo per il titolare e chi ha amministrazione 2.
             : v.modulo === 'integrazioni' && S.caricato ? Integrazioni.numerino() : 0;
       // Una regola sola (§8.6): il numerino conta le cose che aspettano te; oltre 99 "99+".
-      const n = Q8.numerino(n0);
-      const sua = attiva === v.modulo;
+      const n = Q8.numerino(v.senzaPagina && numerini8 ? 0 : n0);
+      // Su una voce del sottomenu è lei quella accesa; Invoice resta in grassetto (aperta).
+      const sua = attiva === v.modulo && !(v.sotto && sottoSua);
+      const aperta = !!v.sotto && inInvoice;
       const nomeV = window.WisperRegolePersone.nomeVoce(v, esterno);
       // Il design Fai (fai.md §6): ogni voce ha il suo colore e la sua icona.
       const fai = window.WisperRegoleCasa.VOCI_FAI[v.modulo] || {};
       aggiungi(voci, [h('a', {
-        href: '#' + v.modulo, class: 'voce' + (sua ? ' attiva' : '') + (fai.staccata ? ' staccata' : ''), 'aria-current': sua ? 'page' : null,
+        href: v.href || '#' + v.modulo, class: 'voce' + (sua ? ' attiva' : '') + (aperta ? ' aperta' : '') + (fai.staccata ? ' staccata' : ''),
+        'aria-current': sua ? 'page' : null, 'aria-expanded': v.sotto ? String(aperta) : null,
         'data-nome': nomeV, 'data-visita': 'nav-' + v.modulo,
       }, quadratinoVoce(fai), h('span', { class: 'lab' }, nomeV), n ? h('span', { class: 'num-v', 'aria-label': n + ' da guardare' }, n) : null)]);
+      if (aperta && v.sotto.length) {
+        aggiungi(voci, [h('div', { class: 'sotto-voci' + (gruppoNuovo ? ' apre' : ''), role: 'group', 'aria-label': nomeV }, v.sotto.map(s => {
+          // I numerini che Preventivi, Clienti e Servizi avevano come voci a sé restano sulla loro voce del sottomenu.
+          const ns = numerini8 && S.caricato && R.DENTRO_INVOICE.indexOf(s.chiave) >= 0 ? Q8.numerino(Number(numerini8[s.chiave]) || 0) : 0;
+          const suaS = s.chiave === sottoSua;
+          return h('a', { href: s.href, class: 'voce-sotto' + (suaS ? ' attiva' : ''), 'aria-current': suaS ? 'page' : null,
+            'data-nome': s.nome, 'data-visita': 'nav-invoice-' + s.chiave },
+          h('span', { class: 'lab' }, s.nome), ns ? h('span', { class: 'num-v', 'aria-label': ns + ' da guardare' }, ns) : null);
+        }))]);
+      }
     });
     voci.scrollTop = cima;
-    mostraVoceAttiva(voci);
     if (aFuoco) { const f = voci.querySelector('a[href="' + aFuoco + '"]'); if (f) f.focus({ preventScroll: true }); }
-    sfumaVoci();
     disegnaChi();
     disegnaCampanella();
     aggiornaStatoServer();
+    // Dopo il riquadro in basso, che la prima volta cambia l'altezza del menu.
+    mostraVoceAttiva(voci, gruppoNuovo);
+    // Il gruppo conta come aperto solo quando c'è e si è potuto misurare (prima dei permessi Invoice non c'è ancora).
+    S.invoiceAperto = inInvoice && !!voci.querySelector('.sotto-voci') && voci.clientHeight > 0;
+    sfumaVoci();
     $('#richiudi .lab').textContent = S.latoChiuso ? 'Apri il menu' : 'Richiudi il menu';
     $('#richiudi').setAttribute('data-nome', S.latoChiuso ? 'Apri il menu' : 'Richiudi il menu');
   }
 
   /** Se la pagina aperta è una voce tagliata dal bordo del menu (ci si arriva anche dalla Dashboard), il menu scorre quel poco che basta. */
-  function mostraVoceAttiva(voci) {
-    const el = voci.querySelector('.voce.attiva');
+  function mostraVoceAttiva(voci, gruppoNuovo) {
+    const c = voci.getBoundingClientRect();
+    // 1.8.0: il sottomenu di Invoice appena aperto si vede tutto (se ci sta), senza che Invoice esca dall'alto: tagliato
+    // dal bordo, su uno schermo basso non si capiva che le voci erano sette.
+    const g = gruppoNuovo && voci.querySelector('.sotto-voci');
+    if (g && g.previousElementSibling) {
+      const rg = g.getBoundingClientRect(), rp = g.previousElementSibling.getBoundingClientRect();
+      if (rg.bottom > c.bottom) voci.scrollTop += Math.max(0, Math.min(rg.bottom - c.bottom + 24, rp.top - c.top - 8));
+    }
+    const el = voci.querySelector('.voce-sotto.attiva') || voci.querySelector('.voce.attiva');
     if (!el) return;
-    const r = el.getBoundingClientRect(), c = voci.getBoundingClientRect();
+    const r = el.getBoundingClientRect();
     if (r.top < c.top) voci.scrollTop += r.top - c.top - 24;
     else if (r.bottom > c.bottom) voci.scrollTop += r.bottom - c.bottom + 24;
   }
@@ -1872,7 +1911,17 @@
     return h('div', { class: 'rc' }, h('span', null, sinistra), h('span', null, destra));
   }
 
+  /**
+   * 1.8.0 (invoice.md §1): il conto di un lavoro dalle sue righe, una per riga che conta ("Ore di lavoro · 8 Ore × 30,00 €"
+   * col suo Tot. IE), più le spese.
+   */
+  function contoDaRighe(righe, spese, noteSpese) {
+    return (righe || []).filter(RRi.conta).map(x => rigaConto([x.nome || x.codice || 'Riga', h('small', { class: 'rc-det' }, RRi.inBreve(x, C.euro, C.numero, true))], C.euro(RRi.importoRiga(x))))
+      .concat([C.num(spese) > 0 ? rigaConto('Spese' + (noteSpese ? ' · ' + noteSpese : ''), C.euro(spese)) : null]);
+  }
+
   function righeDelConto(r, regole) {
+    if (Array.isArray(r.righe) && r.righe.length) return contoDaRighe(r.righe, r.spese, r.noteSpese);
     const pagaViaggio = regole ? regole.pagaViaggio : r.pagaViaggio;
     const kmRimborsati = regole ? regole.kmRimborsati : r.kmRimborsati;
     const euroKm = regole ? regole.euroKm : r.euroKm;
@@ -2081,7 +2130,7 @@
     const inFattura = lista.filter(r => r.fattura);
     if (inFattura.length) { avviso('Il lavoro per ' + inFattura[0].cliente + ' è già in ' + inFattura[0].fattura.etichetta + ': diventa fatturato da solo quando torna l\'XML', true); return false; }
     const ok = await conferma('Fatturati fuori da Wisper?', (lista.length === 1 ? 'Il lavoro diventa fatturato' : 'I ' + lista.length + ' lavori diventano fatturati') +
-      ' senza una fattura in Wisper. Fallo solo per quelli fatturati fuori da Wisper; gli altri si fatturano da Fatturazione › Da fatturare.', 'Sì, segna fatturati');
+      ' senza una fattura in Wisper. Fallo solo per quelli fatturati fuori da Wisper; gli altri si fatturano da Invoice › Da fatturare.', 'Sì, segna fatturati');
     if (!ok) return false;
     return cambiaStato(lista, 'FATTURATO');
   }
@@ -2469,9 +2518,7 @@
 
     const m = {
       idCliente: r.idCliente, cliente: r.cliente, idCommessa: r.idCommessa, commessa: r.commessa, codiceProposto: '',
-      sceltaFatta: !!r.cliente, commessaFatta: !!esistente || !!r.idCommessa || !!r.idTicket,
-      oreLavoro: C.num(r.oreLavoro), oreExtra: C.num(r.oreExtra), oreViaggio: C.num(r.oreViaggio),
-      extraAperto: C.num(r.oreExtra) > 0, tariffaToccata: !!esistente || !!(c0 && tariffaScritta(c0.tariffa)), nuovoCliente: false,
+      sceltaFatta: !!r.cliente, commessaFatta: !!esistente || !!r.idCommessa || !!r.idTicket, nuovoCliente: false,
       // 03/11/2026 (progetti.md §4.6): il progetto della commessa, scelto (idProgetto) o nuovo (progettoNuovo, per una commessa nuova).
       idProgetto: r.idProgetto !== undefined && r.idProgetto !== null && r.idProgetto !== '' ? r.idProgetto : null, progettoNuovo: null,
     };
@@ -2497,11 +2544,7 @@
       ricerca: h('input', { type: 'search', placeholder: 'Scrivi il nome', 'aria-label': 'Cerca il cliente' }),
       nuovaCommessa: h('input', { type: 'text', placeholder: 'Come la chiami tu', 'aria-label': 'Il nome della commessa nuova' }),
       cercaProgetto: h('input', { type: 'search', placeholder: 'Cerca un progetto', 'aria-label': 'Cerca un progetto' }),
-      km: h('input', { type: 'text', inputmode: 'decimal', value: r.km !== '' && r.km !== null && r.km !== undefined && (esistente || C.num(r.km)) ? R.numeroCampo(r.km) : '' }),
-      // (kmAuto, qui sotto: il valore scritto da Wisper nel campo, finché la persona non lo cambia.)
-      // Lo zero di un lavoro già scritto (o copiato) si vede: è una tariffa, non un campo vuoto.
-      tariffa: h('input', { type: 'text', inputmode: 'decimal', value: tariffaScritta(r.tariffa) && (C.num(r.tariffa) || esistente || c0) ? R.numeroCampo(r.tariffa) : '', 'aria-label': 'Tariffa oraria' }),
-      descrizione: h('textarea', { rows: 5 }),
+      descrizione: h('textarea', { rows: 4, 'aria-label': 'Lavoro svolto', 'data-campo': 'descrizione' }),
       spese: h('input', { type: 'text', inputmode: 'decimal', value: C.num(r.spese) ? R.numeroCampo(r.spese) : '' }),
       noteSpese: h('input', { type: 'text', value: r.noteSpese || '' }),
       luogo: h('input', { type: 'text', value: r.luogo || '' }),
@@ -2510,7 +2553,6 @@
     };
     v.descrizione.value = r.descrizione || '';
     v.noteInterne.value = r.noteInterne || '';
-    let kmAuto = null;
     let commessaDellaBarra = null;
 
     const clienteScelto = () => (m.idCliente && cliente(m.idCliente)) || null;
@@ -2520,10 +2562,9 @@
     const sottoCliente = c => (c && c.tariffaFissa !== null && c.tariffaFissa !== undefined) ? 'Tariffa fissa ' + C.numero(c.tariffaFissa) + ' €/h' : 'Tariffa libera';
 
     const zonaPerChi = h('div', { class: 'fila', style: { display: 'flex', flexDirection: 'column', gap: '10px' } });
-    const zonaOre = h('div');
-    const zonaViaggio = h('div');
-    const zonaKm = h('div', { class: 'fila', style: { display: 'flex', flexDirection: 'column', gap: '10px' } });
-    const zonaTariffa = h('div');
+    // 1.8.0: le pillole dei km (Ultima volta, Dallo studio, Senza auto) stanno sotto le righe, per la riga dei km.
+    const zonaKm = h('div', { class: 'pillole pillole-km', 'data-zona': 'km' });
+    const zonaErroreRighe = h('div', { class: 'errore-righe' });
     const zonaConto = h('div', { class: 'conto-vivo' });
     const zonaAltro = h('div', { class: 'fila', style: { display: 'flex', flexDirection: 'column', gap: '14px' } });
     const campoDescrizione = h('div');
@@ -2533,16 +2574,56 @@
     const conStrumenti = puo('mezzi') && !eEsterno();
     const strumentiScelti = (r.strumenti || []).map(s => ({ idAttrezzatura: s.idAttrezzatura, confermato: !!s.confermato, nome: s.nome, codice: s.codice, scadeAllora: s.scadeAllora, statoAllora: s.statoAllora }));
     let strumentiAperti = strumentiScelti.length > 0 || !!p.verifica;
-    // 1.4.0 (servizi.md §2): le indennità del lavoro; si aggiungono con "+ Indennità", l'ultima delle pillole di Altro.
-    const indennitaScelte = (r.indennita || []).map(x => Object.assign({}, x));
     let catalogo = null;
     const zonaStrumenti = h('div', { class: 'fila', style: { display: 'flex', flexDirection: 'column', gap: '10px' } });
 
-    /** Il prezzo della commessa scelta (o l'ultima tariffa del cliente), se la tariffa non l'ha scritta la persona. */
-    function proponiTariffa() {
-      if (m.tariffaToccata) return;
-      const proposta = C.tariffaProposta(clienteScelto(), S.rapportini, commessa(m.idCommessa));
-      v.tariffa.value = proposta ? R.numeroCampo(proposta) : '';
+    /*
+     * 1.8.0 (invoice.md §1, foto 1 della richiesta): dopo Per chi e il Lavoro svolto, le Righe, "basate sui Servizi e
+     * Prodotti già esistenti"; nelle righe "tutto ciò che ha un prezzo" (ore, km, indennità): al posto delle ore coi
+     * pulsanti, della tariffa, dei km e di "+ Indennità". Un lavoro nuovo, scelto il cliente, parte dalle righe che quel
+     * cliente usa (righeSolite) con la quantità vuota; poi il prezzo delle ore segue la tariffa proposta e la quantità dei
+     * km la proposta della 1.3.3, finché la persona non le cambia.
+     */
+    const attivitaStudio = RRi.attivitaDa(S.ana.impostazioni && S.ana.impostazioni.ATTIVITA_ATECO);
+    const attivitaBase = attivitaStudio.length ? attivitaStudio[0].codice : '';
+    const righeIniziali = esistente ? RRi.righeDelLavoro(esistente)
+      : c0 ? (c0.righeTutte || c0.righe || []).map(x => Object.assign({}, x, { quantita: null, prezzoAuto: false })) : [];
+    // Le righe scritte (o copiate) non si rifanno da sole quando cambia il cliente.
+    let righeToccate = !!esistente || righeIniziali.length > 0;
+    // La riga dei km a cui Wisper ha scritto la quantità (e quale), finché la persona non la cambia.
+    let rigaKmAuto = null;
+    let kmAutoValore = null;
+    /** Le regole del lavoro per i prezzi fissi: quelle congelate se resta sullo stesso cliente e commessa (§1.4). */
+    function regoleRighe() {
+      const g = regoleAttuali();
+      const stessa = esistente && m.idCliente === esistente.idCliente && String(m.idCommessa || '').toUpperCase() === String(esistente.idCommessa || '').toUpperCase();
+      if (!stessa || esistente.euroKm === null || esistente.euroKm === undefined) return g;
+      return Object.assign({}, g, { euroKm: C.num(esistente.euroKm), maggExtra: C.num(esistente.maggExtra), pagaViaggio: esistente.pagaViaggio === true,
+        kmRimborsati: esistente.kmRimborsati !== false, tariffaFissa: g.tariffaFissa !== null && g.tariffaFissa !== undefined ? C.num(esistente.tariffa) : null });
+    }
+    const tabRighe = W.Righe.crea({
+      righe: righeIniziali, soldi: soldi(), attivita: attivitaStudio,
+      imposto: genere => RRi.prezzoImposto(genere, regoleRighe()),
+      cambiato: () => { if (errori.righe) { delete errori.righe; disegnaErroreRighe(); } aggiornaConto(); },
+      toccata: (riga, quale) => { righeToccate = true; if (riga === rigaKmAuto && quale === 'quantita') rigaKmAuto = null; },
+      sotto: zonaKm,
+    });
+
+    /**
+     * Cambiati cliente o commessa: un lavoro nuovo senza righe scritte prende quelle del cliente; il prezzo delle ore
+     * messo da Wisper segue la tariffa proposta (la commessa, o l'ultima del cliente); i prezzi fissi si rimettono.
+     */
+    function proponiRighe() {
+      if (!esistente) {
+        const tariffa = C.tariffaProposta(clienteScelto(), S.rapportini, commessa(m.idCommessa));
+        if (!righeToccate) {
+          rigaKmAuto = null;
+          tabRighe.imposta(RRi.proposte(clienteScelto(), regoleRighe(), tariffa, attivitaBase).map(x => Object.assign(x, { prezzoAuto: true })));
+        }
+        if (tariffa !== null && tariffa !== undefined) tabRighe.righe().forEach(x => { if (x.prezzoAuto && RRi.genereRiga(x) === 'ore') x.prezzo = tariffa; });
+      }
+      tabRighe.ridisegna();
+      disegnaKm();
     }
 
     function scegliCliente(c, nuovo) {
@@ -2556,13 +2637,8 @@
       m.idProgetto = null;
       m.progettoNuovo = null;
       delete errori.cliente;
-      if (!m.tariffaToccata) {
-        const proposta = C.tariffaProposta(c, S.rapportini, null);
-        v.tariffa.value = proposta ? R.numeroCampo(proposta) : '';
-      }
+      proponiRighe();
       disegnaPerChi();
-      disegnaKm();
-      disegnaTariffa();
       aggiornaConto();
     }
 
@@ -2570,7 +2646,7 @@
       svuota(zonaPerChi);
       disegnaPerChi0();
       // 12/11/2026: col progetto (o la commessa) cambia anche il posto, e i km proposti con lui.
-      if (zonaKm.isConnected || zonaKm.childNodes.length) disegnaKm();
+      disegnaKm();
       ctx.cambiato();
     }
 
@@ -2584,7 +2660,7 @@
               scegliCliente(c, x.cliente);
               m.idCommessa = conCommesse ? x.idCommessa : ''; m.commessa = conCommesse ? x.commessa : ''; m.commessaFatta = true;
               progettoDaCommessa();
-              proponiTariffa(); disegnaPerChi(); disegnaKm(); disegnaTariffa(); aggiornaConto();
+              proponiRighe(); disegnaPerChi(); aggiornaConto();
             },
           }, iniziali(x.cliente, true), h('span', { class: 'testi' }, h('b', null, x.cliente), conCommesse ? h('span', null, x.commessa || 'Senza commessa') : null))))]);
         }
@@ -2610,18 +2686,18 @@
       if (!conCommesse) return;
       const aperte = m.idCliente ? S.ana.commesse.filter(x => x.idCliente === m.idCliente && !x.modello && ((x.stato === 'APERTA' && !x.archiviata) || x.id === m.idCommessa)) : [];
       const pill = (testo, scelta, fn, attr) => h('button', Object.assign({ type: 'button', class: 'pillola' + (scelta ? ' scelta' : ''), onclick: fn }, attr || {}), testo);
-      const commessaScelta = () => { progettoDaCommessa(); proponiTariffa(); disegnaPerChi(); disegnaKm(); disegnaTariffa(); aggiornaConto(); };
+      const commessaScelta = () => { progettoDaCommessa(); proponiRighe(); disegnaPerChi(); aggiornaConto(); };
       aggiungi(zonaPerChi, [h('div', { class: 'etichetta' }, 'Commessa'),
         h('div', { class: 'pillole' },
           aperte.map(x => pill(x.id + ' · ' + x.descrizione, m.idCommessa === x.id, () => { m.idCommessa = x.id; m.commessa = x.descrizione; m.codiceProposto = ''; m.commessaFatta = true; commessaScelta(); })),
           m.commessa && !m.idCommessa ? pill(m.codiceProposto + ' · ' + m.commessa + ' (nuova)', true, () => {}) : null,
           // Con i progetti accesi un lavoro di Elettrodinamica ha sempre commessa e progetto (§4.6): niente "Senza commessa".
-          obbligatorio() ? null : pill('Senza commessa', m.commessaFatta && !m.commessa, () => { m.idCommessa = ''; m.commessa = ''; m.codiceProposto = ''; m.commessaFatta = true; disegnaPerChi(); disegnaKm(); aggiornaConto(); })),
+          obbligatorio() ? null : pill('Senza commessa', m.commessaFatta && !m.commessa, () => { m.idCommessa = ''; m.commessa = ''; m.codiceProposto = ''; m.commessaFatta = true; proponiRighe(); disegnaPerChi(); aggiornaConto(); })),
         h('div', { class: 'riga-nuova-commessa' }, h('div', { style: { flex: '1', minWidth: '0' } }, campo(null, v.nuovaCommessa)),
           h('button', { type: 'button', class: 'btn', onclick: () => {
             const n = v.nuovaCommessa.value.trim();
             if (!n) { v.nuovaCommessa.focus(); return; }
-            m.idCommessa = ''; m.commessa = n; m.codiceProposto = codiceNuovo(); m.commessaFatta = true; v.nuovaCommessa.value = ''; progettoDaCommessa(); disegnaPerChi(); disegnaKm(); aggiornaConto();
+            m.idCommessa = ''; m.commessa = n; m.codiceProposto = codiceNuovo(); m.commessaFatta = true; v.nuovaCommessa.value = ''; progettoDaCommessa(); proponiRighe(); disegnaPerChi(); aggiornaConto();
           } }, 'Commessa nuova'))]);
       if (!conProgetti) return;
       const commessaNuova = !!(m.commessa && !m.idCommessa);
@@ -2694,80 +2770,56 @@
         } });
     }
 
-    function stepper(nome, chiave, sotto) {
-      const valore = h('span', { class: 'valore' }, C.ore(m[chiave]));
-      const cambia = d => { m[chiave] = Math.max(0, Math.round((m[chiave] + d) * 2) / 2); delete errori.oreLavoro; disegnaOre(); aggiornaConto(); };
-      return h('div', { class: 'riga-stepper' },
-        h('span', { class: 'nome' }, h('b', null, nome), sotto ? h('span', { class: 'piccolo' }, sotto) : null),
-        h('span', { class: 'stepper' }, tondo('meno', 'Meno ' + nome.toLowerCase(), () => cambia(-0.5)), valore, tondo('piu', 'Più ' + nome.toLowerCase(), () => cambia(0.5))));
-    }
-
-    // 11/11/2026 (Andrea: "dai più comuni, importanti ed obbligatori"): nei rapportini veri le ore di lavoro ci sono
-    // sempre, quelle di viaggio quasi mai, le extra mai. Le ore di lavoro stanno con "Cosa hai fatto"; viaggio ed extra
-    // più sotto, con le spese.
-    function disegnaOre() {
-      const regole = regoleAttuali();
-      aggiungi(svuota(zonaOre), [
-        stepper('Ore di lavoro', 'oreLavoro'),
-        h('div', { class: 'pillole' }, [4, 6, 8].map(n => h('button', {
-          type: 'button', class: 'pillola' + (m.oreLavoro === n ? ' scelta' : ''), onclick: () => { m.oreLavoro = n; delete errori.oreLavoro; disegnaOre(); aggiornaConto(); },
-        }, C.ore(n)))),
-        errori.oreLavoro ? h('div', { class: 'campo' }, h('div', { class: 'errore' }, errori.oreLavoro)) : null]);
-      aggiungi(svuota(zonaViaggio), [
-        stepper('Viaggio', 'oreViaggio', regole.pagaViaggio ? 'pagato' : 'non pagato'),
-        m.extraAperto ? stepper('Extra', 'oreExtra', regole.maggExtra ? '+' + C.numero(regole.maggExtra) + '%' : null) : null]);
-    }
-
     /**
-     * 12/11/2026 (Manuel: i km "suggeriti in automatico"): in un lavoro nuovo il campo si riempie da solo con la proposta
-     * (regole-km.js) e la segue se cambiano cliente, commessa o progetto, finché la persona non lo cambia (o tocca una
-     * pillola). Un lavoro già salvato non cambia mai da solo.
+     * 12/11/2026 (Manuel: i km "suggeriti in automatico"): in un lavoro nuovo la quantità della riga dei km si riempie da
+     * sola con la proposta (regole-km.js) e la segue se cambiano cliente, commessa o progetto, finché la persona non la
+     * cambia (o tocca una pillola). Un lavoro già salvato non cambia mai da solo. 1.8.0: le pillole stanno sotto le righe.
      */
     function disegnaKm() {
       const pr = kmProposti(m, r.idLocale, ctx.kmPrima && ctx.kmPrima(r.idLocale));
-      if (!esistente && (v.km.value === '' || v.km.value === kmAuto)) {
-        const nuovo = pr.proposta ? R.numeroCampo(pr.proposta.km) : '';
-        if (nuovo !== v.km.value) { v.km.value = nuovo; kmAuto = nuovo || null; if (errori.km) delete errori.km; aggiornaConto(); }
+      const rk = RRi.rigaKm(tabRighe.righe());
+      if (!esistente && rk && (rk.quantita === null || (rk === rigaKmAuto && rk.quantita === kmAutoValore))) {
+        const nuovo = pr.proposta ? C.num(pr.proposta.km) : null;
+        if (nuovo !== rk.quantita) {
+          kmAutoValore = nuovo;
+          rigaKmAuto = nuovo === null ? null : rk;
+          tabRighe.quantita(rk, nuovo);
+        }
       }
-      aggiungi(svuota(zonaKm), [
-        campo('Chilometri', conSuffisso(v.km, 'km'), errori.km),
-        h('div', { class: 'pillole' },
-          pr.ultima !== null && pr.ultima !== pr.studio ? h('button', { type: 'button', class: 'pillola', 'data-km': 'ultima', onclick: () => impostaKm(pr.ultima) }, 'Ultima volta · ' + C.numero(pr.ultima) + ' km') : null,
-          pr.studio !== null ? h('button', { type: 'button', class: 'pillola', 'data-km': 'studio', onclick: () => impostaKm(pr.studio) }, 'Dallo studio · ' + C.numero(pr.studio) + ' km') : null,
-          h('button', { type: 'button', class: 'pillola', onclick: () => impostaKm(0) }, 'Senza auto'))]);
+      const ultima = pr.ultima !== null && pr.ultima !== pr.studio;
+      const studio = pr.studio !== null;
+      svuota(zonaKm);
+      if (!rk && !ultima && !studio) return;
+      aggiungi(zonaKm, [h('span', { class: 'etichetta-km' }, 'Km:'),
+        ultima ? h('button', { type: 'button', class: 'pillola piccola', 'data-km': 'ultima', onclick: () => impostaKm(pr.ultima) }, 'Ultima volta · ' + C.numero(pr.ultima) + ' km') : null,
+        studio ? h('button', { type: 'button', class: 'pillola piccola', 'data-km': 'studio', onclick: () => impostaKm(pr.studio) }, 'Dallo studio · ' + C.numero(pr.studio) + ' km') : null,
+        rk ? h('button', { type: 'button', class: 'pillola piccola', 'data-km': 'senza', onclick: () => impostaKm(0) }, 'Senza auto') : null]);
     }
-    function impostaKm(n) { v.km.value = R.numeroCampo(n); kmAuto = null; if (errori.km) { delete errori.km; disegnaKm(); } aggiornaConto(); }
-
-    function disegnaTariffa() {
-      const regole = regoleAttuali();
-      svuota(zonaTariffa);
-      // Senza il permesso dei soldi la tariffa non si vede: la mette il server (l'ultima del cliente).
-      if (!soldi()) return;
-      if (regole.tariffaFissa !== null) {
-        aggiungi(zonaTariffa, [h('div', { class: 'riga-stepper' }, h('span', { class: 'nome' }, h('b', null, 'Tariffa fissa ' + (m.cliente || ''))),
-          h('span', { class: 'valore-tariffa' }, C.numero(regole.tariffaFissa) + ' €/h'))]);
-        return;
+    /** Una pillola dei km: la quantità della riga dei km (se non c'è, la riga dei km del cliente, o "Rimborso chilometrico"). */
+    function impostaKm(n) {
+      let rk = RRi.rigaKm(tabRighe.righe());
+      if (!rk) {
+        if (!n) return;
+        const g = regoleRighe();
+        const modello = RRi.proposte(clienteScelto(), g, null, attivitaBase).find(x => RRi.genereRiga(x) === 'km')
+          || { idServizio: null, codice: '', nome: 'Rimborso chilometrico', unita: 'Km', prezzo: g.kmRimborsati === false ? 0 : C.num(g.euroKm), sconto: 0, aliquota: 22, attivita: attivitaBase };
+        rk = Object.assign({}, modello, { id: RRi.nuovoId(tabRighe.righe()), quantita: null, prezzoAuto: true });
+        tabRighe.aggiungi(rk);
       }
-      const c = clienteScelto();
-      const mc = commessa(m.idCommessa);
-      const proposta = C.tariffaProposta(c, S.rapportini, mc);
-      const daCommessa = mc && mc.prezzoOrario > 0;
-      const nota = daCommessa ? (C.num(v.tariffa.value) === proposta ? 'il prezzo della commessa ' + mc.id : 'la commessa ' + mc.id + ' è a ' + C.numero(proposta) + ' €/h')
-        : proposta && C.num(v.tariffa.value) === proposta ? 'l\'ultima usata per ' + (c ? c.nome : 'questo cliente')
-        : proposta ? 'l\'ultima volta era ' + C.numero(proposta) + ' €/h' : 'prima volta per questo cliente';
-      aggiungi(zonaTariffa, [h('div', { class: 'riga-stepper' }, h('span', { class: 'nome' }, h('b', null, 'Tariffa oraria'), h('span', { class: 'piccolo' }, nota)),
-        h('div', { class: 'campo-tariffa' }, campo(null, conSuffisso(v.tariffa, '€/h'), errori.tariffa)))]);
+      rigaKmAuto = null;
+      righeToccate = true;
+      tabRighe.quantita(rk, n);
+      aggiornaConto();
+      disegnaKm();
     }
 
     /** Quello che serve di rado: le spese, poi in una riga sola le aggiunte che nei rapportini veri non si usano quasi mai. */
     function disegnaAltro() {
       const ticket = S.ana.impostazioni.TICKET_ATTIVO === 'SI' || r.ticket;
       const piu = [
-        !m.extraAperto ? h('button', { type: 'button', class: 'pillola tratteggiata', onclick: () => { m.extraAperto = true; disegnaOre(); disegnaAltro(); } }, '+ Ore extra') : null,
         !luogoAperto ? h('button', { type: 'button', class: 'pillola tratteggiata', onclick: () => { luogoAperto = true; disegnaAltro(); v.luogo.focus(); } }, '+ Luogo') : null,
         !notaAperta ? h('button', { type: 'button', class: 'pillola tratteggiata', onclick: () => { notaAperta = true; disegnaAltro(); v.noteInterne.focus(); } }, '+ Una nota per te') : null,
         conStrumenti && !strumentiAperti ? h('button', { type: 'button', class: 'pillola tratteggiata', onclick: () => { strumentiAperti = true; disegnaAltro(); disegnaStrumenti(); } }, '+ Strumenti usati') : null,
-        h('button', { type: 'button', class: 'pillola tratteggiata', 'data-visita': 'piu-indennita', onclick: () => apriIndennita(-1) }, '+ Indennità'),
       ].filter(Boolean);
       aggiungi(svuota(zonaAltro), [
         h('div', { class: 'riga-campi' }, campo('Spese', conSuffisso(v.spese, '€'), errori.spese), campo('Di cosa', v.noteSpese)),
@@ -2775,25 +2827,8 @@
         ticket ? campo('Ticket', v.ticket) : null,
         notaAperta ? campo('Nota per te, non va al cliente', v.noteInterne) : null,
         conStrumenti && strumentiAperti ? zonaStrumenti : null,
-        indennitaScelte.length ? h('div', { class: 'indennita-lavoro' }, h('div', { class: 'etichetta' }, 'Indennità'),
-          indennitaScelte.map((x, i) => h('button', { type: 'button', class: 'riga-indennita', onclick: () => apriIndennita(i) },
-            h('span', { class: 'spazio' }, [x.codice, x.descrizione].filter(Boolean).join(' ')),
-            h('span', { class: 't2' }, C.numero(x.quantita === undefined || x.quantita === null || x.quantita === '' ? 1 : x.quantita) + (x.unita ? ' ' + x.unita : '')),
-            soldi() ? h('span', { class: 'forte' }, C.euro(C.importoUnaIndennita(x))) : null))) : null,
         piu.length ? h('div', { class: 'pillole' }, piu) : null]);
     }
-
-    /** La finestra Indennità (servizi.js): i = -1 per una nuova. */
-    async function apriIndennita(i) {
-      const ris = await W.Servizi.finestraIndennita(i >= 0 ? indennitaScelte[i] : null);
-      if (!ris) return;
-      if (ris.togli) indennitaScelte.splice(i, 1);
-      else if (i >= 0) indennitaScelte[i] = ris.indennita;
-      else indennitaScelte.push(ris.indennita);
-      disegnaAltro();
-      aggiornaConto();
-    }
-
     /**
      * Gli strumenti usati (fase6.md §3.8, §3.9): i miei strumenti come schede con lo stato della taratura alla data del
      * rapportino (ricalcolato dalla data, come il telefono senza rete), "Come l'ultima volta qui", "Altro strumento".
@@ -2895,19 +2930,16 @@
         ticket: v.ticket.value.trim(),
         luogo: v.luogo.value.trim(),
         descrizione: v.descrizione.value.trim(),
-        oreLavoro: m.oreLavoro,
-        oreExtra: m.oreExtra,
-        oreViaggio: m.oreViaggio,
-        km: C.num(v.km.value),
+        // 1.8.0: ore, km e tariffa vengono dalle righe (le rifà anche il server); servono a chi legge (elenco, Mancano le ore).
+        ...(() => { const k = RRi.conti(tabRighe.righe(), r.tariffa); return { oreLavoro: k.oreLavoro, oreExtra: k.oreExtra, oreViaggio: k.oreViaggio, km: k.km, tariffa: k.tariffa }; })(),
         spese: C.num(v.spese.value),
         noteSpese: v.noteSpese.value.trim(),
-        tariffa: C.numONull(v.tariffa.value),
         noteInterne: v.noteInterne.value.trim(),
+        // 1.8.0 (invoice.md §7): le righe con la quantità; con loro il server ignora ore, tariffa, km e indennità.
+        righe: RRi.perSalvare(tabRighe.righe(), soldi()),
         ...(r.idTicket && !esistente ? { idTicket: r.idTicket } : {}),
         // Fase 6: l'elenco intero degli strumenti (il server congela lo stato della taratura di quel giorno).
         ...(conStrumenti ? { strumenti: strumentiScelti.map(s => ({ idAttrezzatura: s.idAttrezzatura, confermato: !!s.confermato })) } : {}),
-        // 1.4.0: l'elenco intero delle indennità (vuoto = nessuna); il server le ricontrolla e tiene i prezzi per chi non vede i soldi.
-        indennita: indennitaScelte.map(x => Object.assign({}, x)),
         // 03/11/2026: il progetto. Con la funzione spenta un lavoro già scritto tiene il suo (se resta sulla stessa commessa):
         // senza idProgetto il server lo staccherebbe.
         ...(conProgetti ? (m.progettoNuovo && !m.idProgetto ? { idProgetto: null, progettoNuovo: m.progettoNuovo } : { idProgetto: m.idProgetto || null })
@@ -2915,26 +2947,41 @@
       };
     }
 
+    /** I conti del lavoro dalle righe che contano, più le spese (come il server, §1.3). */
+    function contoLavoro(dati) {
+      const k = RRi.conti(tabRighe.righe(), r.tariffa);
+      const spese = Math.round(C.num(dati.spese) * 100) / 100;
+      return { oreTotali: k.oreTotali, tariffa: k.tariffa, compensoOre: k.compensoOre, rimborsoKm: k.rimborsoKm, importoIndennita: k.importoAltre,
+        totale: Math.round((k.totaleRighe + spese) * 100) / 100, totaleConIva: k.totaleConIva };
+    }
+
     /** Il lavoro coi suoi conti, per la scheda a sinistra e i totali del giorno. */
     function riassunto() {
       const dati = leggiModulo();
-      const conto = C.calcola(dati, regoleAttuali());
+      const conto = contoLavoro(dati);
       const nomeProgetto = m.progettoNuovo && !m.idProgetto ? (m.progettoNuovo.codice || m.progettoNuovo.codiceVisto || m.progettoNuovo.descrizione || 'Progetto nuovo') : progettoDi({ idProgetto: m.idProgetto });
       return Object.assign({}, dati, conto, { stato: r.stato || 'BOZZA', commessaFatta: m.commessaFatta, nomeProgetto });
     }
 
-    function aggiornaConto() {
+    /** Il conto nella colonna a destra: una riga per riga che conta, le spese, il totale (Tot. IE più le spese). */
+    function disegnaConto() {
       const dati = leggiModulo();
-      const regole = regoleAttuali();
-      const conto = C.calcola(dati, regole);
-      const x = Object.assign({}, dati, conto);
-      aggiungi(svuota(zonaConto), [h('div', { class: 'conto' }, righeDelConto(x, regole),
-        h('div', { class: 'tot' }, h('span', null, 'Totale del lavoro'), h('span', null, C.euro(conto.totale))))]);
+      const conto = contoLavoro(dati);
+      aggiungi(svuota(zonaConto), [h('div', { class: 'conto' }, contoDaRighe(tabRighe.righe().map(x => Object.assign({}, x, {
+        quantita: typeof x.quantita === 'number' && isNaN(x.quantita) ? 0 : x.quantita, prezzo: typeof x.prezzo === 'number' && isNaN(x.prezzo) ? 0 : x.prezzo,
+        sconto: typeof x.sconto === 'number' && isNaN(x.sconto) ? 0 : x.sconto })), dati.spese, dati.noteSpese),
+      h('div', { class: 'tot' }, h('span', null, 'Totale del lavoro'), h('span', null, C.euro(conto.totale))),
+      conto.totaleConIva ? h('div', { class: 'rc con-iva' }, h('span', null, 'Con l\'IVA delle righe'), h('span', null, C.euro(Math.round((conto.totaleConIva + C.num(dati.spese)) * 100) / 100))) : null)]);
+    }
+
+    function aggiornaConto() {
+      disegnaConto();
       ctx.cambiato();
     }
 
+    // 1.8.0 (invoice.md: "dopo il progetto viene il Lavoro svolto"): il campo di "Cosa hai fatto", subito dopo Per chi.
     function disegnaDescrizione() {
-      aggiungi(svuota(campoDescrizione), [campo('Cosa hai fatto', v.descrizione, errori.descrizione)]);
+      aggiungi(svuota(campoDescrizione), [campo(null, v.descrizione, errori.descrizione)]);
     }
 
     function valida(dati) {
@@ -2946,51 +2993,59 @@
           aperti: m.idCommessa ? progettiDellaCommessa().length : 0, puoCreare: puo('progetti', 2), titolare: titolare() });
         if (manca) e.progetto = manca;
       }
-      // 21/11/2026 (Andrea): le ore non sono obbligatorie. Senza ore il lavoro si salva: prima però lo dice un avviso
-      // (salva(), RL.nuoviSenzaOre), e di nuovo prima dell'invio.
-      ['km', 'tariffa', 'spese'].forEach(k => {
-        const t = v[k].value.trim();
-        if (t && C.numONull(t) === null) e[k] = 'Non è un numero';
-      });
-      // 21/11/2026 (Andrea: "la tariffa oraria può essere zero"): va scritta, ma zero vale.
-      if (soldi() && regoleAttuali().tariffaFissa === null && dati.tariffa === null && !e.tariffa) e.tariffa = 'Scrivi la tariffa';
       if (!dati.descrizione) e.descrizione = 'Scrivi che lavoro hai fatto';
+      // 21/11/2026 (Andrea): le ore non sono obbligatorie. Senza ore il lavoro si salva: prima però lo dice un avviso
+      // (salva(), RL.nuoviSenzaOre), e di nuovo prima dell'invio. 1.8.0: le righe con la quantità vogliono il nome e il
+      // prezzo (anche zero); quelle senza quantità non si salvano.
+      const er = tabRighe.errori();
+      if (er.length) e.righe = (tabRighe.righe().length > 1 ? 'Riga ' + (er[0].indice + 1) + ': ' + er[0].frase.charAt(0).toLowerCase() + er[0].frase.slice(1) : er[0].frase);
+      const t = v.spese.value.trim();
+      if (t && C.numONull(t) === null) e.spese = 'Non è un numero';
       return e;
     }
 
     v.ricerca.addEventListener('input', () => { m.nuovoCliente = false; const pos = v.ricerca.selectionStart; disegnaPerChi(); v.ricerca.focus(); try { v.ricerca.setSelectionRange(pos, pos); } catch (e) { /* tipo search */ } });
-    v.tariffa.addEventListener('input', () => { m.tariffaToccata = true; delete errori.tariffa; aggiornaConto(); });
-    v.tariffa.addEventListener('change', disegnaTariffa);
-    ['km', 'spese'].forEach(k => v[k].addEventListener('input', aggiornaConto));
+    v.spese.addEventListener('input', aggiornaConto);
+    v.noteSpese.addEventListener('input', aggiornaConto);
     v.descrizione.addEventListener('input', () => { if (errori.descrizione) { delete errori.descrizione; disegnaDescrizione(); v.descrizione.focus(); } ctx.cambiato(); });
 
-    disegnaPerChi0(); disegnaOre(); disegnaKm(); disegnaTariffa(); disegnaAltro(); disegnaDescrizione();
+    disegnaPerChi0();
+    // Un lavoro nuovo che nasce già col cliente (dal progetto, dal ticket, da "Nuovo rapportino" di una commessa) parte
+    // dalle sue righe.
+    if (!esistente && !righeToccate && m.idCliente) proponiRighe();
+    disegnaKm(); disegnaAltro(); disegnaDescrizione();
     if (conStrumenti && strumentiAperti) disegnaStrumenti();
-    // 11/11/2026 (Andrea): tutti i campi nella colonna di mezzo, dai più usati nei rapportini veri (cliente, commessa e
-    // progetto; ore e cosa hai fatto; km e tariffa) a quelli che servono di rado. Il conto va nella colonna a destra.
+    // 11/11/2026 (Andrea): tutti i campi nella colonna di mezzo, dai più usati nei rapportini veri a quelli che servono
+    // di rado. Il conto va nella colonna a destra. 1.8.0: Per chi, Lavoro svolto, Righe, Altro.
     const conto = soldi() ? h('div', { class: 'riassunto-lavoro' }, h('h3', null, 'Il conto'), zonaConto) : null;
     const el = h('div', { class: 'modulo modulo-lavoro' },
       r.numeroTicket || r.idTicket ? h('div', { class: 'pillole-testa' }, h('span', { class: 'pill p-grigio' }, icona('chiaveInglese', 14, 2.2), 'Ticket ' + (r.numeroTicket || ''))) : null,
       h('section', null, h('h3', null, 'Per chi'), zonaPerChi),
-      h('section', null, h('h3', null, 'Il lavoro'), zonaOre, campoDescrizione),
-      h('section', null, h('h3', null, soldi() ? 'Strada e tariffa' : 'Strada'), zonaKm, zonaTariffa),
-      h('section', null, h('h3', null, 'Altro'), zonaViaggio, zonaAltro));
+      h('section', { 'data-sezione': 'lavoro-svolto' }, h('h3', null, 'Lavoro svolto'), campoDescrizione),
+      h('section', { 'data-sezione': 'righe', class: 'sezione-righe' }, h('h3', null, 'Righe'), tabRighe.el, zonaErroreRighe),
+      h('section', null, h('h3', null, 'Altro'), zonaAltro));
     // Il conto all'inizio, senza avvisare l'editor (che non è ancora pronto).
-    (() => { const regole = regoleAttuali(); const d = leggiModulo(); const conto = C.calcola(d, regole);
-      aggiungi(svuota(zonaConto), [h('div', { class: 'conto' }, righeDelConto(Object.assign({}, d, conto), regole), h('div', { class: 'tot' }, h('span', null, 'Totale del lavoro'), h('span', null, C.euro(conto.totale))))]); })();
+    disegnaConto();
+
+    function disegnaErroreRighe() {
+      aggiungi(svuota(zonaErroreRighe), [errori.righe ? h('div', { class: 'campo' }, h('div', { class: 'errore' }, errori.righe)) : null]);
+    }
 
     return {
       lavoro: r, fermo: false, el, conto, leggi: leggiModulo, riassunto,
+      /** Tutte le righe (anche quelle senza quantità), per "Copia il lavoro scelto". */
+      righeTutte: () => tabRighe.righe().map(x => Object.assign({}, x)),
       valida() {
         errori = valida(leggiModulo());
-        disegnaPerChi0Pulito(); disegnaOre(); disegnaKm(); disegnaTariffa(); disegnaAltro(); disegnaDescrizione();
+        disegnaPerChi0Pulito(); disegnaAltro(); disegnaDescrizione();
+        tabRighe.mostraErrori(errori.righe ? tabRighe.errori().slice(0, 1) : []);
+        disegnaErroreRighe();
         return errori;
       },
       haErrori: () => Object.keys(errori).length > 0,
       dataCambiata() { if (conStrumenti && strumentiAperti) disegnaStrumenti(); },
       fuoco() { if (!m.sceltaFatta) setTimeout(() => v.ricerca.focus(), 40); },
-    };
-    function disegnaPerChi0Pulito() { svuota(zonaPerChi); disegnaPerChi0(); }
+    };    function disegnaPerChi0Pulito() { svuota(zonaPerChi); disegnaPerChi0(); }
   }
 
   /**
@@ -3132,6 +3187,8 @@
     function copiaLavoro() {
       const base = forme[scelto].leggi();
       if (!base.cliente) { avviso('Il lavoro scelto non ha ancora il cliente', true); return; }
+      // 1.8.0: le stesse righe (servizi e prezzi), con la quantità vuota.
+      base.righeTutte = forme[scelto].righeTutte ? forme[scelto].righeTutte() : RRi.righeDelLavoro(forme[scelto].lavoro);
       const f = formaLavoro(null, { copiaDa: base }, ctx);
       forme.push(f);
       scegli(forme.length - 1);
@@ -3280,6 +3337,8 @@
   // 1.4.0 (servizi.md): i Servizi hanno la loro voce; la finestra Indennità del rapportino sta lì.
   const Servizi = window.WisperServizi(W);
   W.Servizi = Servizi;
+  // 1.8.0 (invoice.md §1): le Righe del lavoro nell'editor del rapportino (scelgono da Prodotti e servizi).
+  W.Righe = window.WisperRighe(W);
   // 1.5.0 (modelli.md): i modelli dei documenti coi loro codici; le altre pagine ne usano la sigla ("Mod. RAP-01").
   const Modelli = window.WisperModelli(W);
   W.Modelli = Modelli;
@@ -3294,6 +3353,9 @@
   // 30/11/2026 (fiscalita.md): Fiscalità usa i pezzi delle entrate attese di Banche (documenti, promemoria).
   const Fiscalita = window.WisperFiscalita(W);
   W.Fiscalita = Fiscalita;
+  // 1.8.0 (invoice.md): le pagine nuove di Invoice (usano l'Importa XML delle Fatture).
+  const Invoice = window.WisperInvoice(W);
+  W.Invoice = Invoice;
   // Fase 5: Documenti e Ticket e assistenza usano calendario, ore, spese e la scheda dell'impianto.
   W.Attivita = Attivita;
   W.Ore = Ore;
@@ -3449,6 +3511,7 @@
     Object.assign(Fatture.M, { scelte: new Map(), cliente: null, aperta: null, conti: null, preselezione: null });
     Banche.daRileggere();
     Fiscalita.daRileggere();
+    Invoice.daRileggere();
     // fase 5
     Archivio.daRileggere();
     Ticket.daRileggere();

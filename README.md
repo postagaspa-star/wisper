@@ -220,6 +220,29 @@ part. Banche keeps the cash schedule, the movements, the accounts and the expect
 created with 1.6.0 are moved by migration 016, which reads section, category and type from their words; the 1.6.0
 apps keep working against the new server. Rules shared by server, computer and phone: `server/prove/casi-fiscalita.json`.
 
+Version 1.8.0 with server 0.18.0 (2 December, `docs/gestionale/invoice.md`) takes ideas from the invoicing tool the
+studio already uses. **A work report is now made of priced lines** ("everything that has a price"): after client, job
+and project comes the description of the work, then lines taken from **Prodotti e servizi** (code, product or service,
+quantity, unit, unit price, discount, VAT, ATECO activity, total before and after VAT), added one by one or picked from
+the list, proposed from the client's usual lines. Hours and kilometres are lines too: the server works out the usual
+columns (hours, km, fee, refund) from them, so reports, PDFs and older apps keep reading what they always read; a
+1.7.0 app that sends no lines gets them built from its fields. Fixed-rate clients keep their imposed prices, and a
+collaborator still never sees a price. The draft invoice is built from the lines, one per service and month. Reports
+written before keep their amounts to the cent (migration 017 builds their lines from the stored totals and never
+recomputes them). A new menu entry, **Invoice**, replaces Fatturazione and opens a submenu: Vendite, Acquisti,
+Preventivi, Parcelle pro-forma, Clienti e fornitori, Prodotti e servizi, Impostazioni. Each list page starts with a
+summary of the year (totals, VAT, collected, still due, overdue, with percentage bars) above a filterable table; the
+**SdI** column opens the notifications of the tax exchange for that invoice (delivered, not delivered, rejected, the
+public administration's acceptance or refusal, deadline passed) with a legend of the codes, read from the notification
+files when they are imported. **Purchases arrive by themselves from the studio's certified email (PEC)**: every five
+minutes the server opens the mailbox over IMAP/TLS in read-only mode (`EXAMINE`, `BODY.PEEK`, nothing is marked or
+moved), takes only the messages that the exchange system sends from `@pec.fatturapa.it`, and passes the invoice and its
+metadata to the FatturaPA reader that already existed; duplicates never pass. The IMAP client and the MIME parser are
+written by hand (`server/src/pec/`, no dependencies), tested against a fake IMAP server. The mailbox password lives only
+in a file of the NAS data folder with 600 permissions, never in the database, the nightly copy, the logs or a response.
+A direct connection to the exchange system (SDICoop) is free but needs accreditation and a public web service: it is
+left for later. Rules shared by server, computer and phone: `server/prove/casi-righe.json`.
+
 Phase 1 (October 2026) replaces the Google Sheet with a small server on
 the home NAS (`server/`: Node.js 24 with its built-in SQLite, no npm dependencies, in
 Docker). It speaks the same protocol as the sheet script, so the phone and the office

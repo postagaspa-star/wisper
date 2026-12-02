@@ -22,6 +22,8 @@ const RESTANO = new Set([
   'impostazioni', 'numerazioni', 'integrazioni', 'integrazioni_controlli', 'calendario_feed',
   'modelli_messaggi', 'modelli_testi', 'documento_categorie', 'qualifica_tipi',
   'copie', 'copie_prove', 'controlli_finali', 'dashboard_nascoste', 'portale_pulizia',
+  // 1.8.0: la casella PEC (una riga sola, la configurazione; la password e' nel file pec-accesso).
+  'pec',
 ]);
 
 /** Le cartelle dei dati che si svuotano con le tabelle: i byte dei file e le esportazioni pronte. */

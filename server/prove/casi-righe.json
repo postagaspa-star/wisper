@@ -1,0 +1,716 @@
+{
+  "nota": "Casi condivisi delle righe del lavoro (invoice.md §1, 02/12/2026). Li ritrovano al centesimo src/righe.js, pc/ui/regole-righe.js e rapportino/Righe.kt. importo = Tot. IE = centesimi(quantita x prezzo x (1 - sconto/100)); conIva = Tot. IC = centesimi(importo x (1 + aliquota/100)); aliquota vuota = 22. Dati inventati.",
+  "importi": [
+    {
+      "nome": "ore semplici",
+      "riga": {
+        "quantita": 2.5,
+        "prezzo": 45,
+        "sconto": 0,
+        "aliquota": 22
+      },
+      "importo": 112.5,
+      "conIva": 137.25
+    },
+    {
+      "nome": "sconto tondo",
+      "riga": {
+        "quantita": 88.5,
+        "prezzo": 50,
+        "sconto": 40,
+        "aliquota": 22
+      },
+      "importo": 2655,
+      "conIva": 3239.1
+    },
+    {
+      "nome": "sconto col resto",
+      "riga": {
+        "quantita": 3,
+        "prezzo": 33.3333,
+        "sconto": 12.5,
+        "aliquota": 22
+      },
+      "importo": 87.5,
+      "conIva": 106.75
+    },
+    {
+      "nome": "mezzo centesimo in su",
+      "riga": {
+        "quantita": 1,
+        "prezzo": 0.125,
+        "sconto": 0,
+        "aliquota": 22
+      },
+      "importo": 0.13,
+      "conIva": 0.16
+    },
+    {
+      "nome": "km a quattro decimali",
+      "riga": {
+        "quantita": 96,
+        "prezzo": 0.4321,
+        "sconto": 0,
+        "aliquota": 22
+      },
+      "importo": 41.48,
+      "conIva": 50.61
+    },
+    {
+      "nome": "IVA al 10",
+      "riga": {
+        "quantita": 7,
+        "prezzo": 12.99,
+        "sconto": 5,
+        "aliquota": 10
+      },
+      "importo": 86.38,
+      "conIva": 95.02
+    },
+    {
+      "nome": "senza IVA",
+      "riga": {
+        "quantita": 1,
+        "prezzo": 126.74,
+        "sconto": 0,
+        "aliquota": 0
+      },
+      "importo": 126.74,
+      "conIva": 126.74
+    },
+    {
+      "nome": "IVA che arrotonda",
+      "riga": {
+        "quantita": 1,
+        "prezzo": 126.74,
+        "sconto": 0,
+        "aliquota": 22
+      },
+      "importo": 126.74,
+      "conIva": 154.62
+    },
+    {
+      "nome": "prezzo zero",
+      "riga": {
+        "quantita": 4,
+        "prezzo": 0,
+        "sconto": 0,
+        "aliquota": 22
+      },
+      "importo": 0,
+      "conIva": 0
+    },
+    {
+      "nome": "sconto pieno",
+      "riga": {
+        "quantita": 2,
+        "prezzo": 80,
+        "sconto": 100,
+        "aliquota": 22
+      },
+      "importo": 0,
+      "conIva": 0
+    },
+    {
+      "nome": "quantita col resto",
+      "riga": {
+        "quantita": 0.3333,
+        "prezzo": 30,
+        "sconto": 0,
+        "aliquota": 22
+      },
+      "importo": 10,
+      "conIva": 12.2
+    },
+    {
+      "nome": "tutto vuoto",
+      "riga": {
+        "quantita": null,
+        "prezzo": null,
+        "sconto": null,
+        "aliquota": null
+      },
+      "importo": 0,
+      "conIva": 0
+    }
+  ],
+  "generi": [
+    {
+      "unita": "Ore",
+      "nome": "Ore di lavoro",
+      "genere": "ore"
+    },
+    {
+      "unita": "Ore",
+      "nome": "Consulenza tecnica",
+      "genere": "ore"
+    },
+    {
+      "unita": "ore",
+      "nome": "Ore extra",
+      "genere": "extra"
+    },
+    {
+      "unita": "Ore",
+      "nome": "Lavoro straordinario",
+      "genere": "extra"
+    },
+    {
+      "unita": "Ore",
+      "nome": "Ore di viaggio",
+      "genere": "viaggio"
+    },
+    {
+      "unita": "Ore",
+      "nome": "Viaggio extra",
+      "genere": "extra"
+    },
+    {
+      "unita": "H",
+      "nome": "Assistenza",
+      "genere": "ore"
+    },
+    {
+      "unita": "Km",
+      "nome": "Trasferta",
+      "genere": "km"
+    },
+    {
+      "unita": "Nr",
+      "nome": "Rimborso chilometrico",
+      "genere": "km"
+    },
+    {
+      "unita": "Nr",
+      "nome": "Km percorsi",
+      "genere": "km"
+    },
+    {
+      "unita": "",
+      "nome": "Rimborso KM",
+      "genere": "km"
+    },
+    {
+      "unita": "Pz",
+      "nome": "Chilometri",
+      "genere": "km"
+    },
+    {
+      "unita": "Giorni",
+      "nome": "Rimborso chilometrico",
+      "genere": "altro"
+    },
+    {
+      "unita": "Nr",
+      "nome": "Indennità di trasferta",
+      "genere": "altro"
+    },
+    {
+      "unita": "A corpo",
+      "nome": "Collaudo",
+      "genere": "altro"
+    },
+    {
+      "unita": "Nr",
+      "nome": "Kmotore",
+      "genere": "altro"
+    },
+    {
+      "unita": "Ore",
+      "nome": "Extracorsa",
+      "genere": "ore"
+    }
+  ],
+  "colonne": [
+    {
+      "nome": "un lavoro solito",
+      "righe": [
+        {
+          "id": "r1",
+          "idServizio": null,
+          "codice": "CT-01",
+          "nome": "Consulenza tecnica",
+          "quantita": 4,
+          "unita": "Ore",
+          "prezzo": 45,
+          "sconto": 0,
+          "aliquota": 22,
+          "attivita": ""
+        },
+        {
+          "id": "r2",
+          "idServizio": null,
+          "codice": "RK",
+          "nome": "Rimborso chilometrico",
+          "quantita": 38,
+          "unita": "Km",
+          "prezzo": 0.45,
+          "sconto": 0,
+          "aliquota": 22,
+          "attivita": ""
+        }
+      ],
+      "tariffaPrima": null,
+      "atteso": {
+        "oreLavoro": 4,
+        "oreExtra": 0,
+        "oreViaggio": 0,
+        "km": 38,
+        "compensoOre": 180,
+        "rimborsoKm": 17.1,
+        "importoAltre": 0,
+        "tariffa": 45,
+        "euroKm": 0.45,
+        "oreTotali": 4,
+        "totaleRighe": 197.1,
+        "totaleConIva": 240.46
+      }
+    },
+    {
+      "nome": "ore, extra e viaggio",
+      "righe": [
+        {
+          "id": "r1",
+          "idServizio": null,
+          "codice": "",
+          "nome": "Ore di lavoro",
+          "quantita": 6,
+          "unita": "Ore",
+          "prezzo": 30,
+          "sconto": 0,
+          "aliquota": 22,
+          "attivita": ""
+        },
+        {
+          "id": "r2",
+          "idServizio": null,
+          "codice": "",
+          "nome": "Ore extra",
+          "quantita": 1.5,
+          "unita": "Ore",
+          "prezzo": 36,
+          "sconto": 0,
+          "aliquota": 22,
+          "attivita": ""
+        },
+        {
+          "id": "r3",
+          "idServizio": null,
+          "codice": "",
+          "nome": "Ore di viaggio",
+          "quantita": 1,
+          "unita": "Ore",
+          "prezzo": 0,
+          "sconto": 0,
+          "aliquota": 22,
+          "attivita": ""
+        }
+      ],
+      "tariffaPrima": null,
+      "atteso": {
+        "oreLavoro": 6,
+        "oreExtra": 1.5,
+        "oreViaggio": 1,
+        "km": 0,
+        "compensoOre": 234,
+        "rimborsoKm": 0,
+        "importoAltre": 0,
+        "tariffa": 30,
+        "euroKm": null,
+        "oreTotali": 8.5,
+        "totaleRighe": 234,
+        "totaleConIva": 285.48
+      }
+    },
+    {
+      "nome": "la tariffa e la prima riga di ore",
+      "righe": [
+        {
+          "id": "r1",
+          "idServizio": null,
+          "codice": "",
+          "nome": "Ore extra",
+          "quantita": 2,
+          "unita": "Ore",
+          "prezzo": 60,
+          "sconto": 0,
+          "aliquota": 22,
+          "attivita": ""
+        },
+        {
+          "id": "r2",
+          "idServizio": null,
+          "codice": "",
+          "nome": "Consulenza",
+          "quantita": 3,
+          "unita": "Ore",
+          "prezzo": 50,
+          "sconto": 40,
+          "aliquota": 22,
+          "attivita": ""
+        }
+      ],
+      "tariffaPrima": 20,
+      "atteso": {
+        "oreLavoro": 3,
+        "oreExtra": 2,
+        "oreViaggio": 0,
+        "km": 0,
+        "compensoOre": 210,
+        "rimborsoKm": 0,
+        "importoAltre": 0,
+        "tariffa": 50,
+        "euroKm": null,
+        "oreTotali": 5,
+        "totaleRighe": 210,
+        "totaleConIva": 256.2
+      }
+    },
+    {
+      "nome": "senza ore resta la tariffa di prima",
+      "righe": [
+        {
+          "id": "r1",
+          "idServizio": null,
+          "codice": "IND-TR",
+          "nome": "Indennità di trasferta",
+          "quantita": 2,
+          "unita": "Giorni",
+          "prezzo": 30,
+          "sconto": 0,
+          "aliquota": 22,
+          "attivita": ""
+        }
+      ],
+      "tariffaPrima": 42,
+      "atteso": {
+        "oreLavoro": 0,
+        "oreExtra": 0,
+        "oreViaggio": 0,
+        "km": 0,
+        "compensoOre": 0,
+        "rimborsoKm": 0,
+        "importoAltre": 60,
+        "tariffa": 42,
+        "euroKm": null,
+        "oreTotali": 0,
+        "totaleRighe": 60,
+        "totaleConIva": 73.2
+      }
+    },
+    {
+      "nome": "senza ore ne tariffa di prima",
+      "righe": [
+        {
+          "id": "r1",
+          "idServizio": null,
+          "codice": "COL",
+          "nome": "Collaudo",
+          "quantita": 1,
+          "unita": "A corpo",
+          "prezzo": 250,
+          "sconto": 0,
+          "aliquota": 22,
+          "attivita": ""
+        }
+      ],
+      "tariffaPrima": null,
+      "atteso": {
+        "oreLavoro": 0,
+        "oreExtra": 0,
+        "oreViaggio": 0,
+        "km": 0,
+        "compensoOre": 0,
+        "rimborsoKm": 0,
+        "importoAltre": 250,
+        "tariffa": 0,
+        "euroKm": null,
+        "oreTotali": 0,
+        "totaleRighe": 250,
+        "totaleConIva": 305
+      }
+    },
+    {
+      "nome": "due righe di km",
+      "righe": [
+        {
+          "id": "r1",
+          "idServizio": null,
+          "codice": "",
+          "nome": "Km",
+          "quantita": 20,
+          "unita": "Km",
+          "prezzo": 0.45,
+          "sconto": 0,
+          "aliquota": 22,
+          "attivita": ""
+        },
+        {
+          "id": "r2",
+          "idServizio": null,
+          "codice": "KM",
+          "nome": "Rimborso km",
+          "quantita": 12.5,
+          "unita": "Nr",
+          "prezzo": 0.5,
+          "sconto": 0,
+          "aliquota": 22,
+          "attivita": ""
+        }
+      ],
+      "tariffaPrima": 30,
+      "atteso": {
+        "oreLavoro": 0,
+        "oreExtra": 0,
+        "oreViaggio": 0,
+        "km": 32.5,
+        "compensoOre": 0,
+        "rimborsoKm": 15.25,
+        "importoAltre": 0,
+        "tariffa": 30,
+        "euroKm": 0.45,
+        "oreTotali": 0,
+        "totaleRighe": 15.25,
+        "totaleConIva": 18.61
+      }
+    },
+    {
+      "nome": "IVA diverse",
+      "righe": [
+        {
+          "id": "r1",
+          "idServizio": null,
+          "codice": "",
+          "nome": "Ore di lavoro",
+          "quantita": 1,
+          "unita": "Ore",
+          "prezzo": 100,
+          "sconto": 0,
+          "aliquota": 22,
+          "attivita": ""
+        },
+        {
+          "id": "r2",
+          "idServizio": null,
+          "codice": "MAT",
+          "nome": "Materiale",
+          "quantita": 3,
+          "unita": "Pz",
+          "prezzo": 9.99,
+          "sconto": 0,
+          "aliquota": 10,
+          "attivita": ""
+        },
+        {
+          "id": "r3",
+          "idServizio": null,
+          "codice": "BOL",
+          "nome": "Bollo",
+          "quantita": 1,
+          "unita": "Nr",
+          "prezzo": 2,
+          "sconto": 0,
+          "aliquota": 0,
+          "attivita": ""
+        }
+      ],
+      "tariffaPrima": null,
+      "atteso": {
+        "oreLavoro": 1,
+        "oreExtra": 0,
+        "oreViaggio": 0,
+        "km": 0,
+        "compensoOre": 100,
+        "rimborsoKm": 0,
+        "importoAltre": 31.97,
+        "tariffa": 100,
+        "euroKm": null,
+        "oreTotali": 1,
+        "totaleRighe": 131.97,
+        "totaleConIva": 156.97
+      }
+    }
+  ],
+  "imposti": [
+    {
+      "nome": "tariffa fissa, viaggio non pagato, km rimborsati",
+      "regole": {
+        "tariffaFissa": 30,
+        "pagaViaggio": false,
+        "kmRimborsati": true,
+        "euroKm": 0.4,
+        "maggExtra": 25
+      },
+      "genere": "ore",
+      "prezzo": 30
+    },
+    {
+      "nome": "tariffa fissa, viaggio non pagato, km rimborsati",
+      "regole": {
+        "tariffaFissa": 30,
+        "pagaViaggio": false,
+        "kmRimborsati": true,
+        "euroKm": 0.4,
+        "maggExtra": 25
+      },
+      "genere": "extra",
+      "prezzo": 37.5
+    },
+    {
+      "nome": "tariffa fissa, viaggio non pagato, km rimborsati",
+      "regole": {
+        "tariffaFissa": 30,
+        "pagaViaggio": false,
+        "kmRimborsati": true,
+        "euroKm": 0.4,
+        "maggExtra": 25
+      },
+      "genere": "viaggio",
+      "prezzo": 0
+    },
+    {
+      "nome": "tariffa fissa, viaggio non pagato, km rimborsati",
+      "regole": {
+        "tariffaFissa": 30,
+        "pagaViaggio": false,
+        "kmRimborsati": true,
+        "euroKm": 0.4,
+        "maggExtra": 25
+      },
+      "genere": "km",
+      "prezzo": 0.4
+    },
+    {
+      "nome": "tariffa fissa, viaggio non pagato, km rimborsati",
+      "regole": {
+        "tariffaFissa": 30,
+        "pagaViaggio": false,
+        "kmRimborsati": true,
+        "euroKm": 0.4,
+        "maggExtra": 25
+      },
+      "genere": "altro",
+      "prezzo": null
+    },
+    {
+      "nome": "tariffa fissa, viaggio pagato, km no",
+      "regole": {
+        "tariffaFissa": 30,
+        "pagaViaggio": true,
+        "kmRimborsati": false,
+        "euroKm": 0.4,
+        "maggExtra": 0
+      },
+      "genere": "ore",
+      "prezzo": 30
+    },
+    {
+      "nome": "tariffa fissa, viaggio pagato, km no",
+      "regole": {
+        "tariffaFissa": 30,
+        "pagaViaggio": true,
+        "kmRimborsati": false,
+        "euroKm": 0.4,
+        "maggExtra": 0
+      },
+      "genere": "extra",
+      "prezzo": 30
+    },
+    {
+      "nome": "tariffa fissa, viaggio pagato, km no",
+      "regole": {
+        "tariffaFissa": 30,
+        "pagaViaggio": true,
+        "kmRimborsati": false,
+        "euroKm": 0.4,
+        "maggExtra": 0
+      },
+      "genere": "viaggio",
+      "prezzo": 30
+    },
+    {
+      "nome": "tariffa fissa, viaggio pagato, km no",
+      "regole": {
+        "tariffaFissa": 30,
+        "pagaViaggio": true,
+        "kmRimborsati": false,
+        "euroKm": 0.4,
+        "maggExtra": 0
+      },
+      "genere": "km",
+      "prezzo": 0
+    },
+    {
+      "nome": "tariffa fissa, viaggio pagato, km no",
+      "regole": {
+        "tariffaFissa": 30,
+        "pagaViaggio": true,
+        "kmRimborsati": false,
+        "euroKm": 0.4,
+        "maggExtra": 0
+      },
+      "genere": "altro",
+      "prezzo": null
+    },
+    {
+      "nome": "tariffa libera",
+      "regole": {
+        "tariffaFissa": null,
+        "pagaViaggio": true,
+        "kmRimborsati": true,
+        "euroKm": 0.45,
+        "maggExtra": 0
+      },
+      "genere": "ore",
+      "prezzo": null
+    },
+    {
+      "nome": "tariffa libera",
+      "regole": {
+        "tariffaFissa": null,
+        "pagaViaggio": true,
+        "kmRimborsati": true,
+        "euroKm": 0.45,
+        "maggExtra": 0
+      },
+      "genere": "extra",
+      "prezzo": null
+    },
+    {
+      "nome": "tariffa libera",
+      "regole": {
+        "tariffaFissa": null,
+        "pagaViaggio": true,
+        "kmRimborsati": true,
+        "euroKm": 0.45,
+        "maggExtra": 0
+      },
+      "genere": "viaggio",
+      "prezzo": null
+    },
+    {
+      "nome": "tariffa libera",
+      "regole": {
+        "tariffaFissa": null,
+        "pagaViaggio": true,
+        "kmRimborsati": true,
+        "euroKm": 0.45,
+        "maggExtra": 0
+      },
+      "genere": "km",
+      "prezzo": null
+    },
+    {
+      "nome": "tariffa libera",
+      "regole": {
+        "tariffaFissa": null,
+        "pagaViaggio": true,
+        "kmRimborsati": true,
+        "euroKm": 0.45,
+        "maggExtra": 0
+      },
+      "genere": "altro",
+      "prezzo": null
+    }
+  ]
+}

@@ -65,4 +65,34 @@ class DatiEsempioFase4Test {
         // Il resto dice che è un esempio, non finge di salvare.
         assertTrue(s.salvaConto(org.json.JSONObject().put("nome", "Prova")).exceptionOrNull()!!.message!!.contains("esempio"))
     }
+
+    @Test
+    fun `Invoice nella visita, con vendite, acquisti, pro-forma, preventivi e la PEC`() = runBlocking {
+        val d = DatiEsempio(oggi)
+        val i = d.fase4.invoice
+        val vendite = i.pagina(eu.stgm.wisper.rapportino.ParteInvoice.VENDITE).getOrThrow()
+        assertEquals(listOf("38/2026", "39/2026", "45/2026").sorted(), vendite.righe.map { it.numero }.sorted())
+        assertTrue(vendite.righe.all { it.sdi?.sigla == "RC" })
+        assertEquals(vendite.righe.sumOf { it.totale }, vendite.riepilogo.totale, 0.005)
+        assertEquals("scaduta", vendite.righe.first { it.numero == "39/2026" }.stato)
+        // Lo stato filtra solo l'elenco: il riepilogo resta dell'anno.
+        val scadute = i.pagina(eu.stgm.wisper.rapportino.ParteInvoice.VENDITE, stato = "scadute").getOrThrow()
+        assertEquals(listOf("39/2026"), scadute.righe.map { it.numero })
+        assertEquals(vendite.riepilogo, scadute.riepilogo)
+        val acquisti = i.pagina(eu.stgm.wisper.rapportino.ParteInvoice.ACQUISTI).getOrThrow()
+        assertEquals("PEC", acquisti.righe.first().arrivata)
+        assertEquals("RIC", acquisti.righe.first().sdi!!.sigla)
+        val proforma = i.pagina(eu.stgm.wisper.rapportino.ParteInvoice.PROFORMA).getOrThrow()
+        assertEquals(setOf("W-14", "W-15"), proforma.righe.map { it.numero }.toSet())
+        // I preventivi sono gli stessi della pagina Preventivi (senza i modelli e le revisioni sostituite).
+        val preventivi = i.pagina(eu.stgm.wisper.rapportino.ParteInvoice.PREVENTIVI).getOrThrow()
+        assertEquals(setOf("P5", "P6", "P3", "P2"), preventivi.righe.map { it.id }.toSet())
+        assertEquals("scaduto", preventivi.righe.first { it.id == "P2" }.stato)
+        assertEquals("accettato", preventivi.righe.first { it.id == "P3" }.stato)
+        assertTrue(preventivi.righe.all { it.sdi == null })
+        val pec = i.pec().getOrThrow()
+        assertTrue(pec.acceso && pec.passwordSalvata)
+        // Salvare la PEC nella visita dice che è un esempio.
+        assertTrue(i.salvaPec(true, "Aruba", "studio.esempio@pec.example", "", "", "").exceptionOrNull()!!.message!!.contains("esempio"))
+    }
 }

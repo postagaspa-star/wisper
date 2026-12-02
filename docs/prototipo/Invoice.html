@@ -1,0 +1,548 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wisper · Invoice (prototipo)</title>
+<style>
+@font-face { font-family: 'Plus Jakarta Sans'; src: url('../../pc/ui/font/PlusJakartaSans.ttf') format('truetype'); font-weight: 200 800; }
+:root { --fondo: #FFFFFF; --carta: #F4F5F7; --sopra: #ECEEF2; --riga: #E4E7EC; --bordo: #D5D7DC; --testo: #16171B; --testo2: #44474F; --tenue: #5C606A;
+  --giallo: #FFC53D; --su-giallo: #1A1A1A; --collegamento: #2F48D9; --foglio: #FFFFFF; --velo: rgba(0,0,0,.45); --attiva: #FFF4D6;
+  --verde-t: #E0F6EC; --verde: #0B5F37; --verde-p: #12B76A; --rosso-t: #FDE3E1; --rosso: #B42318; --rosso-p: #D92D20; --blu-t: #E6EAFF; --blu: #2F48D9;
+  --ambra-t: #FFF4D6; --ambra: #7A5600; --ambra-p: #F79009; --fatt-f: #D9F4FA; --fatt-t: #0E7090; }
+body.scuro { --fondo: #121316; --carta: #1E2025; --sopra: #2A2D33; --riga: #2C2F35; --bordo: #4A4D55; --testo: #F2F3F5; --testo2: #D3D5DB; --tenue: #A4A8B2;
+  --collegamento: #9DB0FF; --foglio: #191B1F; --velo: rgba(0,0,0,.6); --attiva: #3A2F14;
+  --verde-t: #14352A; --verde: #7FE3B4; --rosso-t: #3A1C1C; --rosso: #FFA8A8; --blu-t: #1F2748; --blu: #9DB0FF; --ambra-t: #3A2F14; --ambra: #FFD98A;
+  --fatt-f: #10323B; --fatt-t: #7CD4EA; }
+* { box-sizing: border-box; }
+body { margin: 0; font-family: 'Plus Jakarta Sans', system-ui, sans-serif; background: #D9DCE3; color: var(--testo); display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 18px 12px 40px; }
+body.scuro { background: #050607; }
+button { font: inherit; cursor: pointer; }
+.comandi { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+.comandi button { font-weight: 600; font-size: 14px; border: 0; border-radius: 999px; padding: 10px 16px; background: #fff; color: #16171B; }
+.comandi button.scelto { background: #16171B; color: #fff; }
+.nota { max-width: 900px; font-size: 14px; color: #44474F; line-height: 1.5; } body.scuro .nota { color: #A4A8B2; }
+.nascosto { display: none !important; }
+
+/* ---------------------------------------------------------------- computer */
+.pc { width: 1320px; max-width: 100%; height: 860px; background: var(--fondo); border-radius: 14px; overflow: hidden; display: flex; box-shadow: 0 12px 40px rgba(0,0,0,.25); position: relative; }
+.lato { width: 236px; background: var(--carta); padding: 18px 12px; display: flex; flex-direction: column; gap: 2px; overflow-y: auto; flex: none; }
+.lato .marchio { font-weight: 800; font-size: 20px; padding: 4px 10px 14px; letter-spacing: -.02em; }
+.voce-m { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 0 10px; border-radius: 12px; font-size: 15px; font-weight: 600; color: var(--testo2); border: 0; background: none; text-align: left; width: 100%; }
+.voce-m .ic { width: 26px; height: 26px; border-radius: 8px; display: grid; place-items: center; font-size: 12px; font-weight: 800; flex: none; }
+.voce-m:hover { background: var(--sopra); }
+.voce-m.attiva { background: var(--attiva); color: var(--testo); font-weight: 800; }
+.sotto-m { display: flex; flex-direction: column; gap: 1px; margin: 2px 0 6px 22px; padding-left: 12px; border-left: 2px solid var(--riga); overflow: hidden; animation: apri .24s ease-out; }
+@keyframes apri { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+.sotto-m button { min-height: 36px; text-align: left; padding: 0 10px; border-radius: 10px; border: 0; background: none; font-size: 14px; font-weight: 600; color: var(--testo2); }
+.sotto-m button:hover { background: var(--sopra); }
+.sotto-m button.attiva { background: var(--attiva); color: var(--testo); font-weight: 800; }
+.lato hr { border: 0; border-top: 1px solid var(--riga); margin: 8px 6px; width: calc(100% - 12px); }
+.pagina { flex: 1; overflow-y: auto; padding: 26px 32px 40px; }
+.testa { display: flex; align-items: center; gap: 12px; margin-bottom: 18px; }
+.testa h1 { font-size: 28px; font-weight: 800; letter-spacing: -.02em; margin: 0; flex: 1; }
+.btn { min-height: 44px; padding: 0 18px; border-radius: 16px; border: 1.5px solid var(--bordo); background: var(--fondo); color: var(--testo); font-weight: 700; font-size: 15px; }
+.btn.giallo { background: var(--giallo); color: var(--su-giallo); border-color: var(--giallo); font-weight: 800; }
+.btn.piccolo { min-height: 36px; padding: 0 12px; border-radius: 12px; font-size: 14px; }
+.riepilogo { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 22px; }
+.tessera { background: var(--carta); border-radius: 22px; padding: 16px 18px; min-height: 92px; animation: entra .34s ease-out both; }
+.tessera .et { font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: .05em; color: var(--tenue); }
+.tessera .num { font-size: 26px; font-weight: 800; letter-spacing: -.02em; margin-top: 4px; }
+.tessera.verde .num { color: var(--verde); } .tessera.ambra .num { color: var(--ambra); } .tessera.rosso .num { color: var(--rosso); }
+.tessera .barra { height: 8px; border-radius: 8px; background: var(--sopra); overflow: hidden; margin-top: 10px; }
+.tessera .barra i { display: block; height: 100%; border-radius: 8px; transition: width .6s cubic-bezier(.34,1.56,.64,1); }
+.tessera.verde .barra i { background: var(--verde-p); } .tessera.ambra .barra i { background: var(--ambra-p); } .tessera.rosso .barra i { background: var(--rosso-p); }
+.tessera .perc { font-size: 13px; color: var(--tenue); margin-top: 6px; font-weight: 600; }
+@keyframes entra { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+.filtro { display: flex; gap: 10px; align-items: center; margin-bottom: 10px; flex-wrap: wrap; }
+.filtro .cerca { flex: 1; min-width: 240px; min-height: 44px; border: 1.5px solid var(--bordo); border-radius: 14px; padding: 0 14px; display: flex; align-items: center; color: var(--tenue); font-weight: 600; background: var(--fondo); }
+.filtro select { min-height: 44px; border: 1.5px solid var(--bordo); border-radius: 14px; padding: 0 12px; font: inherit; font-weight: 700; background: var(--fondo); color: var(--testo); }
+.contati { font-size: 13px; color: var(--tenue); font-weight: 700; margin: 4px 2px 8px; }
+table.elenco { width: 100%; border-collapse: separate; border-spacing: 0 6px; font-size: 14px; }
+table.elenco th { text-align: left; font-size: 12px; font-weight: 800; color: var(--tenue); text-transform: uppercase; letter-spacing: .04em; padding: 0 10px 4px; white-space: nowrap; }
+table.elenco th.n, table.elenco td.n { text-align: right; }
+table.elenco { font-size: 13.5px; }
+table.elenco th { padding: 0 7px 4px !important; }
+table.elenco td { background: var(--carta); padding: 9px 7px; white-space: nowrap; }
+table.elenco td.forte:has(.etic) { white-space: normal; min-width: 150px; }
+table.elenco tr td:first-child { border-radius: 14px 0 0 14px; } table.elenco tr td:last-child { border-radius: 0 14px 14px 0; }
+table.elenco tbody tr { cursor: pointer; animation: entra .34s ease-out both; }
+table.elenco tbody tr:hover td { background: var(--sopra); }
+table.elenco td.forte { font-weight: 800; }
+table.elenco tr.spenta td { color: var(--tenue); }
+.etic { display: inline-block; font-size: 11px; font-weight: 800; padding: 2px 7px; border-radius: 6px; margin-left: 6px; background: var(--sopra); color: var(--testo2); vertical-align: 1px; }
+.etic.pa { background: var(--blu-t); color: var(--blu); }
+.pill { display: inline-block; font-size: 12.5px; font-weight: 700; padding: 4px 10px; border-radius: 999px; background: var(--sopra); color: var(--testo2); }
+.pill.verde { background: var(--verde-t); color: var(--verde); } .pill.rosso { background: var(--rosso-t); color: var(--rosso); }
+.pill.blu { background: var(--blu-t); color: var(--blu); } .pill.ambra { background: var(--ambra-t); color: var(--ambra); }
+.sdi { min-width: 40px; height: 28px; border-radius: 999px; border: 0; font-weight: 800; font-size: 12px; padding: 0 10px; background: var(--sopra); color: var(--testo2); }
+.sdi.verde { background: var(--verde-t); color: var(--verde); } .sdi.giallo { background: var(--ambra-t); color: var(--ambra); } .sdi.rosso { background: var(--rosso-t); color: var(--rosso); }
+.busta { color: var(--verde); font-weight: 700; font-size: 13px; }
+/* rapportino */
+.mod { max-width: 1180px; }
+.sezione { background: var(--carta); border-radius: 22px; padding: 18px 20px; margin-bottom: 14px; }
+.sezione h2 { margin: 0 0 12px; font-size: 18px; font-weight: 800; }
+.scelti { display: flex; gap: 10px; flex-wrap: wrap; }
+.scelto-pc { background: var(--fondo); border-radius: 14px; padding: 10px 14px; min-width: 200px; }
+.scelto-pc small { display: block; font-size: 12px; font-weight: 800; color: var(--tenue); text-transform: uppercase; letter-spacing: .04em; }
+.scelto-pc b { font-size: 15px; }
+.campo-lungo { width: 100%; min-height: 70px; border: 1.5px solid var(--bordo); border-radius: 14px; background: var(--fondo); padding: 12px 14px; font: inherit; font-size: 15px; color: var(--testo); resize: vertical; }
+table.righe { width: 100%; border-collapse: separate; border-spacing: 0 6px; font-size: 14px; }
+table.righe th { font-size: 12px; font-weight: 800; color: var(--tenue); text-transform: uppercase; letter-spacing: .03em; text-align: left; padding: 0 4px; white-space: nowrap; }
+table.righe th.n { text-align: right; }
+table.righe td { padding: 0 3px; }
+table.righe td:nth-child(4) { min-width: 250px; }
+table.righe input, table.righe select { width: 100%; min-height: 40px; border: 1.5px solid var(--bordo); border-radius: 10px; background: var(--fondo); color: var(--testo); font: inherit; font-size: 14px; padding: 0 8px; }
+table.righe input.n { text-align: right; }
+table.righe .calc { text-align: right; font-weight: 800; padding: 0 8px; white-space: nowrap; }
+table.righe .fermo { background: var(--sopra); color: var(--tenue); }
+.icona { width: 36px; height: 36px; border-radius: 10px; border: 0; background: var(--fondo); color: var(--testo2); font-weight: 800; }
+.icona:hover { background: var(--sopra); }
+.maniglia { cursor: grab; color: var(--tenue); }
+.piede-righe { display: flex; gap: 10px; align-items: center; margin-top: 8px; flex-wrap: wrap; }
+.piede-righe .spazio { flex: 1; }
+.totali { display: flex; gap: 18px; font-size: 15px; font-weight: 700; }
+.totali b { font-size: 18px; font-weight: 800; }
+.pillole { display: flex; gap: 6px; margin-top: 4px; }
+.pillole button { border: 1.5px solid var(--bordo); background: var(--fondo); border-radius: 999px; padding: 4px 10px; font-size: 12.5px; font-weight: 700; color: var(--testo2); }
+.altro { display: flex; gap: 8px; flex-wrap: wrap; }
+.altro button { min-height: 40px; border-radius: 999px; border: 1.5px dashed var(--bordo); background: none; padding: 0 14px; font-weight: 700; color: var(--testo2); }
+.piede-mod { display: flex; gap: 10px; justify-content: flex-end; margin-top: 12px; }
+/* finestre */
+.velo { position: absolute; inset: 0; background: var(--velo); display: none; align-items: center; justify-content: center; z-index: 5; }
+.velo.aperto { display: flex; }
+.finestra { background: var(--foglio); border-radius: 24px; width: 560px; max-width: calc(100% - 32px); padding: 22px 24px; box-shadow: 0 20px 60px rgba(0,0,0,.3); animation: entra .24s ease-out; max-height: 90%; overflow-y: auto; }
+.finestra h2 { margin: 0 0 14px; font-size: 20px; font-weight: 800; }
+.evento { display: flex; gap: 12px; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--riga); font-size: 15px; }
+.evento .quando { margin-left: auto; color: var(--tenue); font-size: 13px; font-weight: 700; white-space: nowrap; }
+.finestra .piede { display: flex; gap: 10px; justify-content: space-between; margin-top: 18px; }
+.leg h3 { font-size: 15px; font-weight: 800; margin: 16px 0 8px; }
+.leg p { margin: 0 0 8px; font-size: 14px; line-height: 1.45; display: flex; gap: 10px; align-items: baseline; }
+.leg p .sdi { flex: none; height: 24px; min-width: 64px; }
+.scelta-art { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+.scelta-art button { display: flex; justify-content: space-between; gap: 10px; text-align: left; background: var(--carta); border: 0; border-radius: 14px; padding: 12px 14px; font-size: 15px; color: var(--testo); }
+.scelta-art button small { color: var(--tenue); font-weight: 600; }
+.campo-f { margin-bottom: 12px; }
+.campo-f label { display: block; font-size: 13px; font-weight: 800; color: var(--testo2); margin-bottom: 6px; }
+.campo-f input, .campo-f select { width: 100%; min-height: 48px; border: 1.5px solid var(--bordo); border-radius: 14px; background: var(--fondo); color: var(--testo); font: inherit; font-size: 15px; padding: 0 14px; }
+.griglia2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.interr { display: flex; align-items: center; gap: 12px; min-height: 48px; font-weight: 700; }
+.interr i { width: 48px; height: 28px; border-radius: 999px; background: var(--verde-p); position: relative; }
+.interr i::after { content: ''; position: absolute; right: 3px; top: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; }
+.stato-pec { background: var(--verde-t); color: var(--verde); border-radius: 14px; padding: 12px 14px; font-weight: 700; margin: 4px 0 14px; }
+.vuota { color: var(--tenue); font-weight: 600; padding: 40px; text-align: center; background: var(--carta); border-radius: 22px; }
+
+/* ---------------------------------------------------------------- telefono */
+.telefono { width: 390px; max-width: 100%; height: 844px; background: var(--fondo); border-radius: 36px; overflow: hidden; position: relative; display: flex; flex-direction: column; box-shadow: 0 12px 40px rgba(0,0,0,.25); }
+.t-barra { display: flex; align-items: center; gap: 8px; padding: 18px 16px 6px; }
+.t-barra h1 { font-size: 24px; font-weight: 800; letter-spacing: -.02em; margin: 0; flex: 1; }
+.tondo { width: 48px; height: 48px; border-radius: 50%; border: 0; background: var(--carta); color: var(--testo); font-size: 18px; font-weight: 800; }
+.t-corpo { flex: 1; overflow-y: auto; padding: 4px 16px 110px; }
+.t-riep { background: var(--carta); border-radius: 22px; padding: 16px; display: grid; grid-template-columns: 1fr 1fr; gap: 12px 14px; }
+.t-riep .et { font-size: 11.5px; font-weight: 800; text-transform: uppercase; letter-spacing: .05em; color: var(--tenue); }
+.t-riep .num { font-size: 18px; font-weight: 800; }
+.t-riep .verde { color: var(--verde); } .t-riep .ambra { color: var(--ambra); } .t-riep .rosso { color: var(--rosso); }
+.t-riep .tutta { grid-column: 1 / -1; }
+.t-barra-p { height: 8px; border-radius: 8px; background: var(--sopra); overflow: hidden; display: flex; margin-top: 6px; }
+.t-barra-p i { display: block; height: 100%; }
+.t-filtri { display: flex; gap: 8px; padding: 12px 0 4px; overflow-x: auto; }
+.t-filtri button { font-size: 14px; font-weight: 600; min-height: 44px; padding: 0 14px; border-radius: 999px; border: 1.5px solid var(--bordo); background: var(--fondo); color: var(--testo); white-space: nowrap; }
+.t-filtri button.scelto { background: var(--testo); color: var(--fondo); border-color: var(--testo); }
+.t-voce { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; background: var(--carta); border-radius: 18px; padding: 14px 16px; margin-bottom: 8px; min-height: 64px; animation: entra .34s ease-out both; }
+.t-voce b { font-size: 16px; font-weight: 800; }
+.t-voce .imp { font-size: 16px; font-weight: 800; text-align: right; }
+.t-voce .sotto { font-size: 13px; color: var(--tenue); font-weight: 600; }
+.t-voce .fila { grid-column: 1 / -1; display: flex; gap: 6px; margin-top: 6px; align-items: center; }
+.t-voce .fila .sdi { margin-left: auto; height: 32px; min-width: 48px; }
+.giallo-t { position: absolute; left: 16px; right: 16px; bottom: 22px; min-height: 56px; border: 0; border-radius: 18px; background: var(--giallo); color: var(--su-giallo); font-size: 17px; font-weight: 800; }
+.cassetto { position: absolute; inset: 0; background: var(--velo); display: none; z-index: 4; }
+.cassetto.aperto { display: block; }
+.cassetto .menu { width: 300px; height: 100%; background: var(--fondo); padding: 22px 14px; overflow-y: auto; animation: dalato .24s ease-out; }
+@keyframes dalato { from { transform: translateX(-30px); opacity: 0; } to { transform: none; opacity: 1; } }
+.cassetto .voce-m { min-height: 48px; font-size: 16px; }
+.cassetto .sotto-m button { min-height: 44px; font-size: 15px; }
+.foglio-t { position: absolute; inset: 0; background: var(--velo); display: none; align-items: flex-end; z-index: 6; }
+.foglio-t.aperto { display: flex; }
+.foglio-t .f { background: var(--foglio); width: 100%; border-radius: 26px 26px 0 0; padding: 10px 18px 22px; max-height: 88%; overflow-y: auto; animation: su .26s ease-out; }
+@keyframes su { from { transform: translateY(40px); opacity: .4; } to { transform: none; opacity: 1; } }
+.foglio-t .maniglia-f { width: 40px; height: 4px; border-radius: 4px; background: var(--bordo); margin: 0 auto 12px; }
+.foglio-t h2 { margin: 0 0 8px; font-size: 20px; font-weight: 800; }
+.t-sez { margin-top: 16px; }
+.t-sez h3 { font-size: 13px; font-weight: 800; color: var(--tenue); text-transform: uppercase; letter-spacing: .04em; margin: 0 4px 8px; }
+.t-scelto { background: var(--carta); border-radius: 16px; padding: 12px 14px; margin-bottom: 6px; }
+.t-scelto small { display: block; font-size: 12px; font-weight: 800; color: var(--tenue); }
+.t-scelto b { font-size: 16px; }
+.t-riga { background: var(--carta); border-radius: 16px; padding: 12px 14px; margin-bottom: 8px; display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; }
+.t-riga b { font-size: 15px; font-weight: 800; } .t-riga .imp { font-weight: 800; text-align: right; } .t-riga .sotto { font-size: 13px; color: var(--tenue); font-weight: 600; }
+.t-pulsanti { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.t-pulsanti button { min-height: 48px; border-radius: 16px; border: 1.5px solid var(--bordo); background: var(--fondo); color: var(--testo); font-weight: 700; font-size: 15px; }
+.t-tot { display: flex; justify-content: space-between; font-weight: 700; margin-top: 10px; padding: 0 4px; }
+.t-tot b { font-weight: 800; }
+</style>
+</head>
+<body>
+<div class="comandi">
+  <button data-vista="pc" class="scelto">Computer</button><button data-vista="tel">Telefono</button>
+  <button id="tema">Tema scuro</button>
+</div>
+
+<!-- ============================================================ COMPUTER -->
+<div class="pc" id="pc">
+  <nav class="lato" id="lato"></nav>
+  <main class="pagina" id="pagina"></main>
+  <div class="velo" id="velo"><div class="finestra" id="finestra"></div></div>
+</div>
+
+<!-- ============================================================ TELEFONO -->
+<div class="telefono nascosto" id="tel">
+  <div class="t-barra"><button class="tondo" id="t-menu" aria-label="Menu">≡</button><h1 id="t-titolo">Vendite</h1><button class="tondo" aria-label="Cerca">⌕</button></div>
+  <div class="t-corpo" id="t-corpo"></div>
+  <button class="giallo-t" id="t-giallo">Importa XML</button>
+  <div class="cassetto" id="cassetto"><div class="menu" id="t-lato"></div></div>
+  <div class="foglio-t" id="foglio-t"><div class="f" id="t-foglio"></div></div>
+</div>
+
+<p class="nota">Prototipo di Invoice (02/12/2026) con dati di esempio inventati. Si può toccare: Invoice nel menu (apre la pagina delle fatture e il sottomenu), le voci del sottomenu, gli stati e l'anno, il codice SdI di una riga (la finestra delle notifiche) e da lì "Codici SdI" (la legenda), Impostazioni (la PEC). Rapportini apre un lavoro con il Lavoro svolto subito dopo il progetto e le Righe come nella foto 1: le quantità e i prezzi rifanno i totali, la lente e "Inserisci articolo" scelgono da Prodotti e servizi, "Nuova riga" aggiunge una riga vuota, il cestino la toglie. Sul telefono: il menu col gruppo Invoice, Vendite a schede, il lavoro con le righe a schede che si aprono in un foglio.</p>
+
+<script>
+'use strict';
+const $ = s => document.querySelector(s);
+const euro = n => {
+  const [i, d] = Math.abs(Math.round(n * 100) / 100).toFixed(2).split('.');
+  return (n < 0 ? '−' : '') + i.replace(/\B(?=(\d{3})+(?!\d))/g, '.') + ',' + d + ' €';
+};
+const cent = n => Math.round(n * 100) / 100;
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+// ---------------------------------------------------------------- dati di esempio (inventati)
+const LISTINO = [
+  { id: 1, codice: 'ASS-H', nome: 'Assistenza tecnica oraria', unita: 'Ore', prezzo: 45, aliquota: 22 },
+  { id: 2, codice: 'KM', nome: 'Rimborso chilometrico', unita: 'Km', prezzo: 0.5, aliquota: 22 },
+  { id: 3, codice: 'IND-TR', nome: 'Indennità di trasferta', unita: 'Nr', prezzo: 30, aliquota: 22 },
+  { id: 4, codice: 'PRG-QE', nome: 'Progetto quadro elettrico', unita: 'A corpo', prezzo: 650, aliquota: 22 },
+  { id: 5, codice: 'VER-IMP', nome: 'Verifica impianto di terra', unita: 'Nr', prezzo: 180, aliquota: 22 },
+  { id: 6, codice: 'MAT', nome: 'Materiale di consumo', unita: 'Pz', prezzo: 4.5, aliquota: 22 },
+];
+const ATECO = '71.12.10';
+const VENDITE = [
+  { tipo: 'Parcella', n: '41/2026', data: '28/11/2026', sog: 'Comune di Valdoro', et: 'PA', imp: 820, iva: 189.42, tot: 1009.42, stato: 'Da incassare', col: 'ambra', scad: '28/12/2026', mail: '28/11', sdi: { c: 'RC', col: 'giallo', ev: [['', 'Emessa nel programma (XML importato in Wisper)', '28/11/2026 09:12'], ['RC', 'Consegnata all\'ufficio: si aspetta l\'esito', '28/11/2026 09:31']] } },
+  { tipo: 'Parcella', n: '40/2026', data: '25/11/2026', sog: 'Officine Rossi Srl', et: 'AZ', imp: 1450, iva: 334.95, tot: 1784.95, stato: 'Incassata', col: 'verde', scad: '25/12/2026', mail: '25/11', sdi: { c: 'RC', col: 'verde', ev: [['', 'Emessa nel programma (XML importato in Wisper)', '25/11/2026 16:02'], ['RC', 'Consegnata al cliente', '25/11/2026 16:20']] } },
+  { tipo: 'Parcella', n: '39/2026', data: '19/11/2026', sog: 'Bianchi Impianti Snc', et: 'AZ', imp: 640, iva: 147.84, tot: 787.84, stato: 'Scaduta', col: 'rosso', scad: '19/11/2026', mail: '', sdi: { c: 'MC', col: 'verde', ev: [['', 'Emessa nel programma (XML importato in Wisper)', '19/11/2026 11:40'], ['MC', 'Non recapitata: il cliente la trova nella sua area riservata', '19/11/2026 12:05']] } },
+  { tipo: 'Parcella', n: '38/2026', data: '10/11/2026', sog: 'Mario Verdi', et: 'PF', imp: 300, iva: 69.3, tot: 369.3, stato: 'Incassata', col: 'verde', scad: '10/11/2026', mail: '10/11', sdi: null },
+  { tipo: 'Nota di credito', n: '37/2026', data: '04/11/2026', sog: 'Officine Rossi Srl', et: 'AZ', imp: -120, iva: -27.72, tot: -147.72, stato: 'Stornata', col: '', scad: '', mail: '', sdi: { c: 'RC', col: 'verde', ev: [['', 'Emessa nel programma (XML importato in Wisper)', '04/11/2026 10:00'], ['RC', 'Consegnata al cliente', '04/11/2026 10:14']] } },
+  { tipo: 'Parcella', n: '36/2026', data: '30/10/2026', sog: 'Comune di Valdoro', et: 'PA', imp: 980, iva: 226.38, tot: 1206.38, stato: 'Incassata', col: 'verde', scad: '29/11/2026', mail: '30/10', sdi: { c: 'NE', sub: 'EC01', col: 'verde', ev: [['', 'Emessa nel programma (XML importato in Wisper)', '30/10/2026 08:50'], ['RC', 'Consegnata all\'ufficio: si aspetta l\'esito', '30/10/2026 09:10'], ['NE', 'Accettata dall\'ufficio (EC01)', '03/11/2026 14:22']] } },
+];
+const ACQUISTI = [
+  { tipo: 'Fattura', n: 'A/2214', data: '27/11/2026', sog: 'Elettroforniture Nord Spa', et: 'AZ', imp: 412.5, iva: 90.75, tot: 503.25, stato: 'Da pagare', col: 'ambra', scad: '27/12/2026', arr: 'PEC', sdi: { c: 'RIC', col: 'verde', ev: [['RIC', 'Ricevuta dallo SDI (identificativo 98765432)', '27/11/2026 18:04'], ['', 'Arrivata in Wisper dalla PEC', '27/11/2026 18:09']] } },
+  { tipo: 'Fattura', n: '1180', data: '20/11/2026', sog: 'Studio Commercialista Neri', et: 'AZ', imp: 350, iva: 77, tot: 427, stato: 'Pagata', col: 'verde', scad: '30/11/2026', arr: 'PEC', sdi: { c: 'RIC', col: 'verde', ev: [['RIC', 'Ricevuta dallo SDI (identificativo 98760011)', '20/11/2026 09:30'], ['', 'Arrivata in Wisper dalla PEC', '20/11/2026 09:35']] } },
+  { tipo: 'Fattura', n: '77/B', data: '02/11/2026', sog: 'Telefonia Facile Spa', et: 'AZ', imp: 24.59, iva: 5.41, tot: 30, stato: 'Scaduta', col: 'rosso', scad: '17/11/2026', arr: 'XML', sdi: null },
+];
+const PREVENTIVI = [
+  { n: 'PR-2026-019', data: '26/11/2026', sog: 'Officine Rossi Srl', et: 'AZ', ogg: 'Nuovo quadro di reparto', imp: 2400, iva: 554.4, tot: 2954.4, stato: 'In attesa', col: 'blu', scad: '26/12/2026', mail: '26/11' },
+  { n: 'PR-2026-018', data: '12/11/2026', sog: 'Comune di Valdoro', et: 'PA', ogg: 'Verifiche impianti scuole', imp: 1800, iva: 415.8, tot: 2215.8, stato: 'Accettato', col: 'verde', scad: '12/12/2026', mail: '12/11' },
+  { n: 'PR-2026-017', data: '28/10/2026', sog: 'Bianchi Impianti Snc', et: 'AZ', ogg: 'Progetto illuminazione', imp: 900, iva: 207.9, tot: 1107.9, stato: 'Rifiutato', col: 'rosso', scad: '27/11/2026', mail: '28/10' },
+];
+const PROFORMA = [
+  { n: 'W-52', data: '01/12/2026', sog: 'Officine Rossi Srl', et: 'AZ', imp: 1215, iva: 280.67, tot: 1495.67, stato: 'Mandata', col: 'blu', scad: '31/12/2026', mail: '01/12' },
+  { n: 'W-51', data: '30/11/2026', sog: 'Mario Verdi', et: 'PF', imp: 210, iva: 48.51, tot: 258.51, stato: 'Da mandare', col: 'ambra', scad: '30/12/2026', mail: '' },
+];
+const PAGINE = {
+  vendite: { titolo: 'Vendite', azione: 'Importa XML', dati: VENDITE, stati: ['Tutte', 'Da incassare', 'Incassate', 'Scadute'], fatto: 'Incassato', daFare: 'Da incassare', sog: 'Cliente', riep: [10437.27, 4190, 940.17, 3001.05, 1797.26, 787.84] },
+  acquisti: { titolo: 'Acquisti', azione: 'Importa XML', dati: ACQUISTI, stati: ['Tutte', 'Da pagare', 'Pagate', 'Scadute'], fatto: 'Pagato', daFare: 'Da pagare', sog: 'Fornitore', riep: [6210.4, 5092.13, 1118.27, 5677.15, 533.25, 30] },
+  preventivi: { titolo: 'Preventivi', azione: 'Nuovo preventivo', dati: PREVENTIVI, stati: ['Tutti', 'Bozze', 'In attesa', 'Accettati', 'Rifiutati'], fatto: 'Accettati', daFare: 'In attesa', sog: 'Cliente', riep: [6278.1, 5100, 1178.1, 2215.8, 2954.4, 0], scadTit: 'Scaduti' },
+  proforma: { titolo: 'Parcelle pro-forma', azione: 'Da fatturare', dati: PROFORMA, stati: ['Tutte', 'Da mandare', 'Mandate', 'Pagate'], fatto: 'Incassato', daFare: 'Da incassare', sog: 'Cliente', riep: [1754.18, 1425, 329.18, 0, 1754.18, 0] },
+};
+
+// ---------------------------------------------------------------- menu
+const MENU = [['casa', 'Casa', '#16171B', '#FFC53D'], ['commesse', 'Commesse', '#FFEBD1', '#B54708'], ['progetti', 'Progetti', '#FFF0E6', '#C4320A'],
+  ['calendario', 'Calendario', '#DCE8FF', '#1849A9'], ['rapportini', 'Rapportini', '#FFF0C2', '#7A5600'], ['spese', 'Spese', '#FFE4DE', '#B93815'],
+  ['invoice', 'Invoice', '#D9F4FA', '#0E7090'], ['banche', 'Banche', '#DDF3EF', '#107569'], ['fiscalita', 'Fiscalità', '#FBEFD5', '#8A5A00'],
+  ['persone', 'Persone', '#FCE7F6', '#C11574'], ['documenti', 'Documenti', '#EAECF0', '#344054'], ['modelli', 'Modelli', '#F5E8FB', '#7E22A8'], ['ticket', 'Ticket', '#E0E7FF', '#3538CD']];
+const SOTTO = [['vendite', 'Vendite'], ['acquisti', 'Acquisti'], ['preventivi', 'Preventivi'], ['proforma', 'Parcelle pro-forma'], ['clienti', 'Clienti e fornitori'], ['prodotti', 'Prodotti e servizi'], ['impostazioni', 'Impostazioni']];
+const DI_INVOICE = ['invoice'].concat(SOTTO.map(s => s[0]));
+let pagina = 'vendite';
+let stato = 0;
+
+function disegnaMenu(dove, perTel) {
+  let h = '<div class="marchio">Wisper</div>';
+  for (const [k, nome, f, t] of MENU) {
+    const attiva = k === pagina || (k === 'invoice' && pagina === 'invoice');
+    h += '<button class="voce-m' + (attiva ? ' attiva' : '') + '" data-p="' + k + '"><span class="ic" style="background:' + f + ';color:' + t + '">' + nome.charAt(0) + '</span>' + nome + '</button>';
+    if (k === 'invoice' && DI_INVOICE.indexOf(pagina) >= 0) {
+      h += '<div class="sotto-m">' + SOTTO.map(([s, n]) => '<button data-p="' + s + '" class="' + (s === pagina ? 'attiva' : '') + '">' + n + '</button>').join('') + '</div>';
+    }
+  }
+  h += '<hr><button class="voce-m" data-p="altro"><span class="ic" style="background:#F2F4F7;color:#16171B">I</span>Impostazioni</button>';
+  dove.innerHTML = h;
+  dove.querySelectorAll('[data-p]').forEach(b => b.onclick = () => { vai(b.dataset.p); if (perTel) $('#cassetto').classList.remove('aperto'); });
+}
+
+function vai(p) {
+  if (p === 'altro' || ['casa', 'commesse', 'progetti', 'calendario', 'spese', 'banche', 'fiscalita', 'persone', 'documenti', 'modelli', 'ticket'].indexOf(p) >= 0) return;
+  pagina = p;
+  stato = 0;
+  disegna();
+}
+
+// ---------------------------------------------------------------- pagine del computer
+function riepilogo(P) {
+  const [tot, imp, iva, fatto, daFare, scadute] = P.riep;
+  const base = fatto + daFare || 1;
+  const perc = x => Math.round(x / base * 1000) / 10;
+  const tes = (cls, et, num, p) => '<div class="tessera ' + cls + '"><div class="et">' + et + '</div><div class="num">' + euro(num) + '</div>' +
+    (p === undefined ? '' : '<div class="barra"><i style="width:' + p + '%"></i></div><div class="perc">' + String(p).replace('.', ',') + '% del totale</div>') + '</div>';
+  return '<div class="riepilogo">' + tes('', 'Totale ' + new Date().getFullYear(), tot) + tes('', 'Imponibile', imp) + tes('', 'IVA', iva) +
+    tes('verde', P.fatto, fatto, perc(fatto)) + tes('ambra', P.daFare, daFare, perc(daFare)) + tes('rosso', P.scadTit || 'Scadute', scadute, perc(scadute)) + '</div>';
+}
+
+function sdiPulsante(s, i) {
+  if (!s) return '<button class="sdi" data-sdi="' + i + '">—</button>';
+  return '<button class="sdi ' + s.col + '" data-sdi="' + i + '">' + s.c + (s.sub ? ' ' + s.sub : '') + '</button>';
+}
+
+function paginaElenco() {
+  const P = PAGINE[pagina];
+  const filtrati = P.dati.filter(r => stato === 0 || r.stato.toLowerCase().indexOf(P.stati[stato].toLowerCase().slice(0, 6)) === 0);
+  let col = [];
+  if (pagina === 'vendite') col = ['Tipo', 'Numero', 'Data', 'Cliente', 'ATECO', 'n:Imponibile', 'n:IVA', 'n:Totale', 'Incassata', 'Scadenza', 'Email', 'SdI'];
+  if (pagina === 'acquisti') col = ['Tipo', 'Numero', 'Data', 'Fornitore', 'n:Imponibile', 'n:IVA', 'n:Totale', 'Pagata', 'Scadenza', 'Arrivata', 'SdI'];
+  if (pagina === 'preventivi') col = ['Numero', 'Data', 'Cliente', 'Oggetto', 'n:Imponibile', 'n:IVA', 'n:Totale', 'Stato', 'Validità', 'Email'];
+  if (pagina === 'proforma') col = ['Numero', 'Data', 'Cliente', 'n:Imponibile', 'n:IVA', 'n:Totale', 'Stato', 'Scadenza', 'Email'];
+  const th = col.map(c => c.startsWith('n:') ? '<th class="n">' + c.slice(2) + '</th>' : '<th>' + c + '</th>').join('');
+  const riga = (r, i) => {
+    const sog = '<td class="forte">' + esc(r.sog) + '<span class="etic' + (r.et === 'PA' ? ' pa' : '') + '">' + r.et + '</span></td>';
+    const num = x => '<td class="n">' + euro(x) + '</td>';
+    const st = '<td><span class="pill ' + r.col + '">' + r.stato + '</span></td>';
+    const scad = '<td>' + (r.col === 'rosso' && r.scad ? '<span class="pill rosso">' + r.scad + '</span>' : r.scad) + '</td>';
+    const mail = '<td>' + (r.mail ? '<span class="busta">Inviata ' + r.mail + '</span>' : '') + '</td>';
+    let h = '<tr style="animation-delay:' + (i * 40) + 'ms" class="' + (r.stato === 'Stornata' ? 'spenta' : '') + '">';
+    if (pagina === 'vendite') h += '<td>' + r.tipo + '</td><td class="forte">' + r.n + '</td><td>' + r.data + '</td>' + sog + '<td>' + ATECO + '</td>' + num(r.imp) + num(r.iva) + '<td class="n forte">' + euro(r.tot) + '</td>' + st + scad + mail + '<td>' + sdiPulsante(r.sdi, i) + '</td>';
+    if (pagina === 'acquisti') h += '<td>' + r.tipo + '</td><td class="forte">' + r.n + '</td><td>' + r.data + '</td>' + sog + num(r.imp) + num(r.iva) + '<td class="n forte">' + euro(r.tot) + '</td>' + st + scad + '<td>' + r.arr + '</td><td>' + sdiPulsante(r.sdi, i) + '</td>';
+    if (pagina === 'preventivi') h += '<td class="forte">' + r.n + '</td><td>' + r.data + '</td>' + sog + '<td>' + esc(r.ogg) + '</td>' + num(r.imp) + num(r.iva) + '<td class="n forte">' + euro(r.tot) + '</td>' + st + '<td>' + r.scad + '</td>' + mail;
+    if (pagina === 'proforma') h += '<td class="forte">' + r.n + '</td><td>' + r.data + '</td>' + sog + num(r.imp) + num(r.iva) + '<td class="n forte">' + euro(r.tot) + '</td>' + st + '<td>' + r.scad + '</td>' + mail;
+    return h + '</tr>';
+  };
+  return '<div class="testa"><h1>' + P.titolo + '</h1><button class="btn giallo">' + P.azione + '</button></div>' + riepilogo(P) +
+    '<div class="filtro"><div class="cerca">Cerca numero, ' + P.sog.toLowerCase() + ', importo</div><select><option>Anno ' + new Date().getFullYear() + '</option><option>Anno ' + (new Date().getFullYear() - 1) + '</option></select>' +
+    '<select id="stato">' + P.stati.map((s, i) => '<option value="' + i + '"' + (i === stato ? ' selected' : '') + '>' + s + '</option>').join('') + '</select><button class="btn">Filtri</button></div>' +
+    '<div class="contati">' + filtrati.length + ' documenti</div>' +
+    '<table class="elenco"><thead><tr>' + th + '</tr></thead><tbody>' + filtrati.map((r, i) => riga(r, P.dati.indexOf(r))).join('') + '</tbody></table>';
+}
+
+function finestraSdi(r) {
+  const s = r.sdi;
+  const ev = s ? s.ev : [];
+  const colore = c => (s && c === s.c ? s.col : c === '' ? '' : 'verde');
+  $('#finestra').innerHTML = '<h2>Notifiche SdI · ' + (pagina === 'acquisti' ? 'Fattura ' : r.tipo + ' ') + r.n + '</h2>' +
+    (ev.length ? ev.map(([c, t, q]) => '<div class="evento">' + (c ? '<span class="sdi ' + (c === 'NE' ? 'verde' : colore(c)) + '">' + c + '</span>' : '<span class="sdi">·</span>') + '<span>' + esc(t) + '</span><span class="quando">' + q + '</span></div>').join('')
+      : '<div class="evento"><span class="sdi">·</span><span>Emessa nel programma (XML importato in Wisper)</span><span class="quando">10/11/2026 15:20</span></div><div class="evento"><span>Nessuna notifica in Wisper</span></div>') +
+    '<div class="piede"><button class="btn" id="legenda">Codici SdI</button><button class="btn giallo" id="chiudi">Chiudi</button></div>';
+  apriFinestra();
+  $('#legenda').onclick = legenda;
+}
+
+function legenda() {
+  const p = (c, col, t, d) => '<p><span class="sdi ' + col + '">' + c + '</span><span><b>' + t + '</b>: ' + d + '</span></p>';
+  $('#finestra').innerHTML = '<h2>Codici SdI</h2><div class="leg">' +
+    '<h3>Privati (B2B e B2C)</h3>' + p('RC', 'verde', 'Consegnata', 'la fattura è arrivata al cliente.') +
+    p('MC', 'verde', 'Mancata consegna', 'non recapitata, ma emessa: il cliente la trova nella sua area riservata.') +
+    p('NS', 'rosso', 'Scartata', 'lo SDI l\'ha rifiutata: va corretta e mandata di nuovo.') +
+    '<h3>Pubblica amministrazione</h3>' + p('RC', 'giallo', 'Consegnata', 'arrivata all\'ufficio, che deve ancora rispondere.') +
+    p('NS', 'rosso', 'Scartata', 'lo SDI l\'ha rifiutata.') + p('NE EC01', 'verde', 'Accettata', 'l\'ufficio l\'ha accettata.') +
+    p('NE EC02', 'rosso', 'Rifiutata', 'l\'ufficio l\'ha rifiutata: serve una nota di credito.') +
+    p('SE', 'rosso', 'Esito scartato', 'la risposta dell\'ufficio non era valida.') +
+    p('DT', 'giallo', 'Decorrenza termini', '15 giorni senza risposta dell\'ufficio: la fattura resta valida.') +
+    p('AT', 'verde', 'Trasmessa, non recapitabile', 'lo SDI non ha potuto consegnarla all\'ufficio, ma vale come trasmessa.') +
+    '<h3>Acquisti</h3>' + p('RIC', 'verde', 'Ricevuta', 'la fattura del fornitore è arrivata dallo SDI.') +
+    '</div><div class="piede"><span></span><button class="btn giallo" id="chiudi">Chiudi</button></div>';
+  apriFinestra();
+}
+
+function apriFinestra() {
+  $('#velo').classList.add('aperto');
+  $('#chiudi').onclick = () => $('#velo').classList.remove('aperto');
+}
+
+function paginaImpostazioni() {
+  return '<div class="testa"><h1>Impostazioni</h1><button class="btn giallo">Salva</button></div>' +
+    '<div class="sezione"><h2>Acquisti dalla PEC</h2><div class="interr"><i></i>Acceso</div><div class="stato-pec">Ultimo controllo oggi alle 10:42 · 2 fatture nuove</div>' +
+    '<div class="griglia2"><div class="campo-f"><label>Indirizzo PEC</label><input value="studio.esempio@pec.it"></div><div class="campo-f"><label>Server</label><select><option>Aruba (imaps.pec.aruba.it)</option><option>Legalmail (mbox.cert.legalmail.it)</option><option>Altro</option></select></div>' +
+    '<div class="campo-f"><label>Password</label><input type="password" placeholder="già salvata"></div><div class="campo-f" style="display:flex;gap:10px;align-items:flex-end"><button class="btn">Prova il collegamento</button><button class="btn">Controlla adesso</button><button class="btn">Scollega</button></div></div></div>' +
+    '<div class="sezione"><h2>Attività (ATECO)</h2><div class="griglia2"><div class="campo-f"><label>Codice</label><input value="' + ATECO + '"></div><div class="campo-f"><label>Descrizione</label><input value="Attività degli studi di ingegneria"></div></div><button class="btn piccolo">Aggiungi un\'attività</button></div>' +
+    '<div class="sezione"><h2>Regole e dati</h2><div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn">Regole fiscali</button><button class="btn">Dati dello studio</button><button class="btn">Conti</button></div></div>';
+}
+
+// ---------------------------------------------------------------- il lavoro con le righe
+let righe = [
+  { id: 'r1', idServizio: 1, codice: 'ASS-H', nome: 'Assistenza tecnica oraria', q: 3.5, unita: 'Ore', prezzo: 45, sconto: 0, aliquota: 22 },
+  { id: 'r2', idServizio: 2, codice: 'KM', nome: 'Rimborso chilometrico', q: 38, unita: 'Km', prezzo: 0.5, sconto: 0, aliquota: 22 },
+  { id: 'r3', idServizio: 3, codice: 'IND-TR', nome: 'Indennità di trasferta', q: 1, unita: 'Nr', prezzo: 30, sconto: 0, aliquota: 22 },
+];
+let prossimo = 4;
+let rigaPerLente = null;
+const ie = r => cent((Number(r.q) || 0) * (Number(r.prezzo) || 0) * (1 - (Number(r.sconto) || 0) / 100));
+const ic = r => cent(ie(r) * (1 + (Number(r.aliquota) || 0) / 100));
+const UNITA = ['Nr', 'Ore', 'Pz', 'Km', 'Giorni', 'A corpo'];
+const num = n => String(n).replace('.', ',');
+const leggi = v => Number(String(v).replace(',', '.')) || 0;
+
+function paginaRapportino() {
+  const tr = r => '<tr data-id="' + r.id + '"><td><button class="icona" data-togli title="Togli la riga">✕</button></td><td><span class="icona maniglia" title="Sposta">⋮⋮</span></td>' +
+    '<td style="width:96px"><input value="' + esc(r.codice) + '" data-c="codice"></td><td><input value="' + esc(r.nome) + '" data-c="nome"></td>' +
+    '<td><button class="icona" data-lente title="Scegli il servizio">⌕</button></td><td><button class="icona" data-matita title="Apri la riga">✎</button></td>' +
+    '<td style="width:74px"><input class="n" value="' + num(r.q) + '" data-c="q"></td><td style="width:96px"><select data-c="unita">' + UNITA.map(u => '<option' + (u === r.unita ? ' selected' : '') + '>' + u + '</option>').join('') + '</select></td>' +
+    '<td style="width:92px"><input class="n" value="' + num(r.prezzo) + '" data-c="prezzo"></td><td style="width:74px"><input class="n" value="' + num(r.sconto) + '" data-c="sconto"></td>' +
+    '<td class="calc" data-ie>' + euro(ie(r)) + '</td><td style="width:80px"><select data-c="aliquota">' + [22, 10, 5, 4, 0].map(a => '<option' + (a === r.aliquota ? ' selected' : '') + ' value="' + a + '">' + a + '%</option>').join('') + '</select></td>' +
+    '<td class="calc" data-ic>' + euro(ic(r)) + '</td><td style="width:104px"><select><option>' + ATECO + '</option></select></td></tr>';
+  const totIe = righe.reduce((s, r) => s + ie(r), 0), totIc = righe.reduce((s, r) => s + ic(r), 0);
+  return '<div class="mod"><div class="testa"><h1>Rapportino RAP/2026/0142 · 02/12/2026</h1></div>' +
+    '<div class="sezione"><h2>Per chi</h2><div class="scelti"><div class="scelto-pc"><small>Cliente</small><b>Officine Rossi Srl</b></div><div class="scelto-pc"><small>Commessa</small><b>26ST031 · Manutenzione impianti 2026</b></div><div class="scelto-pc"><small>Progetto</small><b>OR-07 · Reparto verniciatura</b></div></div></div>' +
+    '<div class="sezione"><h2>Lavoro svolto</h2><textarea class="campo-lungo">Ricerca guasto sul quadro del reparto, sostituzione del differenziale e prova dell\'impianto di terra.</textarea></div>' +
+    '<div class="sezione"><h2>Righe</h2><table class="righe"><thead><tr><th></th><th></th><th>Codice</th><th>Prodotto o servizio</th><th></th><th></th><th class="n">Q.tà</th><th>Um</th><th class="n">Unitario €</th><th class="n">Sconto %</th><th class="n">Tot. IE €</th><th>Aliquota</th><th class="n">Tot. IC €</th><th>Attività</th></tr></thead><tbody id="corpo-righe">' +
+    righe.map(tr).join('') + '</tbody></table>' +
+    '<div class="pillole" style="margin-left:54px"><span style="font-size:12.5px;font-weight:700;color:var(--tenue);padding:5px 4px">Km:</span><button>Ultima volta 38</button><button>Dallo studio 41</button><button>Senza auto</button></div>' +
+    '<div class="piede-righe"><button class="btn" id="nuova-riga">Nuova riga</button><button class="btn" id="inserisci">Inserisci articolo</button><span class="spazio"></span>' +
+    '<div class="totali"><span>Tot. IE <b id="tot-ie">' + euro(totIe) + '</b></span><span>Tot. IC <b id="tot-ic">' + euro(totIc) + '</b></span></div></div></div>' +
+    '<div class="sezione"><h2>Altro</h2><div class="altro"><button>+ Luogo</button><button>+ Spese</button><button>+ Note</button><button>+ Ticket</button><button>+ Strumenti</button></div></div>' +
+    '<div class="piede-mod"><button class="btn">Annulla</button><button class="btn">Aggiungi un lavoro</button><button class="btn giallo">Salva rapportino</button></div></div>';
+}
+
+function legaRighe() {
+  $('#corpo-righe').querySelectorAll('tr').forEach(tr => {
+    const r = righe.find(x => x.id === tr.dataset.id);
+    tr.querySelectorAll('[data-c]').forEach(el => el.oninput = el.onchange = () => {
+      const k = el.dataset.c;
+      r[k] = ['q', 'prezzo', 'sconto', 'aliquota'].indexOf(k) >= 0 ? leggi(el.value) : el.value;
+      tr.querySelector('[data-ie]').textContent = euro(ie(r));
+      tr.querySelector('[data-ic]').textContent = euro(ic(r));
+      $('#tot-ie').textContent = euro(righe.reduce((s, x) => s + ie(x), 0));
+      $('#tot-ic').textContent = euro(righe.reduce((s, x) => s + ic(x), 0));
+    });
+    tr.querySelector('[data-togli]').onclick = () => { righe = righe.filter(x => x !== r); disegna(); };
+    tr.querySelector('[data-lente]').onclick = () => { rigaPerLente = r; sceltaArticolo(); };
+    tr.querySelector('[data-matita]').onclick = () => finestraRiga(r);
+  });
+  $('#nuova-riga').onclick = () => { righe.push({ id: 'r' + prossimo++, idServizio: null, codice: '', nome: '', q: 1, unita: 'Nr', prezzo: 0, sconto: 0, aliquota: 22 }); disegna(); };
+  $('#inserisci').onclick = () => { rigaPerLente = null; sceltaArticolo(); };
+}
+
+function sceltaArticolo() {
+  $('#finestra').innerHTML = '<h2>Prodotti e servizi</h2><div class="campo-f"><input placeholder="Cerca codice o nome"></div><div class="scelta-art">' +
+    LISTINO.map(s => '<button data-s="' + s.id + '"><span><b>' + s.codice + '</b> · ' + esc(s.nome) + '</span><small>' + euro(s.prezzo) + ' / ' + s.unita + '</small></button>').join('') +
+    '</div><div class="piede"><button class="btn">Nuovo</button><button class="btn giallo" id="chiudi">Chiudi</button></div>';
+  apriFinestra();
+  $('#finestra').querySelectorAll('[data-s]').forEach(b => b.onclick = () => {
+    const s = LISTINO.find(x => x.id === Number(b.dataset.s));
+    const dati = { idServizio: s.id, codice: s.codice, nome: s.nome, unita: s.unita, prezzo: s.prezzo, aliquota: s.aliquota };
+    if (rigaPerLente) Object.assign(rigaPerLente, dati);
+    else righe.push(Object.assign({ id: 'r' + prossimo++, q: 1, sconto: 0 }, dati));
+    $('#velo').classList.remove('aperto');
+    disegna();
+  });
+}
+
+function finestraRiga(r) {
+  $('#finestra').innerHTML = '<h2>' + esc(r.codice || 'Riga') + ' · ' + esc(r.nome || 'senza nome') + '</h2>' +
+    '<div class="griglia2"><div class="campo-f"><label>Codice</label><input value="' + esc(r.codice) + '"></div><div class="campo-f"><label>Prodotto o servizio</label><input value="' + esc(r.nome) + '"></div>' +
+    '<div class="campo-f"><label>Quantità</label><input value="' + num(r.q) + '"></div><div class="campo-f"><label>Unità</label><select>' + UNITA.map(u => '<option' + (u === r.unita ? ' selected' : '') + '>' + u + '</option>').join('') + '</select></div>' +
+    '<div class="campo-f"><label>Unitario €</label><input value="' + num(r.prezzo) + '"></div><div class="campo-f"><label>Sconto %</label><input value="' + num(r.sconto) + '"></div>' +
+    '<div class="campo-f"><label>Aliquota IVA</label><select><option>' + r.aliquota + '%</option></select></div><div class="campo-f"><label>Attività</label><select><option>' + ATECO + '</option></select></div></div>' +
+    '<div class="piede"><span style="font-weight:800;align-self:center">Tot. IE ' + euro(ie(r)) + ' · Tot. IC ' + euro(ic(r)) + '</span><button class="btn giallo" id="chiudi">Fatto</button></div>';
+  apriFinestra();
+}
+
+function disegna() {
+  disegnaMenu($('#lato'), false);
+  let h;
+  if (PAGINE[pagina]) h = paginaElenco();
+  else if (pagina === 'impostazioni') h = paginaImpostazioni();
+  else if (pagina === 'rapportini') h = paginaRapportino();
+  else if (pagina === 'invoice') h = '<div class="testa"><h1>Invoice</h1><button class="btn giallo">Prepara le fatture del mese</button></div><div class="vuota">La pagina delle fatture di oggi, com\'è: Da fatturare · Fatture · Ricevute · Scadenze di pagamento · Riepilogo</div>';
+  else if (pagina === 'clienti') h = '<div class="testa"><h1>Clienti e fornitori</h1><button class="btn giallo">Nuovo cliente</button></div><div class="vuota">La pagina dei clienti e fornitori di oggi, com\'è</div>';
+  else h = '<div class="testa"><h1>Prodotti e servizi</h1><button class="btn giallo">Nuovo servizio</button></div><div class="vuota">La pagina di Servizi e prodotti di oggi, col nome nuovo</div>';
+  $('#pagina').innerHTML = h;
+  if ($('#stato')) $('#stato').onchange = e => { stato = Number(e.target.value); disegna(); };
+  document.querySelectorAll('#pagina [data-sdi]').forEach(b => b.onclick = ev => { ev.stopPropagation(); finestraSdi(PAGINE[pagina].dati[Number(b.dataset.sdi)]); });
+  if (pagina === 'rapportini') legaRighe();
+  disegnaTel();
+}
+
+// ---------------------------------------------------------------- telefono
+let telVista = 'vendite';
+function disegnaTel() {
+  const corpo = $('#t-corpo');
+  disegnaMenu($('#t-lato'), true);
+  if (pagina === 'rapportini') {
+    $('#t-titolo').textContent = 'Rapportino';
+    $('#t-giallo').textContent = 'Salva';
+    corpo.innerHTML = '<div class="t-sez"><h3>Per chi</h3><div class="t-scelto"><small>Cliente · commessa</small><b>Officine Rossi Srl · 26ST031</b></div><div class="t-scelto"><small>Progetto</small><b>OR-07 · Reparto verniciatura</b></div></div>' +
+      '<div class="t-sez"><h3>Lavoro svolto</h3><div class="t-scelto"><b style="font-weight:600;font-size:15px">Ricerca guasto sul quadro del reparto, sostituzione del differenziale e prova dell\'impianto di terra.</b></div></div>' +
+      '<div class="t-sez"><h3>Righe</h3>' + righe.map(r => '<div class="t-riga" data-r="' + r.id + '"><b>' + esc((r.codice ? r.codice + ' · ' : '') + (r.nome || 'Riga nuova')) + '</b><span class="imp">' + euro(ie(r)) + '</span><span class="sotto">' + num(r.q) + ' ' + r.unita + ' × ' + euro(r.prezzo) + (r.sconto ? ' − ' + num(r.sconto) + '%' : '') + '</span><span class="sotto" style="text-align:right">IVA ' + r.aliquota + '%</span></div>').join('') +
+      '<div class="t-pulsanti"><button id="t-nuova">Nuova riga</button><button id="t-inserisci">Inserisci articolo</button></div>' +
+      '<div class="t-tot"><span>Tot. IE <b>' + euro(righe.reduce((s, r) => s + ie(r), 0)) + '</b></span><span>Tot. IC <b>' + euro(righe.reduce((s, r) => s + ic(r), 0)) + '</b></span></div></div>' +
+      '<div class="t-sez"><h3>Altro</h3><div class="t-filtri" style="flex-wrap:wrap"><button>+ Luogo</button><button>+ Spese</button><button>+ Note</button><button>+ Ticket</button></div></div>';
+    corpo.querySelectorAll('[data-r]').forEach(el => el.onclick = () => foglioRiga(righe.find(r => r.id === el.dataset.r)));
+    $('#t-nuova').onclick = () => { righe.push({ id: 'r' + prossimo++, idServizio: null, codice: '', nome: '', q: 1, unita: 'Nr', prezzo: 0, sconto: 0, aliquota: 22 }); disegna(); };
+    $('#t-inserisci').onclick = foglioArticoli;
+    return;
+  }
+  const P = PAGINE[PAGINE[pagina] ? pagina : 'vendite'];
+  $('#t-titolo').textContent = P.titolo;
+  $('#t-giallo').textContent = P.azione;
+  const [tot, imp, iva, fatto, daFare, scad] = P.riep;
+  const base = fatto + daFare || 1;
+  corpo.innerHTML = '<div class="t-riep"><div><div class="et">Totale</div><div class="num">' + euro(tot) + '</div></div><div><div class="et">Imponibile · IVA</div><div class="num" style="font-size:15px">' + euro(imp) + ' · ' + euro(iva) + '</div></div>' +
+    '<div><div class="et">' + P.fatto + '</div><div class="num verde">' + euro(fatto) + '</div></div><div><div class="et">' + P.daFare + '</div><div class="num ambra">' + euro(daFare) + '</div></div>' +
+    '<div class="tutta"><div class="t-barra-p"><i style="width:' + (fatto / base * 100) + '%;background:var(--verde-p)"></i><i style="width:' + ((daFare - scad) / base * 100) + '%;background:var(--ambra-p)"></i><i style="width:' + (scad / base * 100) + '%;background:var(--rosso-p)"></i></div></div>' +
+    '<div class="tutta"><div class="et">' + (P.scadTit || 'Scadute') + '</div><div class="num rosso">' + euro(scad) + '</div></div></div>' +
+    '<div class="t-filtri">' + P.stati.map((s, i) => '<button class="' + (i === stato ? 'scelto' : '') + '" data-st="' + i + '">' + s + '</button>').join('') + '</div>' +
+    P.dati.filter(r => stato === 0 || r.stato.toLowerCase().indexOf(P.stati[stato].toLowerCase().slice(0, 6)) === 0).map((r, i) =>
+      '<div class="t-voce" style="animation-delay:' + (i * 50) + 'ms"><b>' + esc(r.sog) + '<span class="etic' + (r.et === 'PA' ? ' pa' : '') + '">' + r.et + '</span></b><span class="imp">' + euro(r.tot) + '</span>' +
+      '<span class="sotto">' + (r.tipo ? r.tipo + ' ' : '') + r.n + ' · ' + r.data + '</span><span></span>' +
+      '<div class="fila"><span class="pill ' + r.col + '">' + r.stato + '</span>' + (r.scad ? '<span class="pill">' + r.scad + '</span>' : '') + (r.sdi !== undefined && pagina !== 'preventivi' && pagina !== 'proforma' ? sdiPulsante(r.sdi, P.dati.indexOf(r)) : '') + '</div></div>').join('');
+  corpo.querySelectorAll('[data-st]').forEach(b => b.onclick = () => { stato = Number(b.dataset.st); disegna(); });
+  corpo.querySelectorAll('[data-sdi]').forEach(b => b.onclick = () => foglioSdi(P.dati[Number(b.dataset.sdi)]));
+}
+
+function apriFoglio(h) {
+  $('#t-foglio').innerHTML = '<div class="maniglia-f"></div>' + h;
+  $('#foglio-t').classList.add('aperto');
+  $('#foglio-t').onclick = e => { if (e.target.id === 'foglio-t' || e.target.dataset.chiudi !== undefined) $('#foglio-t').classList.remove('aperto'); };
+}
+function foglioSdi(r) {
+  const ev = r.sdi ? r.sdi.ev : [];
+  apriFoglio('<h2>Notifiche SdI · ' + r.n + '</h2>' + (ev.length ? ev.map(([c, t, q]) => '<div class="evento">' + (c ? '<span class="sdi ' + (c === r.sdi.c ? r.sdi.col : 'verde') + '">' + c + '</span>' : '<span class="sdi">·</span>') + '<span>' + esc(t) + '<br><small style="color:var(--tenue)">' + q + '</small></span></div>').join('') : '<div class="evento">Nessuna notifica in Wisper</div>') +
+    '<div class="t-pulsanti" style="margin-top:16px"><button id="t-leg">Codici SdI</button><button data-chiudi style="background:var(--giallo);border-color:var(--giallo);font-weight:800">Chiudi</button></div>');
+  $('#t-leg').onclick = () => { legenda(); $('#foglio-t').classList.remove('aperto'); apriFoglio('<h2>Codici SdI</h2>' + $('#finestra .leg').outerHTML + '<button class="giallo-t" data-chiudi style="position:static;width:100%;margin-top:14px">Chiudi</button>'); $('#velo').classList.remove('aperto'); };
+}
+function foglioRiga(r) {
+  apriFoglio('<h2>' + esc(r.codice || 'Riga') + ' · ' + esc(r.nome || 'senza nome') + '</h2>' +
+    ['Prodotto o servizio:' + r.nome, 'Quantità:' + num(r.q), 'Unità:' + r.unita, 'Unitario €:' + num(r.prezzo), 'Sconto %:' + num(r.sconto), 'Aliquota IVA:' + r.aliquota + '%', 'Attività:' + ATECO]
+      .map(x => { const [l, v] = x.split(':'); return '<div class="campo-f"><label>' + l + '</label><input value="' + esc(v) + '"></div>'; }).join('') +
+    '<div class="t-tot" style="margin-bottom:12px"><span>Tot. IE <b>' + euro(ie(r)) + '</b></span><span>Tot. IC <b>' + euro(ic(r)) + '</b></span></div>' +
+    '<button class="giallo-t" data-chiudi style="position:static;width:100%">Fatto</button>');
+}
+function foglioArticoli() {
+  apriFoglio('<h2>Prodotti e servizi</h2><div class="campo-f"><input placeholder="Cerca codice o nome"></div><div class="scelta-art">' +
+    LISTINO.map(s => '<button data-s="' + s.id + '"><span><b>' + s.codice + '</b> · ' + esc(s.nome) + '</span><small>' + euro(s.prezzo) + '</small></button>').join('') + '</div>');
+  $('#t-foglio').querySelectorAll('[data-s]').forEach(b => b.onclick = () => {
+    const s = LISTINO.find(x => x.id === Number(b.dataset.s));
+    righe.push({ id: 'r' + prossimo++, idServizio: s.id, codice: s.codice, nome: s.nome, q: 1, unita: s.unita, prezzo: s.prezzo, sconto: 0, aliquota: s.aliquota });
+    $('#foglio-t').classList.remove('aperto');
+    disegna();
+  });
+}
+
+$('#t-menu').onclick = () => $('#cassetto').classList.add('aperto');
+$('#cassetto').onclick = e => { if (e.target.id === 'cassetto') e.target.classList.remove('aperto'); };
+$('#velo').onclick = e => { if (e.target.id === 'velo') e.target.classList.remove('aperto'); };
+document.querySelectorAll('[data-vista]').forEach(b => b.onclick = () => {
+  document.querySelectorAll('[data-vista]').forEach(x => x.classList.toggle('scelto', x === b));
+  $('#pc').classList.toggle('nascosto', b.dataset.vista !== 'pc');
+  $('#tel').classList.toggle('nascosto', b.dataset.vista !== 'tel');
+});
+$('#tema').onclick = () => { document.body.classList.toggle('scuro'); $('#tema').textContent = document.body.classList.contains('scuro') ? 'Tema chiaro' : 'Tema scuro'; };
+disegna();
+</script>
+</body>
+</html>

@@ -21,15 +21,15 @@
     { bersaglio: 'lato', titolo: 'Il menu', frase: 'Tutte le parti di Wisper sono qui. Ctrl+B lo richiude a icone.' },
     { bersaglio: 'dashboard', titolo: 'La casa', frase: 'In giallo c\'è la cosa più importante di adesso: il pulsante la fa.', serve: ['dashboard', 1] },
     { bersaglio: 'cosa-vuoi-fare', titolo: 'Cosa vuoi fare?', frase: 'Le cose di tutti i giorni sono qui: un clic, o la lettera sulla tastiera.', serve: ['dashboard', 1] },
-    // Fase 2: due passi, uno da fare e uno da leggere.
-    { bersaglio: 'nav-preventivi', titolo: 'Preventivi', frase: 'Preventivi con i conti, l\'IVA e cosa chiede la legge. Fai clic su Preventivi.', fai: true, serve: ['preventivi', 1] },
+    // Fase 2: il calendario (da leggere). 1.8.0: Preventivi non è più una voce del menu, sta sotto Invoice (passo più sotto).
     { bersaglio: 'nav-attivita', titolo: 'Calendario', frase: 'Le cose da fare oggi, gli appuntamenti e la settimana di tutti sono qui.', serve: ['attivita', 1] },
     // Fase 3: Spese e trasferte (da leggere); i Rapportini più sotto.
     { bersaglio: 'nav-spese', titolo: 'Spese', frase: 'Scontrini, trasferte e rimborsi da fare stanno qui.', serve: ['spese', 1] },
     // 30/11/2026: Fiscalità si insegna qui, non con frasi fisse nelle sue pagine (la vede chi vede Banche e i soldi).
     { bersaglio: 'nav-fiscalita', titolo: 'Fiscalità', frase: 'Spese personali, pagamenti e tasse coi loro documenti, e la dichiarazione dei redditi anno per anno.', serve: ['banche', 1] },
     // Fase 4: il fine mese vive in Da fatturare; poi la bozza, che emette il programma delle fatture.
-    { bersaglio: 'nav-fatturazione', titolo: 'Fatture', frase: 'Quello che c\'è da fatturare, cliente per cliente. Fai clic su Fatture.', fai: true, serve: FATTURA },
+    // 1.8.0 (invoice.md §2): Invoice al posto di Fatture; sotto ci sono vendite, acquisti, preventivi, clienti e servizi.
+    { bersaglio: 'nav-fatturazione', titolo: 'Invoice', frase: 'Fatture, acquisti, preventivi, clienti e servizi stanno qui sotto. Fai clic su Invoice.', fai: true, serve: FATTURA },
     { bersaglio: 'da-fatturare', titolo: 'Da fatturare', frase: 'Qui vedi quanto c\'è di pronto: rapportini, spese e scadenze dei contratti.', serve: FATTURA },
     { bersaglio: 'prepara-riepilogo', titolo: 'Il riepilogo', frase: 'I rapportini di un mese sono una voce. Fai clic su Prepara riepilogo.', fai: true, serve: FATTURA },
     { bersaglio: 'invia-email', titolo: 'Invia', frase: 'Il PDF parte per email con un clic. È un esempio: non parte niente.', fai: true, serve: FATTURA },

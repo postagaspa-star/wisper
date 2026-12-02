@@ -13,7 +13,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
-const { chiudiEdge, togliCartella } = require('./edge-prova');
+const { chiudiEdge, togliCartella, portaDevtools } = require('./edge-prova');
 
 const arg = process.argv.slice(2);
 const opz = (n, d) => { const i = arg.indexOf(n); return i >= 0 ? arg[i + 1] : d; };
@@ -59,7 +59,12 @@ const PAGINE = [
   // 11/11/2026: l'editor a tre colonne su un rapportino con più lavori (i lavori, i campi, il riassunto).
   { nome: 'rapportino-lavori', hash: '#rapportini/elenco', fai: "await new Promise(r => setTimeout(r, 900)); const t = [...document.querySelectorAll('.tab .r.rap')].find(x => /[2-9] lavori/.test(x.textContent)) || document.querySelector('.tab .r.rap'); t.click(); await new Promise(r => setTimeout(r, 600)); [...document.querySelectorAll('.pannello .btn')].find(b => b.textContent.trim() === 'Modifica').click(); await new Promise(r => setTimeout(r, 700)); document.querySelectorAll('.avviso').forEach(x => x.remove())", dopo: "document.querySelectorAll('.velo').forEach(v => v.remove()); document.querySelectorAll('.pannello').forEach(p => p.remove())" },
   // 12/11/2026 (km.md): i km scritti da soli (l'ultima volta su ED-003) con le pillole, e il Dove del progetto.
-  { nome: 'rapportino-km', hash: '#rapportini/elenco', fai: "[...document.querySelectorAll('.btn.giallo')].find(b => /Nuovo rapportino/.test(b.textContent)).click(); await new Promise(r => setTimeout(r, 700)); [...document.querySelectorAll('.finestra button')].find(b => /Elettrodinamica/.test(b.textContent) && /Linea 3/.test(b.textContent)).click(); await new Promise(r => setTimeout(r, 700)); const k = [...document.querySelectorAll('.finestra label')].find(l => l.textContent.trim() === 'Chilometri'); k.scrollIntoView({ block: 'center' }); document.querySelectorAll('.avviso').forEach(x => x.remove())", dopo: "document.querySelectorAll('.velo').forEach(v => v.remove())" },
+  // 1.8.0: i km stanno nella riga dei km, le pillole sotto le righe.
+  { nome: 'rapportino-km', hash: '#rapportini/elenco', fai: "[...document.querySelectorAll('.btn.giallo')].find(b => /Nuovo rapportino/.test(b.textContent)).click(); await new Promise(r => setTimeout(r, 700)); [...document.querySelectorAll('.finestra button')].find(b => /Elettrodinamica/.test(b.textContent) && /Linea 3/.test(b.textContent)).click(); await new Promise(r => setTimeout(r, 700)); document.querySelector('.finestra .pillole-km').scrollIntoView({ block: 'center' }); document.querySelectorAll('.avviso').forEach(x => x.remove())", dopo: "document.querySelectorAll('.velo').forEach(v => v.remove())" },
+  // 02/12/2026 (invoice.md §1): le righe del lavoro (come nel prototipo: codice, prodotto o servizio, quantità, prezzi, IVA,
+  // attività) e "Inserisci articolo" con Prodotti e servizi.
+  { nome: 'rapportino-righe', hash: '#rapportini/elenco', fai: "[...document.querySelectorAll('.btn.giallo')].find(b => /Nuovo rapportino/.test(b.textContent)).click(); await new Promise(r => setTimeout(r, 700)); [...document.querySelectorAll('.finestra button')].find(b => /Elettrodinamica/.test(b.textContent) && /Linea 3/.test(b.textContent)).click(); await new Promise(r => setTimeout(r, 700)); const t = document.querySelector('.finestra textarea[data-campo=descrizione]'); t.value = 'Cablaggio e prova del quadro QE1'; t.dispatchEvent(new Event('input', { bubbles: true })); const q = document.querySelector('.finestra table.righe input[data-campo=quantita]'); q.value = '6,5'; q.dispatchEvent(new Event('input', { bubbles: true })); await new Promise(r => setTimeout(r, 200)); const z = document.querySelector('.finestra .zona-lavoro'); const s = document.querySelector('.finestra [data-sezione=lavoro-svolto]'); z.scrollTop += s.getBoundingClientRect().top - z.getBoundingClientRect().top - 8; document.activeElement.blur(); document.querySelectorAll('.avviso').forEach(x => x.remove())", dopo: "document.querySelectorAll('.velo').forEach(v => v.remove())" },
+  { nome: 'rapportino-articolo', hash: '#rapportini/elenco', fai: "[...document.querySelectorAll('.btn.giallo')].find(b => /Nuovo rapportino/.test(b.textContent)).click(); await new Promise(r => setTimeout(r, 700)); [...document.querySelectorAll('.finestra button')].find(b => /Elettrodinamica/.test(b.textContent) && /Linea 3/.test(b.textContent)).click(); await new Promise(r => setTimeout(r, 700)); document.querySelector('.finestra [data-azione=inserisci-articolo]').click(); await new Promise(r => setTimeout(r, 700)); document.querySelectorAll('.avviso').forEach(x => x.remove())", dopo: "document.querySelectorAll('.velo').forEach(v => v.remove())" },
   { nome: 'progetto-dove', hash: '#progetti/2' },
   // 21/11/2026: la scelta del progetto come quella della commessa (i progetti, la barra che cerca, "Nuovo progetto");
   // "Senza progetto" dov'è "Senza commessa"; l'avviso prima di salvare un lavoro senza ore.
@@ -89,6 +94,16 @@ const PAGINE = [
   { nome: 'riepiloghi', hash: '#spese/riepiloghi' },
   { nome: 'veicoli', hash: '#amministrazione/veicoli' },
   { nome: 'fatturazione', hash: '#fatturazione' },
+  // 02/12/2026 (invoice.md §2-§6): Invoice col sottomenu, Vendite con le notifiche SdI e i codici, Acquisti (una arrivata
+  // dalla PEC), Preventivi, Parcelle pro-forma, Impostazioni.
+  { nome: 'invoice-menu', hash: '#fatturazione', fai: ATTENDI(900) + "; document.querySelectorAll('.avviso').forEach(x => x.remove())" },
+  { nome: 'invoice-vendite', hash: '#invoice/vendite', fai: ATTENDI(1200) + "; document.querySelectorAll('.avviso').forEach(x => x.remove())" },
+  { nome: 'invoice-sdi', hash: '#invoice/vendite', fai: ATTENDI(1200) + "; [...document.querySelectorAll('.sdi-tondo')].find(b => b.textContent.trim() === 'RC').click(); await new Promise(r => setTimeout(r, 500))", dopo: CHIUDI },
+  { nome: 'invoice-legenda', hash: '#invoice/vendite', fai: ATTENDI(1200) + "; [...document.querySelectorAll('.sdi-tondo')].find(b => b.textContent.trim() === 'RC').click(); await new Promise(r => setTimeout(r, 500)); [...document.querySelectorAll('.finestra button')].find(b => b.textContent.trim() === 'Codici SdI').click(); await new Promise(r => setTimeout(r, 500))", dopo: CHIUDI },
+  { nome: 'invoice-acquisti', hash: '#invoice/acquisti', fai: ATTENDI(1200) + "; document.querySelectorAll('.avviso').forEach(x => x.remove())" },
+  { nome: 'invoice-preventivi', hash: '#invoice/preventivi', fai: ATTENDI(1200) },
+  { nome: 'invoice-proforma', hash: '#invoice/proforma', fai: ATTENDI(1200) },
+  { nome: 'invoice-impostazioni', hash: '#invoice/impostazioni', fai: ATTENDI(1200) + "; document.querySelectorAll('.avviso').forEach(x => x.remove())" },
   { nome: 'amministrazione', hash: '#amministrazione' },
   { nome: 'studio', hash: '#amministrazione/studio' },
   { nome: 'utenti', hash: '#amministrazione/utenti' },
@@ -115,8 +130,9 @@ const PAGINE = [
   { nome: 'servizi', hash: '#servizi' },
   // 1.4.0: la scheda del servizio (i campi di Flextaxa) e l'indennità nel lavoro del rapportino.
   { nome: 'servizio-scheda', hash: '#servizi', fai: "await new Promise(r => setTimeout(r, 700)); [...document.querySelectorAll('.tab-servizi .r.cliccabile')].find(r => /IND-TR/.test(r.textContent)).click()", dopo: "document.querySelectorAll('.velo').forEach(v => v.remove())" },
-  { nome: 'rapportino-indennita', hash: '#rapportini/elenco', fai: "await new Promise(r => setTimeout(r, 900)); [...document.querySelectorAll('.tab .r[data-chiave]')].find(x => /Verifica dei finecorsa e prova/.test(x.textContent)).click(); await new Promise(r => setTimeout(r, 700)); [...document.querySelectorAll('.pannello .btn')].find(b => b.textContent.trim() === 'Modifica').click(); await new Promise(r => setTimeout(r, 700)); const c = [...document.querySelectorAll('.card-lavoro')].find(b => /Verifica dei finecorsa e prova/.test(b.textContent)); if (c) c.click(); await new Promise(r => setTimeout(r, 500)); document.querySelector('.indennita-lavoro').scrollIntoView({ block: 'center' }); document.querySelectorAll('.avviso').forEach(x => x.remove())", dopo: "document.querySelectorAll('.velo').forEach(v => v.remove()); document.querySelectorAll('.pannello').forEach(p => p.remove())" },
-  { nome: 'indennita-finestra', hash: '#rapportini/elenco', fai: "await new Promise(r => setTimeout(r, 900)); [...document.querySelectorAll('.tab .r[data-chiave]')].find(x => /Verifica dei finecorsa e prova/.test(x.textContent)).click(); await new Promise(r => setTimeout(r, 700)); [...document.querySelectorAll('.pannello .btn')].find(b => b.textContent.trim() === 'Modifica').click(); await new Promise(r => setTimeout(r, 700)); const c = [...document.querySelectorAll('.card-lavoro')].find(b => /Verifica dei finecorsa e prova/.test(b.textContent)); if (c) c.click(); await new Promise(r => setTimeout(r, 500)); document.querySelector('.riga-indennita').click(); await new Promise(r => setTimeout(r, 500)); document.querySelectorAll('.avviso').forEach(x => x.remove())", dopo: "document.querySelectorAll('.velo').forEach(v => v.remove()); document.querySelectorAll('.pannello').forEach(p => p.remove())" },
+  // 1.8.0: l'indennità di un lavoro di prima è una riga come le altre (la sua finestra è quella della matita).
+  { nome: 'rapportino-indennita', hash: '#rapportini/elenco', fai: "await new Promise(r => setTimeout(r, 900)); [...document.querySelectorAll('.tab .r[data-chiave]')].find(x => /Verifica dei finecorsa e prova/.test(x.textContent)).click(); await new Promise(r => setTimeout(r, 700)); [...document.querySelectorAll('.pannello .btn')].find(b => b.textContent.trim() === 'Modifica').click(); await new Promise(r => setTimeout(r, 700)); const c = [...document.querySelectorAll('.card-lavoro')].find(b => /Verifica dei finecorsa e prova/.test(b.textContent)); if (c) c.click(); await new Promise(r => setTimeout(r, 500)); document.querySelector('.finestra [data-sezione=righe]').scrollIntoView({ block: 'center' }); document.querySelectorAll('.avviso').forEach(x => x.remove())", dopo: "document.querySelectorAll('.velo').forEach(v => v.remove()); document.querySelectorAll('.pannello').forEach(p => p.remove())" },
+  { nome: 'indennita-finestra', hash: '#rapportini/elenco', fai: "await new Promise(r => setTimeout(r, 900)); [...document.querySelectorAll('.tab .r[data-chiave]')].find(x => /Verifica dei finecorsa e prova/.test(x.textContent)).click(); await new Promise(r => setTimeout(r, 700)); [...document.querySelectorAll('.pannello .btn')].find(b => b.textContent.trim() === 'Modifica').click(); await new Promise(r => setTimeout(r, 700)); const c = [...document.querySelectorAll('.card-lavoro')].find(b => /Verifica dei finecorsa e prova/.test(b.textContent)); if (c) c.click(); await new Promise(r => setTimeout(r, 500)); [...document.querySelectorAll('.finestra [data-azione=apri-riga]')].pop().click(); await new Promise(r => setTimeout(r, 500)); document.querySelectorAll('.avviso').forEach(x => x.remove())", dopo: "document.querySelectorAll('.velo').forEach(v => v.remove()); document.querySelectorAll('.pannello').forEach(p => p.remove())" },
   // 1.5.0 (modelli.md): i modelli dei documenti (gli esempi li disegna il modello vero) e la finestra di un modello.
   { nome: 'modelli-pagina', hash: '#modelli', fai: "await new Promise(r => setTimeout(r, 2200))" },
   { nome: 'modelli-fondo', hash: '#modelli', fai: "await new Promise(r => setTimeout(r, 1200)); document.querySelector('#principale').scrollTop = 100000; await new Promise(r => setTimeout(r, 1600))" },
@@ -309,7 +325,7 @@ const aspetta = ms => new Promise(r => setTimeout(r, ms));
 async function main() {
   fs.mkdirSync(USCITA, { recursive: true });
   const profilo = fs.mkdtempSync(path.join(os.tmpdir(), 'wisper-edge-prove-'));
-  const porta = 9300 + Math.floor(Math.random() * 500);
+  const porta = portaDevtools(9300, 500);
   const edge = spawn(EDGE, ['--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check', '--hide-scrollbars',
     '--user-data-dir=' + profilo, '--remote-debugging-port=' + porta, 'about:blank'], { stdio: 'ignore' });
   let ws = null;

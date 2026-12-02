@@ -31,7 +31,9 @@ const FUNZIONI = [
   // 07/11/2026 (Manuel: "le Ore vanno tolte, non servono, metti solamente i Rapportini"): prima "Ore e rapportini".
   { modulo: 'rapportini', nome: 'Rapportini', richiede: ['clienti'], cosaCambia: 'Sparisce dal menu di tutti; non si scrivono rapportini. I dati restano.' },
   { modulo: 'spese', nome: 'Spese e trasferte', richiede: [], cosaCambia: 'Sparisce dal menu di tutti. I dati restano.' },
-  { modulo: 'fatturazione', nome: 'Fatturazione', richiede: ['clienti'], cosaCambia: 'Sparisce dal menu di tutti. I dati restano.' },
+  // 02/12/2026 (1.8.0): la voce del menu si chiama Invoice. Preventivi, Clienti e Prodotti e servizi stanno sotto Invoice
+  // ma hanno la loro funzione: spegnendo questa restano.
+  { modulo: 'fatturazione', nome: 'Invoice', richiede: ['clienti'], cosaCambia: 'Spariscono Da fatturare, Vendite, Acquisti e Parcelle pro-forma; la PEC non si legge più. I dati restano.' },
   { modulo: 'banche', nome: 'Banche e scadenze', richiede: [], cosaCambia: 'Sparisce dal menu di tutti. Segnare un incasso da una fattura funziona lo stesso. I dati restano.' },
   { modulo: 'persone', nome: 'Persone', richiede: [], cosaCambia: 'Sparisce dal menu di tutti. I dati restano.' },
   { modulo: 'documenti', nome: 'Documenti', richiede: [], cosaCambia: 'Sparisce dal menu di tutti. I dati restano.' },

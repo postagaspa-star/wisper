@@ -212,8 +212,9 @@ async function stampa(html, nome) {
   const pdf = path.join(STAMPE, nome.replace(/[\\/:*?"<>|]+/g, '-') + '.pdf');
   if (fs.existsSync(pdf)) fs.unlinkSync(pdf);
   const profilo = fs.mkdtempSync(path.join(os.tmpdir(), 'wisper-edge-stampa-'));
-  // Porte a parte (10100-10399): le prove cliccate usano 9450-9989 per il loro Edge.
-  const porta = 10100 + Math.floor(Math.random() * 300);
+  // Porte a parte (10100-10399): le prove cliccate usano 9450-9989 per il loro Edge. WISPER_STAMPA_PORTE="8745,8746,8747"
+  // tiene le stampe in un giro di porte deciso (quando le porte sono divise fra più lavori): una libera per stampa.
+  const porta = await portaStampa();
   const edge = spawn(EDGE, ['--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check',
     '--user-data-dir=' + profilo, '--remote-debugging-port=' + porta, 'about:blank'], { stdio: 'ignore' });
   let ws = null;
@@ -247,7 +248,20 @@ async function stampa(html, nome) {
     daStampare.delete(id);
     try { if (ws) ws.close(); } catch (e) { /* già chiuso */ }
     await chiudiEdge(porta, edge);
+    portePrese.delete(porta);
     togliCartella(profilo);
+  }
+}
+
+/** La porta di DevTools per una stampa: una a caso nel giro di sempre, o una libera di WISPER_STAMPA_PORTE (si aspetta). */
+const portePrese = new Set();
+async function portaStampa() {
+  const scelte = String(process.env.WISPER_STAMPA_PORTE || '').split(',').map(Number).filter(x => x > 0);
+  if (!scelte.length) return 10100 + Math.floor(Math.random() * 300);
+  for (;;) {
+    const libera = scelte.find(p => !portePrese.has(p));
+    if (libera) { portePrese.add(libera); return libera; }
+    await aspettaMs(200);
   }
 }
 

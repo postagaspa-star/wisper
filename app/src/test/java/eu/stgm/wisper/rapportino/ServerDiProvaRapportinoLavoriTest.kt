@@ -92,7 +92,15 @@ class ServerDiProvaRapportinoLavoriTest {
         p.stato(listOf(senzaTerzo.lavori[0].id), Stato.INVIATO)
         val uguale = p.salvaGiornata(senzaTerzo)
         assertEquals(Stato.INVIATO, uguale.lavori[0].stato)
-        val corretto = p.salvaGiornata(uguale.copy(lavori = listOf(uguale.lavori[0].copy(oreLavoro = uguale.lavori[0].oreLavoro + 1.0), uguale.lavori[1])))
+        // Dalla 1.8.0 (invoice.md §1.3) le ore sono una riga del lavoro e il server rifà le colonne dalle righe: si cambia
+        // la riga, come fa la pagina del rapportino (ModuloStato.rapportino).
+        val primoUguale = uguale.lavori[0]
+        assertEquals(Righe.ORE, primoUguale.righe!!.first().genere)
+        val piuUnOra = primoUguale.copy(
+            oreLavoro = primoUguale.oreLavoro + 1.0,
+            righe = primoUguale.righe!!.map { if (it.genere == Righe.ORE) it.copy(quantita = (it.quantita ?: 0.0) + 1.0) else it },
+        )
+        val corretto = p.salvaGiornata(uguale.copy(lavori = listOf(piuUnOra, uguale.lavori[1])))
         assertEquals(listOf(Stato.BOZZA, Stato.BOZZA), corretto.lavori.map { it.stato })
         assertEquals(uguale.lavori[0].oreLavoro + 1.0, corretto.lavori[0].oreLavoro, 0.0)
         p.stato(listOf(corretto.lavori[0].id), Stato.INVIATO)

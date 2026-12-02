@@ -128,6 +128,12 @@ data class Rapportino(
      * (anche vuoto) si manda intero: è quello letto, con le modifiche fatte qui.
      */
     val indennita: List<Indennita>? = null,
+    /**
+     * 1.8.0 (invoice.md §1): le righe del lavoro (le ore, i km, le indennità e tutto quello che ha un prezzo). Null = non
+     * conosciute (una copia o un rapportino in coda della versione di prima): allora non si mandano e il server le rifà dai
+     * campi di sempre. Un elenco (anche vuoto) si manda intero e vince su ore, tariffa, km e indennità.
+     */
+    val righe: List<RigaLavoro>? = null,
 ) {
     /** Da inviare: scritto e non ancora mandato (il FIRMATO di prima vale come Da inviare: la firma non c'e' piu'). */
     val daInviare: Boolean get() = stato == Stato.BOZZA || stato == Stato.FIRMATO
@@ -179,7 +185,9 @@ data class Rapportino(
         idTicket = idTicket, idLocaleTicket = idLocaleTicket, numeroTicket = numeroTicket,
         strumenti = strumenti,
         // L'importo del server non e' una cosa compilata: due elenchi uguali coi conti fatti o no sono lo stesso elenco.
-        indennita = indennita?.map { it.copy(importoServer = null) },
+        // 1.8.0: con le righe contano le righe (ore, km e indennita' vengono da loro).
+        indennita = if (righe != null) null else indennita?.map { it.copy(importoServer = null) },
+        righe = righe?.map { it.senzaServer() },
     )
 
     /** Quello che si manda allo script con "salvaRapportino". */
@@ -215,7 +223,11 @@ data class Rapportino(
             if (idProgetto.isNotBlank()) put("idProgetto", PonteServer.idJson(idProgetto))
             else progettoNuovo?.let { put("progettoNuovo", it.aJson()) }
             // 1.4.0: l'elenco intero delle indennità, se conosciuto (anche vuoto: si sono tolte tutte).
-            indennita?.let { l -> put("indennita", JSONArray().apply { l.forEach { put(it.perServer()) } }) }
+            // 1.8.0: le righe intere, se conosciute: con le righe il server ignora ore, tariffa, km e indennità.
+            if (righe != null) {
+                remove("indennita")
+                put("righe", JSONArray().apply { righe.forEach { put(it.perServer()) } })
+            } else indennita?.let { l -> put("indennita", JSONArray().apply { l.forEach { put(it.perServer()) } }) }
         }
 
     /** Tutto, per le copie sul telefono (coda e ultimo elenco letto). */
@@ -248,6 +260,8 @@ data class Rapportino(
             strumenti?.let { l -> put("strumenti", JSONArray().apply { l.forEach { put(it.aJson()) } }) }
             // Sul telefono le indennità tengono anche l'importo.
             indennita?.let { l -> put("indennita", JSONArray().apply { l.forEach { put(it.aJson()) } }) }
+            // 1.8.0: le righe coi loro Tot. IE e Tot. IC.
+            righe?.let { l -> put("righe", JSONArray().apply { l.forEach { put(it.aJson()) } }) }
             if (idTicket.isNotBlank() && !has("idTicket")) put("idTicket", PonteServer.idJson(idTicket))
             conto?.let {
                 put("oreTotali", it.oreTotali)
@@ -362,6 +376,7 @@ data class Rapportino(
                 idLocaleGiornata = o.testo("idLocaleGiornata"),
                 posizione = o.numero("posizione")?.toInt() ?: 0,
                 indennita = if (o.has("indennita") && !o.isNull("indennita")) Indennita.lista(o.optJSONArray("indennita")) else null,
+                righe = if (o.has("righe") && !o.isNull("righe")) RigaLavoro.lista(o.optJSONArray("righe")) else null,
             )
         }
     }
@@ -430,9 +445,11 @@ data class Rapportino(
         .put("modificato", modificato)
         // Fase 6 (§3.9): la riga Strumenti del PDF la fa pc/ui/documenti.js, solo quando ce ne sono.
         .put("strumenti", JSONArray().apply { strumenti.orEmpty().forEach { put(it.aJson()) } })
-        // 1.4.0 (servizi.md §2): le indennità sotto il lavoro, col loro importo (dentro l'importo del lavoro).
-        .put("indennita", JSONArray().apply { indennita.orEmpty().forEach { put(it.aJson()) } })
-        .put("importoIndennita", conto?.indennita ?: Servizi.somma(indennita))
+        // 1.4.0 (servizi.md §2): le indennità sotto il lavoro, col loro importo (dentro l'importo del lavoro). Dalla 1.8.0
+        // (invoice.md §1.7) con le righe sono le righe "altro", nella stessa forma: i modelli RAP-01/02/03 restano come sono.
+        .put("indennita", JSONArray().apply { (if (righe != null) Righe.comeIndennita(righe) else indennita.orEmpty()).forEach { put(it.aJson()) } })
+        .put("importoIndennita", conto?.indennita ?: if (righe != null) Righe.colonne(righe, tariffa).importoAltre else Servizi.somma(indennita))
+        .apply { righe?.let { l -> put("righe", JSONArray().apply { l.filter { it.conQuantita }.forEach { put(it.aJson()) } }) } }
         // 06/11/2026: il rapportino del lavoro (la colonna N° del riepilogo) e il posto nel rapportino.
         .put("idGiornata", idGiornata.ifBlank { id })
         .put("numero", idGiornata.ifBlank { id })

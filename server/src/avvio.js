@@ -171,6 +171,18 @@ function avvia(o) {
     wisper.giroKmTimer = setInterval(giro, 120000);
     [wisper.giroKmPrimo, wisper.giroKmTimer].forEach(t => { if (t.unref) t.unref(); });
   }
+  // 02/12/2026: gli acquisti dalla PEC (azioni/pec.js): ogni 5 minuti, solo se la PEC e' collegata. L'errore si scrive
+  // una volta sola, quando cambia.
+  if (o.pianifica !== false) {
+    const giro = () => wisper.giroPec().then(r => {
+      if (r.nuove || r.notifiche) console.log('[pec] ' + r.nuove + ' fatture nuove, ' + r.notifiche + ' notifiche');
+      const motivo = r.errore || '';
+      if (motivo !== (wisper.motivoPec || '')) { if (motivo) console.log('[pec] il giro si ferma: ' + motivo); wisper.motivoPec = motivo; }
+    }).catch(err => console.error('[pec] ' + (err && err.message ? err.message : err)));
+    wisper.giroPecPrimo = setTimeout(giro, o.prova ? 2000 : 30000);
+    wisper.giroPecTimer = setInterval(giro, 5 * 60000);
+    [wisper.giroPecPrimo, wisper.giroPecTimer].forEach(t => { if (t.unref) t.unref(); });
+  }
   // 03/11/2026: il NAS guarda le versioni nuove e le annuncia alle app (versioni.js). In prova solo con un elenco finto.
   if (o.pianifica !== false && String(env.WISPER_VERSIONI || '').toLowerCase() !== 'no' && (!o.prova || env.WISPER_AGGIORNAMENTI_URL)) {
     // WISPER_VERSIONI_CHIAVE (solo in prova): la chiave pubblica di un elenco firmato per le prove, al posto di quella vera.

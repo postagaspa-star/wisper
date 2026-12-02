@@ -184,10 +184,28 @@ async function main() {
       if (ok !== true) throw new Error('Pillola ' + testo + ': ' + ok);
       await aspetta(300);
     };
-    const tariffa = async valore => {
-      const vuota = await valuta("(() => { const i = document.querySelector('.velo .finestra input[aria-label=\"Tariffa oraria\"]'); return !!i && !i.value; })()");
-      if (vuota) await scrivi('Tariffa oraria', valore);
+    // 1.8.0 (invoice.md §1): le ore, la tariffa e i km sono righe del lavoro (la riga delle ore, la riga dei km).
+    const inRiga = async (genere, campoR, valore, soloSeVuoto) => {
+      const ok = await valuta(`(() => {
+        const RR = window.WisperRegoleRighe;
+        const tr = [...document.querySelectorAll('.velo .finestra table.righe tbody tr')].find(t => RR.genereRiga({ unita: t.querySelector('select[data-campo=unita]').value, nome: t.querySelector('input[data-campo=nome]').value }) === ${JSON.stringify(genere)});
+        if (!tr) return 'nessuna riga di ' + ${JSON.stringify(genere)} + ': ' + [...document.querySelectorAll('.velo .finestra table.righe input[data-campo=nome]')].map(i => i.value).join(' | ');
+        const i = tr.querySelector('input[data-campo=${campoR}]');
+        if (!i) return 'la riga non ha il campo ${campoR}';
+        if (${soloSeVuoto ? 'true' : 'false'} && i.value) return true;
+        i.focus();
+        i.value = ${JSON.stringify(String(valore))};
+        i.dispatchEvent(new Event('input', { bubbles: true }));
+        i.dispatchEvent(new Event('change', { bubbles: true }));
+        return true;
+      })()`);
+      if (ok !== true) throw new Error('Riga ' + genere + ': ' + ok);
+      await aspetta(250);
     };
+    const ore = n => inRiga('ore', 'quantita', n);
+    const km = n => inRiga('km', 'quantita', n);
+    // La tariffa: il prezzo della riga delle ore, solo se non c'è già (come prima: il campo vuoto).
+    const tariffa = valore => inRiga('ore', 'prezzo', valore, true);
     // I PDF: l'HTML che andrebbe a Edge, per guardarlo in una scheda a parte (solo quando si chiede).
     await valuta('true');
     const prendiPdf = () => valuta(`(() => {
@@ -322,17 +340,17 @@ async function main() {
     // Lavoro 1: Rossi, commessa 26ST002, 4 ore.
     await scegliCliente('Rossi Impianti Srl');
     await pillola('26ST002');
-    await pillola('4 h');
-    await scrivi('Cosa hai fatto', 'Cablaggio del quadro generale e prova delle partenze.');
+    await ore(4);
+    await scrivi('Lavoro svolto', 'Cablaggio del quadro generale e prova delle partenze.');
     await tariffa('45');
     // Lavoro 2: il cliente col nome lungo, senza commessa, 6 ore, senza dire cosa (l'errore).
     await clicca('Aggiungi un lavoro', finestra, 600);
     assert.match(await testoFinestra(), /Lavoro 2 di 2/);
     await scegliCliente(LUNGO);
     await pillola('Senza commessa');
-    await pillola('6 h');
+    await ore(6);
     await tariffa('40');
-    await scrivi('Chilometri', '35');
+    await km(35);
     await togliAvvisi();
     await clicca('Salva rapportino', finestra, 900);
     assert.match(await testoAvvisi(), /Lavoro 2: scrivi che lavoro hai fatto/, 'l\'errore dice quale lavoro');
@@ -342,7 +360,7 @@ async function main() {
     assert.equal((await server('rapportini')).rapportini.filter(r => r.cliente === LUNGO && VECCHI.indexOf(r.idGiornata) < 0).length, 0, 'niente salvato');
     await foto('errore');
     passo('Salva rapportino con il lavoro 2 incompleto: "Lavoro 2: scrivi che lavoro hai fatto", si apre il lavoro 2');
-    await scrivi('Cosa hai fatto', 'Sopralluogo per il nuovo impianto di aspirazione e misure del capannone.');
+    await scrivi('Lavoro svolto', 'Sopralluogo per il nuovo impianto di aspirazione e misure del capannone.');
     // Lavoro 3: copia del lavoro 1 (stesso cliente, commessa e tariffa), poi l'altra commessa di Rossi.
     await valuta("document.querySelector('.velo .finestra .card-lavoro[data-lavoro=\"1\"]').click(); true");
     await aspetta(400);
@@ -351,8 +369,9 @@ async function main() {
     assert.match(testo, /Lavoro 3 di 3/);
     assert.equal(await valuta("document.querySelector('.velo .finestra .zona-lavoro .scelta-card.scelta b').textContent"), 'Rossi Impianti Srl', 'copiato il cliente');
     await pillola('26ST003');
-    await pillola('8 h');
-    await scrivi('Cosa hai fatto', 'Adeguamento delle linee del capannone.');
+    // La copia ha le righe del lavoro 1 senza quantità: si scrivono le ore di questo.
+    await ore(8);
+    await scrivi('Lavoro svolto', 'Adeguamento delle linee del capannone.');
     await tariffa('45');
     testo = await testoFinestra();
     assert.match(testo, /3 lavori · 18 h/);
@@ -517,7 +536,7 @@ async function main() {
     await valuta("document.querySelector('.velo .finestra .card-lavoro[data-lavoro=\"2\"]').click(); true");
     await aspetta(400);
     assert.match(await testoFinestra(), /Inviato · se lo cambi torna da inviare/);
-    await scrivi('Cosa hai fatto', 'Sopralluogo per il nuovo impianto di aspirazione, misure del capannone e schema corretto.');
+    await scrivi('Lavoro svolto', 'Sopralluogo per il nuovo impianto di aspirazione, misure del capannone e schema corretto.');
     await sta('il lavoro inviato, corretto');
     await foto('lavoro-riportato');
     await guardaAvvisi();
@@ -586,8 +605,8 @@ async function main() {
     assert.match(await testoFinestra(), /Lavoro 2 di 2/);
     await scegliCliente('Rossi Impianti Srl');
     await pillola('26ST002');
-    await pillola('4 h');
-    await scrivi('Cosa hai fatto', 'Prova delle protezioni differenziali.');
+    await ore(4);
+    await scrivi('Lavoro svolto', 'Prova delle protezioni differenziali.');
     await tariffa('45');
     await guardaAvvisi();
     await clicca('Salva rapportino', finestra, 1800);
@@ -670,8 +689,8 @@ async function main() {
     await clicca('Nuovo rapportino', '#principale', 1000);
     await scegliCliente(LUNGO);
     await pillola('Senza commessa');
-    await scrivi('Cosa hai fatto', 'Reperibilità nel fine settimana.');
-    await scrivi('Tariffa oraria', '0');
+    await scrivi('Lavoro svolto', 'Reperibilità nel fine settimana.');
+    await inRiga('ore', 'prezzo', '0');
     await guardaAvvisi();
     await clicca('Salva rapportino', finestra, 1000);
     testo = await testoFinestra();
@@ -681,16 +700,30 @@ async function main() {
     await sta('l\'avviso del lavoro senza ore');
     await foto('senza-ore-avviso');
     await clicca('Annulla', finestra, 600);
-    assert.match(await testoFinestra(), /Cosa hai fatto/, 'Annulla: si torna al rapportino, ancora aperto');
+    assert.match(await testoFinestra(), /Lavoro svolto/, 'Annulla: si torna al rapportino, ancora aperto');
     assert.equal((await server('rapportini')).rapportini.filter(r => r.cliente === LUNGO && /Reperibilità nel fine settimana/.test(r.descrizione)).length, 0, 'e niente è salvato');
-    await pillola('+ Indennità');
-    await aspetta(700);
-    assert.match(await testoFinestra(), /Aggiungi un'indennità/);
-    await scrivi('Da Servizi e prodotti', '');
-    await scrivi('Descrizione', 'Indennità di reperibilità');
-    await scrivi('Prezzo di vendita, IVA esclusa', '30');
-    await clicca('Aggiungi', finestra, 700);
-    assert.match(await testoFinestra(), /Indennità di reperibilità/, 'l\'indennità è nel lavoro');
+    // 1.8.0: l'indennità è una riga del lavoro (Nuova riga), con quantità, unità e prezzo. La riga dei km ha la proposta
+    // dell'ultima volta (un lavoro nuovo per questo cliente): la reperibilità è senza auto.
+    await pillola('Senza auto');
+    const kmDopo = await valuta(`(() => {
+      const RR = window.WisperRegoleRighe, f = [...document.querySelectorAll('.velo .finestra')].pop();
+      const tr = [...f.querySelectorAll('table.righe tbody tr')].find(t => RR.genereRiga({ unita: t.querySelector('select[data-campo=unita]').value, nome: t.querySelector('input[data-campo=nome]').value }) === 'km');
+      return tr ? tr.querySelector('input[data-campo=quantita]').value : 'nessuna riga dei km';
+    })()`);
+    assert.match(kmDopo, /^0?$/, 'Senza auto azzera i km: ' + kmDopo);
+    await clicca('Nuova riga', finestra, 500);
+    const nuova = await valuta(`(() => {
+      const tr = [...document.querySelectorAll('.velo .finestra table.righe tbody tr')].pop();
+      const metti = (sel, v) => { const i = tr.querySelector(sel); i.value = v; i.dispatchEvent(new Event('input', { bubbles: true })); i.dispatchEvent(new Event('change', { bubbles: true })); };
+      metti('input[data-campo=nome]', 'Indennità di reperibilità');
+      metti('input[data-campo=quantita]', '1');
+      metti('input[data-campo=prezzo]', '30');
+      return [...document.querySelectorAll('.velo .finestra table.righe input[data-campo=nome]')].map(i => i.value);
+    })()`);
+    await aspetta(300);
+    assert.ok(nuova.indexOf('Indennità di reperibilità') >= 0, 'l\'indennità è una riga del lavoro: ' + nuova.join(', '));
+    const totInd = await valuta("[...document.querySelectorAll('.velo .finestra')].pop().querySelector('.totali-righe').innerText");
+    assert.match(totInd, /Tot\. IE 30,00/, 'il Tot. IE delle righe: ' + totInd + ' · ' + nuova.join(', '));
     await guardaAvvisi();
     await clicca('Salva rapportino', finestra, 1000);
     assert.match(await testoFinestra(), /Mancano le ore/, 'anche con l\'indennità l\'avviso c\'è');
@@ -699,8 +732,10 @@ async function main() {
     const soloInd = (await server('rapportini')).rapportini.filter(r => r.cliente === LUNGO && /Reperibilità nel fine settimana/.test(r.descrizione) && r.stato !== 'ANNULLATO');
     assert.equal(soloInd.length, 1, 'il lavoro con la sola indennità è sul server');
     assert.equal((Number(soloInd[0].oreLavoro) || 0) + (Number(soloInd[0].oreViaggio) || 0) + (Number(soloInd[0].oreExtra) || 0), 0, 'senza ore');
-    assert.equal((soloInd[0].indennita || []).length, 1, 'con la sua indennità');
+    const righeInd = (soloInd[0].righe || []).map(r => r.nome + ' ' + r.quantita + ' × ' + r.prezzo);
+    assert.deepEqual(righeInd, ['Indennità di reperibilità 1 × 30'], 'con la sua riga, e la riga delle ore senza quantità non salvata: ' + righeInd.join(', '));
     assert.equal(Number(soloInd[0].tariffa), 0, 'a tariffa zero');
+    assert.equal(Number(soloInd[0].totale), 30, 'il totale dalle righe');
     const IND = soloInd[0].idGiornata;
     passo('Un lavoro senza ore e a tariffa zero: l\'avviso "Mancano le ore" (Annulla torna al rapportino), "Salva lo stesso" lo salva (' + IND + ')');
     await valuta(`(document.querySelector('.pannello [aria-label="Chiudi"]') || { click() {} }).click(); true`);

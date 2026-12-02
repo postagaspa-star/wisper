@@ -151,6 +151,8 @@ module.exports = {
       proposte.push(p);
     }
     for (const doc of tenuti.filter(x => x.genere === 'esito')) proposte.push(this.propostaEsito(doc, tenuti));
+    // 1.8.0 (invoice.md §4): le altre notifiche dello SDI.
+    for (const doc of tenuti.filter(x => x.genere === 'notifica')) proposte.push(this.propostaNotifica(doc, tenuti));
     // I file originali restano su disco per un'ora, per salvarli alla conferma.
     const id = crypto.randomBytes(17).toString('base64url').slice(0, 22);
     const cartella = path.join(this.cartellaLetture(), id);
@@ -460,6 +462,47 @@ module.exports = {
     return out;
   },
 
+  /**
+   * 1.8.0 (invoice.md §4): la proposta per un'altra notifica dello SDI (NE, DT, AT, SE): si abbina alla fattura col
+   * NomeFile (o con l'identificativo SdI di una notifica di prima); va nella finestra Notifiche SdI della fattura.
+   */
+  propostaNotifica(doc, tenuti) {
+    const out = {
+      chiave: doc.chiave, nomeFile: doc.nomeFile, tipo: 'notifica', codice: doc.codice, esito: doc.esito, nomeFileFattura: doc.nomeFileFattura,
+      data: doc.data, testo: doc.testo, errori: [], proposta: { azione: 'salta' }, avvisi: [],
+    };
+    const d = this.destinoNotifica(doc);
+    if (d) {
+      const f = d.idFattura ? this.db.riga('SELECT * FROM fatture WHERE id = ?', d.idFattura) : null;
+      const r = d.idRicevuta ? this.db.riga('SELECT * FROM fatture_ricevute WHERE id = ?', d.idRicevuta) : null;
+      out.proposta = { azione: 'abbina', idFattura: f ? f.id : null, idRicevuta: r ? r.id : null, numero: f ? f.numero || f.riferimento : r ? r.numero : '' };
+      if (doc.codice === 'NE' && doc.esito === 'EC02' && f) out.avvisi.push('L\'ufficio ha rifiutato la fattura ' + (f.numero || f.riferimento) + ': di solito si fa una nota di credito e una fattura nuova');
+      return out;
+    }
+    const nellaLettura = tenuti.find(x => x.genere === 'fattura' && doc.nomeFileFattura && x.nomeFile === doc.nomeFileFattura);
+    if (nellaLettura) {
+      out.proposta = { azione: 'abbina', idFattura: null, chiaveFattura: nellaLettura.chiave };
+      return out;
+    }
+    out.avvisi.push('Notifica per un file che Wisper non ha');
+    return out;
+  },
+
+  /** Scrive una notifica (§4.1) col suo documento: quello scelto, quello della lettura, o quello che si trova. */
+  applicaNotifica(v, s, perChiave, dati) {
+    const doc = v.doc;
+    const p = v.proposta && v.proposta.proposta ? v.proposta.proposta : {};
+    let destino = null;
+    if (s.idFattura || p.idFattura) destino = { verso: 'vendita', idFattura: Number(s.idFattura || p.idFattura), idRicevuta: null };
+    else if (s.idRicevuta || p.idRicevuta) destino = { verso: 'acquisto', idFattura: null, idRicevuta: Number(s.idRicevuta || p.idRicevuta) };
+    else if (p.chiaveFattura && perChiave.get(p.chiaveFattura)) destino = { verso: 'vendita', idFattura: perChiave.get(p.chiaveFattura), idRicevuta: null };
+    else destino = this.destinoNotifica(doc);
+    if (!destino) return null;
+    if (destino.idFattura && !this.db.riga('SELECT id FROM fatture WHERE id = ?', destino.idFattura)) return null;
+    if (destino.idRicevuta && !this.db.riga('SELECT id FROM fatture_ricevute WHERE id = ?', destino.idRicevuta)) return null;
+    return this.registraNotifica(doc, destino, 'xml', dati) || 'gia';
+  },
+
   // ------------------------------------------------------------------ confermaXml: applicare le scelte
 
   /**
@@ -475,22 +518,34 @@ module.exports = {
     const studio = this.identitaStudio();
     const voci = JSON.parse(l.documenti);
     const scelte = new Map((Array.isArray(d.scelte) ? d.scelte : []).map(s => [testo(s && s.chiave), s]));
-    const conteggi = { abbinate: 0, nuove: 0, ricevute: 0, note: 0, esiti: 0, saltate: 0 };
+    const conteggi = { abbinate: 0, nuove: 0, ricevute: 0, note: 0, esiti: 0, notifiche: 0, saltate: 0 };
     const fatture = [];
     const ricevute = [];
     const avvisi = [];
     const perChiave = new Map();
     const fileDi = v => (v.doc.fileLettura ? fs.readFileSync(path.join(this.cartellaLetture(), path.basename(l.cartella), v.doc.fileLettura)) : null);
     // Prima le fatture, poi le note di credito, poi le ricevute, per ultimi gli esiti.
-    const ordine = v => (v.doc.genere === 'esito' ? 3 : v.doc.lato === 'ricevuta' ? 2 : v.doc.tipoDocumento === 'TD04' ? 1 : 0);
+    const ordine = v => (v.doc.genere === 'esito' || v.doc.genere === 'notifica' ? 3 : v.doc.lato === 'ricevuta' ? 2 : v.doc.tipoDocumento === 'TD04' ? 1 : 0);
     for (const v of voci.slice().sort((a, b) => ordine(a) - ordine(b) || a.i - b.i)) {
       const s = scelte.get(v.doc.chiave);
       const azione = s ? testo(s.azione) : 'salta';
       if (!s || azione === 'salta' || azione === 'gia') { conteggi.saltate++; continue; }
-      const nome = v.doc.genere === 'esito' ? 'L\'esito ' + v.doc.nomeFile : (v.doc.lato === 'ricevuta' ? 'La fattura ricevuta ' : (v.doc.tipoDocumento === 'TD04' ? 'La nota di credito ' : 'La fattura ')) + v.doc.numero;
+      const nome = v.doc.genere === 'esito' || v.doc.genere === 'notifica' ? (v.doc.genere === 'esito' ? 'L\'esito ' : 'La notifica ') + v.doc.nomeFile
+        : (v.doc.lato === 'ricevuta' ? 'La fattura ricevuta ' : (v.doc.tipoDocumento === 'TD04' ? 'La nota di credito ' : 'La fattura ')) + v.doc.numero;
       if (v.doc.genere === 'esito') {
         const r = this.applicaEsito(v, s, perChiave);
-        if (r) { conteggi.esiti++; fatture.push(r); } else { conteggi.saltate++; avvisi.push(nome + ': nessuna fattura a cui abbinarlo, saltato'); }
+        if (r) {
+          conteggi.esiti++;
+          fatture.push(r);
+          // 1.8.0: anche nella finestra Notifiche SdI della fattura.
+          this.registraNotifica(v.doc, { verso: 'vendita', idFattura: r.id, idRicevuta: null }, 'xml', fileDi(v));
+        } else { conteggi.saltate++; avvisi.push(nome + ': nessuna fattura a cui abbinarlo, saltato'); }
+        continue;
+      }
+      if (v.doc.genere === 'notifica') {
+        const n = this.applicaNotifica(v, s, perChiave, fileDi(v));
+        if (n === 'gia') { conteggi.saltate++; avvisi.push(nome + ': c\'è già, saltata'); } else if (n) conteggi.notifiche++;
+        else { conteggi.saltate++; avvisi.push(nome + ': nessuna fattura a cui abbinarla, saltata'); }
         continue;
       }
       if (v.doc.lato === 'ricevuta') {

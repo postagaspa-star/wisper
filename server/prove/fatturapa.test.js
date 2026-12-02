@@ -128,14 +128,50 @@ test('un lotto: due fatture nello stesso file danno due documenti', () => {
   assert.equal(r.documenti[1].trasmissione.progressivo, '00052', 'la testata e\' la stessa');
 });
 
-test('ricevuta di consegna, notifica di scarto, metadati (scartati)', () => {
+test('ricevuta di consegna, notifica di scarto, metadati (scartati, se non si chiedono)', () => {
   const r = leggi('IT00000000000_00045_RC_001.xml', 'IT00000000000_00046_NS_001.xml', 'IT00000000000_00045_MT_001.xml');
+  // 1.8.0: anche il codice della notifica, l'ora dello SDI e il testo degli errori (finestra Notifiche SdI).
   assert.deepEqual(r.documenti, [
-    { chiave: 'f1#1', nomeFile: 'IT00000000000_00045_RC_001.xml', genere: 'esito', esito: 'consegnata', nomeFileFattura: 'IT00000000000_00045.xml',
-      identificativoSdi: '111111111', data: '2026-10-19', errori: [] },
-    { chiave: 'f2#1', nomeFile: 'IT00000000000_00046_NS_001.xml', genere: 'esito', esito: 'scartata', nomeFileFattura: 'IT00000000000_00046.xml.p7m',
-      identificativoSdi: '222222222', data: '2026-10-23', errori: [{ codice: '00404', descrizione: 'Fattura duplicata' }] }]);
+    { chiave: 'f1#1', nomeFile: 'IT00000000000_00045_RC_001.xml', genere: 'esito', esito: 'consegnata', codice: 'RC', nomeFileFattura: 'IT00000000000_00045.xml',
+      identificativoSdi: '111111111', data: '2026-10-19', quando: '2026-10-19T10:05:00', errori: [], testo: '' },
+    { chiave: 'f2#1', nomeFile: 'IT00000000000_00046_NS_001.xml', genere: 'esito', esito: 'scartata', codice: 'NS', nomeFileFattura: 'IT00000000000_00046.xml.p7m',
+      identificativoSdi: '222222222', data: '2026-10-23', quando: '2026-10-23T09:00:00', errori: [{ codice: '00404', descrizione: 'Fattura duplicata' }],
+      testo: '00404 Fattura duplicata' }]);
   assert.deepEqual(r.scartati, [{ nomeFile: 'IT00000000000_00045_MT_001.xml', motivo: 'Non serve: sono i dati dell\'invio, non la fattura' }]);
+  // La PEC li chiede: il nome del file della fattura e l'identificativo SdI.
+  const mt = leggi('IT00000000000_00045_MT_001.xml');
+  const conMetadati = F.leggiFatturePA([carica('IT00000000000_00045_MT_001.xml')], { metadati: true });
+  assert.equal(mt.documenti.length, 0);
+  assert.deepEqual(conMetadati.documenti.map(d => [d.genere, d.codice, d.nomeFileFattura, d.identificativoSdi]), [['metadati', 'MT', 'IT00000000000_00045.xml', '111111111']]);
+});
+
+test('1.8.0: le altre notifiche dello SDI (esito della PA, decorrenza termini, attestazione, scarto dell\'esito)', () => {
+  const ns = 'xmlns:types="http://www.fatturapa.gov.it/sdi/messaggi/v1.0" versione="1.0"';
+  const file = [
+    ['IT00000000000_00060_NE_001.xml', `<types:NotificaEsito ${ns}><IdentificativoSdI>333333333</IdentificativoSdI><NomeFile>IT00000000000_00060.xml</NomeFile>
+      <EsitoCommittente><IdentificativoSdI>333333333</IdentificativoSdI><Esito>EC02</Esito><Descrizione>Manca il CIG</Descrizione></EsitoCommittente>
+      <MessageId>1</MessageId></types:NotificaEsito>`],
+    ['IT00000000000_00061_NE_001.xml', `<types:NotificaEsito ${ns}><IdentificativoSdI>444444444</IdentificativoSdI><NomeFile>IT00000000000_00061.xml</NomeFile>
+      <EsitoCommittente><Esito>EC01</Esito></EsitoCommittente></types:NotificaEsito>`],
+    ['IT00000000000_00062_DT_001.xml', `<types:NotificaDecorrenzaTermini ${ns}><IdentificativoSdI>555555555</IdentificativoSdI><NomeFile>IT00000000000_00062.xml</NomeFile>
+      <Descrizione>Decorsi i termini</Descrizione></types:NotificaDecorrenzaTermini>`],
+    ['IT00000000000_00063_AT_001.xml', `<types:AttestazioneTrasmissioneFattura ${ns}><IdentificativoSdI>666666666</IdentificativoSdI><NomeFile>IT00000000000_00063.xml</NomeFile>
+      <DataOraRicezione>2026-10-24T08:30:00.000+02:00</DataOraRicezione></types:AttestazioneTrasmissioneFattura>`],
+    ['IT00000000000_00060_SE_001.xml', `<types:ScartoEsitoCommittente ${ns}><IdentificativoSdI>333333333</IdentificativoSdI><Scarto>EN01</Scarto></types:ScartoEsitoCommittente>`],
+    ['IT00000000000_00064_EC_001.xml', `<types:NotificaEsitoCommittente ${ns}><IdentificativoSdI>777</IdentificativoSdI></types:NotificaEsitoCommittente>`],
+  ];
+  const r = F.leggiFatturePA(file.map(([nome, testo]) => ({ nome, dati: Buffer.from(testo) })));
+  assert.deepEqual(r.documenti.map(d => [d.genere, d.codice, d.esito, d.nomeFileFattura, d.identificativoSdi, d.quando, d.testo]), [
+    ['notifica', 'NE', 'EC02', 'IT00000000000_00060.xml', '333333333', '', 'Manca il CIG'],
+    ['notifica', 'NE', 'EC01', 'IT00000000000_00061.xml', '444444444', '', ''],
+    ['notifica', 'DT', '', 'IT00000000000_00062.xml', '555555555', '', 'Decorsi i termini'],
+    ['notifica', 'AT', '', 'IT00000000000_00063.xml', '666666666', '2026-10-24T08:30:00', ''],
+    ['notifica', 'SE', '', '', '333333333', '', 'EN01'],
+  ]);
+  assert.deepEqual(r.scartati, [{ nomeFile: 'IT00000000000_00064_EC_001.xml', motivo: 'Non serve: è un messaggio dello SDI che non riguarda la consegna' }]);
+  assert.equal(F.istanteSdi('2026-10-19T10:05:00.000+02:00'), '2026-10-19T10:05:00');
+  assert.equal(F.istanteSdi('2026-10-19T10:05'), '2026-10-19T10:05:00');
+  assert.equal(F.istanteSdi(''), '');
 });
 
 test('fatture ricevute: un fornitore nuovo (p7m) e un professionista con la ritenuta e senza scadenza', () => {
@@ -256,7 +292,7 @@ test('XML rotti, entita\' sconosciute, troppi livelli, file che non sono fatture
     ['due.xml', '<a/><b/>', /due radici/],
     ['profondo.xml', '<a>'.repeat(80) + '</a>'.repeat(80), /troppi livelli/],
     ['html.xml', '<html><body/></html>', /^Non è una fattura elettronica/],
-    ['esito.xml', '<NotificaEsito><Esito>EC01</Esito></NotificaEsito>', /^Non serve: è un messaggio dello SDI/],
+    ['esito.xml', '<NotificaEsitoCommittente><Esito>EC01</Esito></NotificaEsitoCommittente>', /^Non serve: è un messaggio dello SDI/],
     ['vuota.xml', '<p:FatturaElettronica xmlns:p="x"><FatturaElettronicaHeader/></p:FatturaElettronica>', /^Il file non ha nessuna fattura dentro/],
     ['niente.xml', '', /^Il file è vuoto/],
   ];

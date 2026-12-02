@@ -102,6 +102,8 @@
       PREVENTIVO_CONDIZIONI: 'Prezzi validi per le prestazioni descritte. Le varianti richieste durante i lavori si quotano a parte. Pagamenti a 30 giorni dalla fattura.',
       // fase 3: approvazioni, tabelle ACI, indennità di trasferta, ore di una giornata
       APPROVAZIONE: 'collaboratori', ACI_ANNO: anno, INDENNITA_TRASFERTA: '', ORE_GIORNALIERE: 8,
+      // 1.8.0 (invoice.md §6): le attività dello studio, per le righe del lavoro e le fatture.
+      ATTIVITA_ATECO: [{ codice: '71.12.10', descrizione: 'Studi di ingegneria' }, { codice: '74.90.99', descrizione: 'Altre attività professionali' }],
     };
     const utenti = [
       { id: 1, nome: 'Manuel Gasparotto', email: 'manuel@esempio.it', ruolo: 'titolare', attivo: true, ultimoAccesso: istante(oggi, 0, '08:12') },
@@ -581,6 +583,9 @@
     // fase 3 (§14.1): le ore sono di "rapportini", spese e trasferte di "spese"
     ore: ['rapportini', 1], salvaOre: ['rapportini', 2], togliOre: ['rapportini', 2], timer: ['rapportini', 1], avviaTimer: ['rapportini', 2], fermaTimer: ['rapportini', 2],
     statisticheOre: ['rapportini', 1], costoCommessa: ['commesse', 1],
+    // 1.8.0 (invoice.md §7): Invoice (il permesso di "invoice" dipende dalla parte: lo guarda invoiceEsempio).
+    pec: ['fatturazione', 1], salvaPec: ['fatturazione', 2], provaPec: ['fatturazione', 2], controllaPec: ['fatturazione', 2], scollegaPec: ['fatturazione', 2],
+    salvaAttivitaAteco: ['fatturazione', 2],
     spese: ['spese', 1], salvaSpesa: ['spese', 2], togliSpesa: ['spese', 2], togliFotoSpesa: ['spese', 2], trasferte: ['spese', 1], salvaTrasferta: ['spese', 2],
     togliTrasferta: ['spese', 2], rimborsi: ['spese', 1], segnaRimborsato: ['spese', 2], riepilogoSpese: ['spese', 1], veicoli: ['spese', 1], salvaVeicolo: ['amministrazione', 2],
   };
@@ -737,8 +742,37 @@
     if (m && !nuovo.commessa) nuovo.commessa = m.descrizione;
     const regole = C.regoleDi(c, [], a.impostazioni, m);
     if (nuovo.tariffa === null || nuovo.tariffa === undefined) nuovo.tariffa = regole.tariffaFissa !== null ? regole.tariffaFissa : (c && c.ultimaTariffa) || 0;
-    Object.assign(nuovo, regole.tariffaFissa !== null ? { tariffa: regole.tariffaFissa } : {},
-      { pagaViaggio: regole.pagaViaggio, kmRimborsati: regole.kmRimborsati, euroKm: regole.euroKm, maggExtra: regole.maggExtra }, C.calcola(nuovo, regole));
+    const RRi = radice.WisperRegoleRighe || (typeof require === 'function' ? require('./regole-righe.js') : null);
+    if (Array.isArray(nuovo.righe) && RRi) {
+      // 1.8.0 (invoice.md §1): il lavoro con le sue righe; le colonne di sempre si rifanno da loro (come il server). Chi non
+      // vede i prezzi non li manda: restano quelli della riga di prima, o quelli imposti, o la tariffa proposta.
+      const prima = vecchio && Array.isArray(vecchio.righe) ? vecchio.righe : [];
+      const tariffaProposta = regole.tariffaFissa !== null ? regole.tariffaFissa : (c && c.ultimaTariffa) || 0;
+      const righe = nuovo.righe.map(r0 => {
+        const r = Object.assign({}, r0);
+        const genere = RRi.genereRiga(r);
+        const imposto = RRi.prezzoImposto(genere, regole);
+        if (imposto !== null) r.prezzo = imposto;
+        if (r.prezzo === undefined || r.prezzo === null) {
+          const v = prima.find(x => String(x.id) === String(r.id));
+          r.prezzo = v ? v.prezzo : genere === 'km' ? (regole.kmRimborsati ? regole.euroKm : 0) : RRi.DELLE_ORE.indexOf(genere) >= 0 ? tariffaProposta : 0;
+          if (r.sconto === undefined) r.sconto = v ? v.sconto : 0;
+        }
+        if (!r.attivita) { const at = RRi.attivitaDa(a.impostazioni.ATTIVITA_ATECO); r.attivita = at.length ? at[0].codice : ''; }
+        return RRi.completa(r);
+      });
+      const col = RRi.colonne(righe, vecchio ? vecchio.tariffa : null);
+      // Le righe "altro" anche nella forma delle indennità della 1.4.0 (come il server: i PDF le scrivono sotto il lavoro).
+      nuovo.indennita = righe.filter(r => r.genere === 'altro').map(r => ({ idServizio: r.idServizio, codice: r.codice, descrizione: r.nome,
+        quantita: r.quantita, unita: r.unita, prezzo: r.sconto ? Math.round(r.prezzo * (1 - r.sconto / 100) * 10000) / 10000 : r.prezzo,
+        aliquotaIva: r.aliquota, importo: r.importo }));
+      Object.assign(nuovo, { pagaViaggio: regole.pagaViaggio, kmRimborsati: regole.kmRimborsati, euroKm: col.euroKm !== null ? col.euroKm : regole.euroKm, maggExtra: regole.maggExtra,
+        righe, oreLavoro: col.oreLavoro, oreExtra: col.oreExtra, oreViaggio: col.oreViaggio, km: col.km, oreTotali: col.oreTotali, tariffa: col.tariffa,
+        compensoOre: col.compensoOre, rimborsoKm: col.rimborsoKm, importoIndennita: col.importoAltre, totale: C.centesimi(col.totaleRighe + C.num(nuovo.spese)) });
+    } else {
+      Object.assign(nuovo, regole.tariffaFissa !== null ? { tariffa: regole.tariffaFissa } : {},
+        { pagaViaggio: regole.pagaViaggio, kmRimborsati: regole.kmRimborsati, euroKm: regole.euroKm, maggExtra: regole.maggExtra }, C.calcola(nuovo, regole));
+    }
     conProgetto(dati, nuovo);
     if (vecchio) {
       Object.assign(vecchio, nuovo, { id: vecchio.id });
@@ -2000,9 +2034,192 @@
         lista.forEach(r => Object.keys(totale).forEach(k => { totale[k] = Math.round((totale[k] + C.num(r[k])) * 100) / 100; }));
         return { ok: true, da, a: al, per, righe: lista, totale };
       }
+      // 02/12/2026 (invoice.md §3, §5, §6): Invoice. La PEC dei dati di esempio non si apre davvero.
+      case 'invoice': return invoiceEsempio(dati, b);
+      case 'pec': return { ok: true, pec: copia(pecEsempio(dati)) };
+      case 'salvaPec': {
+        const p = pecEsempio(dati);
+        const noto = p.serverNoti.find(s => s.nome.toLowerCase() === String(b.fornitore || '').toLowerCase());
+        const indirizzo = b.indirizzo !== undefined ? String(b.indirizzo).trim().toLowerCase() : p.indirizzo;
+        const server = noto ? noto.server : b.server !== undefined ? String(b.server).trim().toLowerCase() : p.server;
+        const porta = noto ? noto.porta : b.porta !== undefined && String(b.porta) !== '' ? Number(b.porta) : p.porta;
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(indirizzo)) return { ok: false, errore: 'Indirizzo PEC: scrivilo per intero, come studio@pec.it' };
+        if (!/^[A-Za-z0-9.-]+\.[A-Za-z0-9-]+$/.test(server)) return { ok: false, errore: 'Server: scrivi il nome del server della PEC, come imaps.pec.aruba.it' };
+        if (!(Number.isInteger(porta) && porta > 0 && porta < 65536)) return { ok: false, errore: 'Porta: un numero, di solito 993' };
+        const password = !!(b.password && String(b.password)) || p.passwordSalvata;
+        const acceso = b.acceso === undefined ? p.acceso : b.acceso === true || b.acceso === 'si' || b.acceso === 1;
+        if (acceso && !password) return { ok: false, errore: 'Scrivi la password della PEC' };
+        const altra = indirizzo !== p.indirizzo || server !== p.server;
+        Object.assign(p, { indirizzo, server, porta, acceso, passwordSalvata: password, fornitore: (p.serverNoti.find(s => s.server === server) || { nome: 'Altro' }).nome },
+          altra ? { ultimoGiro: '', esito: '', errore: '', nuove: 0, fermoFinoA: '' } : {});
+        scrivi(dati, azione, 'pec', 1, 'PEC', {}, { acceso: p.acceso, indirizzo: p.indirizzo });
+        return { ok: true, pec: copia(p) };
+      }
+      case 'scollegaPec': {
+        const p = pecEsempio(dati);
+        Object.assign(p, { acceso: false, passwordSalvata: false, esito: '', errore: '', nuove: 0, fermoFinoA: '' });
+        scrivi(dati, azione, 'pec', 1, 'PEC', {}, { acceso: false });
+        return { ok: true, pec: copia(p) };
+      }
+      case 'provaPec':
+      case 'controllaPec':
+        return NON_NELLA_VISITA;
+      case 'salvaAttivitaAteco': {
+        const viste = new Set();
+        const pulite = [];
+        const lista = Array.isArray(b.attivita) ? b.attivita : [];
+        for (let i = 0; i < lista.length; i++) {
+          const codice = String((lista[i] && lista[i].codice) || '').trim();
+          if (!/^\d{2}(\.\d{1,2}){0,2}$/.test(codice)) return { ok: false, errore: 'Attività ' + (i + 1) + ': il codice ATECO si scrive così: 71.12.10' };
+          if (viste.has(codice)) return { ok: false, errore: 'Il codice ' + codice + ' c\'è due volte' };
+          viste.add(codice);
+          pulite.push({ codice, descrizione: String(lista[i].descrizione || '').trim().slice(0, 160) });
+        }
+        a.impostazioni.ATTIVITA_ATECO = pulite;
+        scrivi(dati, azione, 'impostazioni', 'ATTIVITA_ATECO', 'Attività ATECO', {}, { ATTIVITA_ATECO: pulite.map(x => x.codice).join(', ') });
+        return { ok: true, attivita: copia(pulite) };
+      }
       default:
         return FASE4.has(azione) ? fase4Con(dati, azione, b) : { ok: true };
     }
+  }
+
+  // ======================================================================= Invoice (1.8.0, invoice.md §3-§5)
+
+  const NOMI_TIPO_INV = { TD01: 'Fattura', TD02: 'Acconto', TD04: 'Nota di credito', TD05: 'Nota di debito', TD06: 'Parcella', TD24: 'Fattura differita', TD25: 'Fattura differita' };
+  /** PA (codice SDI di 6 caratteri), AZ (partita IVA), PF (privato), come il server. */
+  const etichettaInv = s => (!s ? '' : String(s.codiceSdi || '').length === 6 ? 'PA' : s.partitaIva ? 'AZ' : 'PF');
+  const pianoInv = t => String(t === null || t === undefined ? '' : t).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+
+  /** La PEC dei dati di esempio: collegata, con l'ultimo controllo di stamattina. */
+  function pecEsempio(dati) {
+    if (!dati.pec) {
+      dati.pec = { acceso: true, indirizzo: 'studio.esempio@pec.example', server: 'imaps.pec.aruba.it', porta: 993, fornitore: 'Aruba', passwordSalvata: true,
+        ultimoGiro: dati.oggi + 'T08:10:00', esito: 'ok', errore: '', nuove: 1, nuoveTotale: 1, fermoFinoA: '',
+        serverNoti: [{ nome: 'Aruba', server: 'imaps.pec.aruba.it', porta: 993 }, { nome: 'Legalmail', server: 'mbox.cert.legalmail.it', porta: 993 }] };
+    }
+    return dati.pec;
+  }
+
+  /** Le notifiche SdI finte delle fatture di esempio: consegnate le più vecchie, l'ultima solo emessa. */
+  function sdiVenditaEsempio(f, pa) {
+    const eventi = [{ codice: '', esito: '', colore: '', quando: f.data + 'T09:30:00', testo: 'Emessa nel programma (XML importato in Wisper)' }];
+    const dopo = RA.piuGiorni(f.data, 1) + 'T10:12:00';
+    if (f.id === 12) eventi.push({ codice: 'MC', esito: '', colore: 'verde', quando: dopo, testo: 'Non recapitata: il cliente la trova nella sua area riservata' });
+    else if (f.id !== 13) eventi.push({ codice: 'RC', esito: '', colore: pa ? 'giallo' : 'verde', quando: dopo, testo: pa ? 'Consegnata all\'ufficio: si aspetta l\'esito' : 'Consegnata al cliente' });
+    const ultimo = eventi.filter(e => e.codice).pop();
+    return { codice: ultimo ? ultimo.codice : '', esito: '', colore: ultimo ? ultimo.colore : '', eventi };
+  }
+
+  /** Il riepilogo come il server (riepilogoInvoice): le annullate non contano. */
+  function riepilogoInv(righe) {
+    const somma = (l, k) => C.centesimi(l.reduce((t, r) => t + C.num(r[k]), 0));
+    const perc = (x, base) => (base > 0 ? Math.round(x / base * 10000) / 100 : 0);
+    const vive = righe.filter(r => !r.annullata);
+    const fatto = somma(vive, 'fatto');
+    const daFare = somma(vive, 'daFare');
+    const scadute = somma(vive.filter(r => r.stato === 'scaduta'), 'daFare');
+    const base = C.centesimi(fatto + daFare);
+    return { n: righe.length, totale: somma(vive, 'totale'), imponibile: somma(vive, 'imponibile'), iva: somma(vive, 'iva'), fatto, daFare, scadute,
+      nScadute: vive.filter(r => r.stato === 'scaduta').length, base, percentuale: perc(fatto, base), percentualeDaFare: perc(daFare, base), percentualeScadute: perc(scadute, base) };
+  }
+
+  /** invoice {parte, anno, stato, testo, idSoggetto, mese} sui dati di esempio (come server/src/azioni/invoice.js). */
+  function invoiceEsempio(dati, b) {
+    const parte = String(b.parte || 'vendite');
+    if (['vendite', 'acquisti', 'preventivi', 'proforma'].indexOf(parte) < 0) return { ok: false, errore: 'Parte: vendite, acquisti, preventivi o proforma' };
+    if (parte === 'preventivi' ? !R.puo(dati.permessiIo, 'preventivi', 1) : !R.puo(dati.permessiIo, 'fatturazione', 1)) return NONPERMESSO(parte === 'preventivi' ? 'vedere i preventivi' : 'vedere le fatture');
+    if (!R.puo(dati.permessiIo, 'costi')) return { ok: false, errore: 'Per vedere le fatture serve anche il permesso dei soldi: chiedi al titolare', permesso: false };
+    const F = dati.f4 || (dati.f4 = creaFase4(dati));
+    const anno = /^\d{4}$/.test(String(b.anno || '')) ? String(b.anno) : dati.oggi.slice(0, 4);
+    const sog = id => dati.ana.soggetti.find(s => s.id === id) || null;
+    const at = (radice.WisperRegoleRighe || (typeof require === 'function' ? require('./regole-righe.js') : { attivitaDa: () => [] })).attivitaDa(dati.ana.impostazioni.ATTIVITA_ATECO);
+    const ateco = at.length ? at[0].codice : '';
+    let tutte;
+    let stati;
+    let riepilogo;
+    if (parte === 'vendite' || parte === 'proforma') {
+      const vendite = parte === 'vendite';
+      const lista = F.fatture.filter(f => (vendite ? f.stato === 'emessa' || f.stato === 'annullata' : (f.stato === 'bozza' || f.stato === 'pronta') && f.tipo === 'fattura'));
+      tutte = lista.map(f => {
+        const s = sog(f.idCliente);
+        const et = etichettaInv(s);
+        let stato;
+        let filtri;
+        if (vendite) {
+          stato = f.stato === 'annullata' ? 'stornata' : f.residuo <= 0.004 ? 'incassata' : f.scaduta ? 'scaduta' : f.incassato > 0 ? 'in_parte' : 'da_incassare';
+          filtri = (['da_incassare', 'in_parte', 'scaduta'].indexOf(stato) >= 0 ? ['da_incassare'] : []).concat(stato === 'incassata' ? ['incassate'] : [], stato === 'scaduta' ? ['scadute'] : []);
+        } else {
+          stato = f.incassato > 0 && f.residuo <= 0.004 ? 'pagata' : f.avvisoInviatoIl ? 'mandata' : 'da_mandare';
+          filtri = [stato === 'pagata' ? 'pagate' : f.avvisoInviatoIl ? 'mandate' : 'da_mandare'];
+        }
+        const statoTesto = { stornata: 'Stornata', incassata: 'Incassata', scaduta: 'Scaduta', in_parte: 'In parte', da_incassare: 'Da incassare', pagata: 'Pagata', mandata: 'Mandata', da_mandare: 'Da mandare' }[stato];
+        const aperta = (f.scadenze || [])[0];
+        return { id: f.id, tipo: vendite ? f.tipoDocumento : 'proforma', tipoNome: vendite ? NOMI_TIPO_INV[f.tipoDocumento] || f.tipoDocumento : 'Parcella pro-forma',
+          numero: vendite ? f.numero || f.riferimento : f.riferimento, data: f.data, idSoggetto: f.idCliente, soggetto: s ? s.nome : f.cliente, etichetta: et, ateco, oggetto: f.causale,
+          imponibile: f.conti.baseIva, iva: f.conti.iva, totale: f.conti.totale, fatto: f.stato === 'annullata' ? 0 : f.incassato, daFare: f.stato === 'annullata' ? 0 : f.residuo,
+          stato, statoTesto, scadenza: aperta ? aperta.data : '', annullata: f.stato === 'annullata', pronta: f.stato === 'pronta',
+          email: f.avvisoInviatoIl ? { il: f.avvisoInviatoIl } : null, sdi: vendite ? sdiVenditaEsempio(f, et === 'PA') : null, filtri };
+      });
+      riepilogo = riepilogoInv(tutte.filter(r => String(r.data).slice(0, 4) === anno));
+      stati = vendite ? [['tutte', 'Tutte'], ['da_incassare', 'Da incassare'], ['incassate', 'Incassate'], ['scadute', 'Scadute']]
+        : [['tutte', 'Tutte'], ['da_mandare', 'Da mandare'], ['mandate', 'Mandate'], ['pagate', 'Pagate']];
+    } else if (parte === 'acquisti') {
+      tutte = F.ricevute.map(x => {
+        const s = sog(x.idFornitore);
+        const nota = x.tipoDocumento === 'TD04';
+        const stato = x.stato === 'annullata' ? 'annullata' : nota ? 'nota' : x.daPagare <= 0.004 ? 'pagata' : x.scaduta ? 'scaduta' : x.pagato > 0 ? 'in_parte' : 'da_pagare';
+        const filtri = (['da_pagare', 'in_parte', 'scaduta'].indexOf(stato) >= 0 ? ['da_pagare'] : []).concat(stato === 'pagata' ? ['pagate'] : [], stato === 'scaduta' ? ['scadute'] : []);
+        const eventi = x.arrivataDa === 'pec'
+          ? [{ codice: 'RIC', esito: '', colore: 'verde', quando: x.data + 'T11:40:00', testo: 'Ricevuta dallo SDI' }, { codice: '', esito: '', colore: '', quando: x.arrivataIl, testo: 'Arrivata in Wisper dalla PEC' }]
+          : x.origine === 'xml' ? [{ codice: '', esito: '', colore: '', quando: x.data + 'T15:00:00', testo: 'XML importato in Wisper' }] : [];
+        const ultimo = eventi.filter(e => e.codice).pop();
+        return { id: x.id, tipo: x.tipoDocumento, tipoNome: NOMI_TIPO_INV[x.tipoDocumento] || x.tipoDocumento, numero: x.numero, data: x.data, idSoggetto: x.idFornitore,
+          soggetto: s ? s.nome : x.fornitore, etichetta: etichettaInv(s), ateco: '', oggetto: x.descrizione, imponibile: C.centesimi(x.imponibile + x.contributo), iva: x.iva, totale: x.totale,
+          fatto: x.pagato, daFare: x.daPagare, stato, statoTesto: { annullata: 'Annullata', nota: 'Nota di credito', pagata: 'Pagata', scaduta: 'Scaduta', in_parte: 'Pagata in parte', da_pagare: 'Da pagare' }[stato],
+          scadenza: (x.scadenze || [])[0] ? x.scadenze[0].data : '', annullata: x.stato === 'annullata', arrivata: x.arrivataDa === 'pec' ? 'PEC' : x.origine === 'xml' ? 'XML' : 'A mano',
+          email: null, sdi: eventi.length ? { codice: ultimo ? ultimo.codice : '', esito: '', colore: ultimo ? ultimo.colore : '', eventi } : null, filtri };
+      });
+      riepilogo = riepilogoInv(tutte.filter(r => String(r.data).slice(0, 4) === anno));
+      stati = [['tutte', 'Tutte'], ['da_pagare', 'Da pagare'], ['pagate', 'Pagate'], ['scadute', 'Scadute']];
+    } else {
+      tutte = dati.preventivi.filter(p => !p.modello && p.stato !== 'SOSTITUITO').map(p => {
+        const k = C.contiPreventivo(p, vociDi(p));
+        const s = sog(p.idCliente);
+        const scaduto = p.stato === 'INVIATO' && p.scadenza && p.scadenza < dati.oggi;
+        const stato = p.stato === 'ACCETTATO' ? 'accettato' : p.stato === 'RIFIUTATO' ? 'rifiutato' : p.stato === 'INVIATO' ? (scaduto ? 'scaduto' : 'in_attesa') : 'bozza';
+        const totale = C.num(k.totale);
+        return { id: p.id, tipo: 'preventivo', tipoNome: 'Preventivo', numero: (p.numero || '') + (p.revisione ? ' rev. ' + p.revisione : ''), data: p.data, idSoggetto: p.idCliente,
+          soggetto: s ? s.nome : '', etichetta: etichettaInv(s), ateco: '', oggetto: p.oggetto, imponibile: C.num(k.baseIva), iva: C.num(k.iva), totale,
+          fatto: stato === 'accettato' ? totale : 0, daFare: stato === 'in_attesa' || stato === 'scaduto' ? totale : 0, scadutoImporto: stato === 'scaduto' ? totale : 0,
+          rifiutato: stato === 'rifiutato' ? totale : 0, stato, statoTesto: { accettato: 'Accettato', rifiutato: 'Rifiutato', scaduto: 'Scaduto', in_attesa: 'In attesa', bozza: 'Bozza' }[stato],
+          scadenza: p.scadenza || '', annullata: false, email: p.inviatoIl ? { il: String(p.inviatoIl).length > 10 ? p.inviatoIl : p.inviatoIl + 'T09:00:00' } : null, sdi: null,
+          filtri: [{ accettato: 'accettati', rifiutato: 'rifiutati', scaduto: 'in_attesa', in_attesa: 'in_attesa', bozza: 'bozze' }[stato]] };
+      });
+      const dellAnno = tutte.filter(r => String(r.data).slice(0, 4) === anno);
+      const vive = dellAnno.filter(r => r.stato !== 'bozza');
+      const somma = (l, k) => C.centesimi(l.reduce((t, r) => t + C.num(r[k]), 0));
+      const fatto = somma(vive, 'fatto');
+      const base = C.centesimi(fatto + somma(vive, 'daFare') + somma(vive, 'rifiutato'));
+      const perc = x => (base > 0 ? Math.round(x / base * 10000) / 100 : 0);
+      riepilogo = { n: dellAnno.length, totale: somma(dellAnno, 'totale'), imponibile: somma(dellAnno, 'imponibile'), iva: somma(dellAnno, 'iva'), fatto, daFare: somma(vive, 'daFare'),
+        scadute: somma(vive, 'scadutoImporto'), nScadute: vive.filter(r => r.stato === 'scaduto').length, base };
+      Object.assign(riepilogo, { percentuale: perc(riepilogo.fatto), percentualeDaFare: perc(riepilogo.daFare), percentualeScadute: perc(riepilogo.scadute) });
+      tutte.forEach(r => { delete r.scadutoImporto; delete r.rifiutato; });
+      stati = [['tutti', 'Tutti'], ['bozze', 'Bozze'], ['in_attesa', 'In attesa'], ['accettati', 'Accettati'], ['rifiutati', 'Rifiutati']];
+    }
+    const stato = String(b.stato || '');
+    const cerca = pianoInv(b.testo);
+    const mese = /^\d{1,2}$/.test(String(b.mese || '')) ? String(b.mese).padStart(2, '0') : '';
+    const righe = tutte.filter(r => String(r.data).slice(0, 4) === anno).filter(r => {
+      if (stato && stato !== 'tutte' && stato !== 'tutti' && r.filtri.indexOf(stato) < 0 && r.stato !== stato) return false;
+      if (b.idSoggetto && r.idSoggetto !== String(b.idSoggetto)) return false;
+      if (mese && String(r.data).slice(5, 7) !== mese) return false;
+      if (cerca && ![r.numero, r.soggetto, r.oggetto, String(r.totale).replace('.', ',')].some(t => pianoInv(t).indexOf(cerca) >= 0)) return false;
+      return true;
+    }).sort((x, y) => String(y.data).localeCompare(String(x.data)) || (Number(y.id) || 0) - (Number(x.id) || 0)).map(r => { const o = Object.assign({}, r); delete o.filtri; return o; });
+    const anni = Array.from(new Set(tutte.map(r => String(r.data).slice(0, 4)).concat([dati.oggi.slice(0, 4), anno]).filter(x => /^\d{4}$/.test(x)))).sort().reverse();
+    return { ok: true, parte, anno, anni, oggi: dati.oggi, riepilogo, stati, righe: copia(righe) };
   }
 
   /** Le voci della Dashboard della fase 3 (§14.13), come le calcola il server. */
@@ -2212,7 +2429,8 @@
       righe: [riga(34, '', 'compenso', 'Sopralluogo e rilievo', 250)], scadenzaGiorni: 30, incassi: [{ idMovimento: 3, data: g(-2), importo: 320.25, conto: 'Conto studio …3456', verificato: true }] }));
     F.ricevute.push({ id: 1, idFornitore: 'F001', fornitore: 'Comel Forniture Elettriche', tipoDocumento: 'TD01', numero: '1287', data: g(-6), descrizione: 'Materiale elettrico', categoria: 'materiale',
       idCommessa: '', imponibile: 398.36, iva: 87.64, contributo: 0, bollo: 0, totale: 486, ritenuta: 0, netto: 486, pagato: 0, daPagare: 486, stato: 'attiva', statoVisto: 'Da pagare', scaduta: false,
-      scadenze: [{ id: 1, data: g(25), importo: 486, coperta: 0 }], scadenzaStimata: false, pagamenti: [], origine: 'xml', file: null, note: '' });
+      scadenze: [{ id: 1, data: g(25), importo: 486, coperta: 0 }], scadenzaStimata: false, pagamenti: [], origine: 'xml', file: null, note: '',
+      arrivataDa: 'pec', arrivataIl: g(-6) + 'T12:05:00' });
     F.ricevute.push({ id: 2, idFornitore: 'F002', fornitore: 'Verifiche Nord Snc', tipoDocumento: 'TD01', numero: '77', data: g(-24), descrizione: 'Verifica impianto di terra', categoria: 'consulenze',
       idCommessa: '', imponibile: 600, iva: 132, contributo: 0, bollo: 0, totale: 732, ritenuta: 0, netto: 732, pagato: 0, daPagare: 732, stato: 'attiva', statoVisto: 'Da pagare', scaduta: false,
       scadenze: [{ id: 2, data: g(6), importo: 732, coperta: 0 }], scadenzaStimata: false, pagamenti: [], origine: 'mano', file: null, note: '' });

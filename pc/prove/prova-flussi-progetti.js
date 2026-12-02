@@ -14,7 +14,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 const assert = require('node:assert/strict');
-const { portaDevtools, chiudiEdge: chiudiEdgeCdp } = require('./edge-prova.js');
+const { portaDevtools, chiudiEdge: chiudiEdgeCdp, scriviInRiga } = require('./edge-prova.js');
 
 const arg = process.argv.slice(2);
 const opz = (n, d) => { const i = arg.indexOf(n); return i >= 0 ? arg[i + 1] : d; };
@@ -88,8 +88,9 @@ async function main() {
         const radice = [...document.querySelectorAll(${JSON.stringify(dove || '.finestra')})].pop();
         if (!radice) return 'non trovo ' + ${JSON.stringify(dove || '.finestra')};
         const c = [...radice.querySelectorAll('.campo')].find(x => x.querySelector('label') && x.querySelector('label').textContent.trim() === ${JSON.stringify(etichetta)});
-        if (!c) return 'non trovo il campo';
-        const i = c.querySelector('input, textarea, select');
+        // 1.8.0: un campo senza etichetta (Lavoro svolto, sotto il suo titolo) si trova dal suo nome.
+        const i = c ? c.querySelector('input, textarea, select') : radice.querySelector('[aria-label="${JSON.stringify(etichetta).slice(1, -1)}"]');
+        if (!i) return 'non trovo il campo';
         i.value = ${JSON.stringify(valore)};
         i.dispatchEvent(new Event('input', { bubbles: true }));
         i.dispatchEvent(new Event('change', { bubbles: true }));
@@ -284,8 +285,8 @@ async function main() {
     assert.deepEqual(pill, ['ED-001 · Quadro QE1', 'ED-002 · Linea nastri', 'ED-003 · Quadro QE2 *'], 'il progetto già scelto, fra gli aperti della commessa: ' + pill.join(' | '));
     testo = await testoFinestra();
     assert.ok(!/Senza commessa/.test(testo), 'coi progetti accesi niente "Senza commessa"');
-    await clicca('4 h', '.finestra', 300);
-    await scrivi('Cosa hai fatto', 'Cablaggio del quadro QE2');
+    assert.equal(await valuta(scriviInRiga('ore', 'quantita', 4)), true, 'le ore nella riga delle ore'); await aspetta(300);
+    await scrivi('Lavoro svolto', 'Cablaggio del quadro QE2');
     await foto('rapportino-campo-progetto');
     await clicca('Salva', '.finestra', 2200);
     let rap = (await server('rapportini')).rapportini.find(r => r.descrizione === 'Cablaggio del quadro QE2');
@@ -319,8 +320,8 @@ async function main() {
     assert.match(await testoFinestra(), /Nessun progetto con questo testo/);
     await cercaProgetto('');
     assert.equal((await pilloleProgetto()).length, 3, 'barra vuota: tutti');
-    await clicca('4 h', '.finestra', 300);
-    await scrivi('Cosa hai fatto', 'Prove del quadro QE1');
+    assert.equal(await valuta(scriviInRiga('ore', 'quantita', 4)), true, 'le ore nella riga delle ore'); await aspetta(300);
+    await scrivi('Lavoro svolto', 'Prove del quadro QE1');
     await clicca('Salva', '.finestra', 900);
     assert.match(await testoFinestra(), /Scegli il progetto/, 'senza progetto non si salva');
     assert.equal(await valuta("!!document.querySelector('.finestra')"), true, 'il modulo resta aperto');
@@ -350,8 +351,8 @@ async function main() {
     pill = await pilloleProgetto();
     assert.ok(pill.some(t => /Quadro generale capannone \*$/.test(t)), 'il progetto nuovo è già scelto nel rapportino: ' + pill.join(' | '));
     assert.equal(pill[pill.length - 1], 'Senza progetto', 'Senza progetto per ultimo, dopo i progetti: ' + pill.join(' | '));
-    await clicca('4 h', '.finestra', 300);
-    await scrivi('Cosa hai fatto', 'Rilievo del quadro generale');
+    assert.equal(await valuta(scriviInRiga('ore', 'quantita', 4)), true, 'le ore nella riga delle ore'); await aspetta(300);
+    await scrivi('Lavoro svolto', 'Rilievo del quadro generale');
     await clicca('Salva', '.finestra', 2200);
     const pRossi = (await server('progetti?idCommessa=26ST002')).progetti[0];
     rap = (await server('rapportini')).rapportini.find(r => r.descrizione === 'Rilievo del quadro generale');
@@ -365,8 +366,8 @@ async function main() {
     await clicca('Senza progetto', '.finestra', 300);
     pill = await pilloleProgetto();
     assert.equal(pill[pill.length - 1], 'Senza progetto *', 'Senza progetto scelto: ' + pill.join(' | '));
-    await clicca('4 h', '.finestra', 300);
-    await scrivi('Cosa hai fatto', 'Sopralluogo senza progetto');
+    assert.equal(await valuta(scriviInRiga('ore', 'quantita', 4)), true, 'le ore nella riga delle ore'); await aspetta(300);
+    await scrivi('Lavoro svolto', 'Sopralluogo senza progetto');
     await clicca('Salva', '.finestra', 2200);
     rap = (await server('rapportini')).rapportini.find(r => r.descrizione === 'Sopralluogo senza progetto');
     assert.ok(rap && !rap.idProgetto, 'il rapportino di Rossi si salva senza progetto');
@@ -573,8 +574,8 @@ async function main() {
     await scrivi('Descrizione', 'Cabina MT');
     await clicca('Salva', '.finestra', 900);
     assert.deepEqual(await pilloleProgetto(), [propostoNuova + ' · Cabina MT (nuovo) *']);
-    await clicca('4 h', '.finestra', 300);
-    await scrivi('Cosa hai fatto', 'Sopralluogo cabina');
+    assert.equal(await valuta(scriviInRiga('ore', 'quantita', 4)), true, 'le ore nella riga delle ore'); await aspetta(300);
+    await scrivi('Lavoro svolto', 'Sopralluogo cabina');
     await clicca('Salva', '.finestra', 2500);
     rap = (await server('rapportini')).rapportini.find(r => r.descrizione === 'Sopralluogo cabina');
     assert.ok(rap && rap.idCommessa && rap.idProgetto, 'rapportino salvato con commessa e progetto nuovi: ' + JSON.stringify(rap && { c: rap.idCommessa, p: rap.idProgetto }));

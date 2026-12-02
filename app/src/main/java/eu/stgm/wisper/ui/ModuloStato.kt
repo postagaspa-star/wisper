@@ -12,6 +12,8 @@ import eu.stgm.wisper.rapportino.ProgettoNuovo
 import eu.stgm.wisper.rapportino.Rapportino
 import eu.stgm.wisper.rapportino.Regole
 import eu.stgm.wisper.rapportino.RegoleProgetti
+import eu.stgm.wisper.rapportino.RigaLavoro
+import eu.stgm.wisper.rapportino.Righe
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -154,6 +156,101 @@ class ModuloStato(
         indennitaAperta = null
     }
 
+    // ---- 1.8.0 (invoice.md §1): le righe del lavoro
+
+    /**
+     * Le righe del lavoro: ore, km, indennità e tutto quello che ha un prezzo. Null = un lavoro di prima, senza righe
+     * (una copia sul telefono della 1.7.0): la pagina le fa dai campi di sempre appena lo apre ([GiornataStato.conRighe]).
+     * Con le righe, ore, km e tariffa del lavoro si rifanno da loro ([rapportino]).
+     */
+    var righe by mutableStateOf(base.righe)
+
+    /** Le righe le ha proposte Wisper (§1.5) e nessuno le ha ancora toccate: cambiando cliente o commessa si rifanno. */
+    var righeAuto by mutableStateOf(false)
+
+    /** Cresce a ogni proposta di righe: la proposta dei km si rifà sulla riga nuova dei km. */
+    var giroRighe by mutableIntStateOf(0)
+
+    /** La riga aperta nella sua schermata (sopra la pagina del rapportino), o null. */
+    var rigaAperta by mutableStateOf<RigaAperta?>(null)
+
+    /** "Inserisci articolo": la scelta da Prodotti e servizi è aperta. */
+    var articoliAperti by mutableStateOf(false)
+
+    /** "Nuovo" da Inserisci articolo: la scheda di un servizio nuovo è aperta sopra la pagina. */
+    var servizioNuovo by mutableStateOf(false)
+
+    /**
+     * Le regole del cliente scelto (con la tariffa fissa i prezzi di ore, extra, viaggio e km sono imposti, §1.4). Le mette
+     * la pagina a ogni composizione, come [progettiAttivi]: un valore semplice, non uno stato.
+     */
+    var regole: Regole? = null
+
+    /** Le righe proposte quando si sceglie il cliente di un lavoro nuovo (§1.5): solo se non ce ne sono di scritte. */
+    fun proponiRighe(proposte: List<RigaLavoro>) {
+        if (!nuovo || base.bloccato) return
+        if (!righeAuto && !righe.isNullOrEmpty()) return
+        if (righe == proposte) return
+        righe = proposte
+        righeAuto = true
+        kmAuto = null
+        giroRighe++
+        errori = errori - "righe"
+    }
+
+    /** Le righe cambiate dalla persona: da qui Wisper non le rifà più. */
+    private fun cambiaRighe(l: List<RigaLavoro>) {
+        righe = Righe.conImposti(l, regole)
+        righeAuto = false
+        errori = errori - "righe"
+    }
+
+    /** "Nuova riga": una riga vuota (quantità 1, Nr), aperta nella sua schermata. */
+    fun nuovaRiga(attivitaBase: String) {
+        val l = righe.orEmpty()
+        rigaAperta = RigaAperta(nuova = true, riga = RigaLavoro(id = Righe.idNuovo(l), quantita = 1.0, unita = "Nr", attivita = attivitaBase))
+    }
+
+    /** Una riga toccata: la sua schermata, coi campi com'erano. */
+    fun apriRiga(id: String) {
+        righe?.firstOrNull { it.id == id }?.let { rigaAperta = RigaAperta(nuova = false, riga = it) }
+    }
+
+    /** La riga fatta o cambiata nella sua schermata: al suo posto, o in fondo se è nuova. */
+    fun mettiRiga(r: RigaLavoro) {
+        val prima = righe.orEmpty()
+        val l = prima.toMutableList()
+        val i = l.indexOfFirst { it.id == r.id }
+        // La quantità dei km scritta a mano: Wisper non la riscrive più.
+        if (i >= 0 && r.genere == Righe.KM && prima[i].quantita != r.quantita) kmAuto = null
+        if (i >= 0) l[i] = r else l.add(r)
+        cambiaRighe(l)
+        rigaAperta = null
+    }
+
+    /** Toglie una riga (anche una proposta). */
+    fun togliRiga(id: String) {
+        cambiaRighe(righe.orEmpty().filterNot { it.id == id })
+        rigaAperta = null
+    }
+
+    /** "Inserisci articolo": una riga nuova dal servizio scelto, in fondo. */
+    fun inserisci(r: RigaLavoro) {
+        cambiaRighe(righe.orEmpty() + r)
+        articoliAperti = false
+    }
+
+    /** Le ore della prima riga di ore a un tocco (4, 6, 8 h). */
+    fun oreSullaRiga(id: String, ore: Double) {
+        cambiaRighe(righe.orEmpty().map { if (it.id == id) it.copy(quantita = ore) else it })
+    }
+
+    /** La prima riga dei km (le pillole Ultima volta, Dallo studio, Senza auto stanno su di lei). */
+    val rigaKm: RigaLavoro? get() = righe?.firstOrNull { it.genere == Righe.KM }
+
+    /** La prima riga delle ore (le pillole 4, 6, 8 h). */
+    val rigaOre: RigaLavoro? get() = righe?.firstOrNull { it.genere == Righe.ORE }
+
     /** Foto fatte in questo modulo: partono quando si salva, dopo il rapportino. */
     val fotoNuove = mutableStateListOf<File>()
 
@@ -162,8 +259,8 @@ class ModuloStato(
     /** Cresce a ogni Salva rapportino che trova qualcosa che manca: la pagina scorre al primo campo con l'errore. */
     var mostraErrore by mutableIntStateOf(0)
 
-    /** Il primo campo con un errore, nell'ordine della pagina. */
-    val primoErrore: String? get() = listOf("cliente", "progetto", "oreLavoro", "descrizione", "km", "tariffa", "oreViaggio", "oreExtra", "spese").firstOrNull { it in errori }
+    /** Il primo campo con un errore, nell'ordine della pagina (dalla 1.8.0 il Lavoro svolto viene prima delle righe). */
+    val primoErrore: String? get() = listOf("cliente", "progetto", "descrizione", "righe", "oreLavoro", "km", "tariffa", "oreViaggio", "oreExtra", "spese").firstOrNull { it in errori }
 
     /** "ED-003 · Quadro QE1", vuoto se non c'e' progetto. */
     val etichettaProgetto: String get() = Progetto.etichetta(progetto, progettoDescrizione)
@@ -192,13 +289,36 @@ class ModuloStato(
      */
     fun proponiKm(proposta: Double?) {
         if (!nuovo || base.bloccato) return
+        // 1.8.0 (§1.5): la proposta va sulla riga dei km, se il lavoro ne ha una.
+        righe?.let { l ->
+            val k = l.indexOfFirst { it.genere == Righe.KM }
+            if (k < 0) return
+            val ora = l[k].quantita?.let { Numeri.scrivi(it) }.orEmpty()
+            if (ora.isNotBlank() && ora != kmAuto) return
+            val p = proposta?.takeIf { it > 0 }
+            val scritto = p?.let { Numeri.scrivi(it) }.orEmpty()
+            if (scritto != ora) {
+                righe = l.toMutableList().also { it[k] = l[k].copy(quantita = p) }
+                kmAuto = scritto.ifBlank { null }
+                errori = errori - "righe"
+            }
+            return
+        }
         if (km.isNotBlank() && km != kmAuto) return
         val scritto = proposta?.let { Numeri.scrivi(it) }.orEmpty()
         if (scritto != km) { km = scritto; kmAuto = scritto.ifBlank { null }; errori = errori - "km" }
     }
 
     /** I km scelti dalla persona (una pillola o il campo): da qui Wisper non li cambia più. */
-    fun scegliKm(valore: String) { km = valore; kmAuto = null; errori = errori - "km" }
+    fun scegliKm(valore: String) {
+        if (righe != null) {
+            val id = rigaKm?.id ?: return
+            kmAuto = null
+            cambiaRighe(righe.orEmpty().map { if (it.id == id) it.copy(quantita = Numeri.leggi(valore)) else it })
+            return
+        }
+        km = valore; kmAuto = null; errori = errori - "km"
+    }
 
     /** Cambiata la commessa (o il cliente), il progetto di prima non vale piu'. */
     fun togliProgetto() {
@@ -208,7 +328,7 @@ class ModuloStato(
     /** Il cliente e' nuovo se non ha ancora un codice del foglio. */
     val clienteNuovo: Boolean get() = idCliente.isBlank() && cliente.isNotBlank()
 
-    fun rapportino(): Rapportino = base.copy(
+    fun rapportino(): Rapportino = conRighe(base.copy(
         data = data,
         cliente = cliente.trim(),
         idCliente = idCliente,
@@ -233,7 +353,24 @@ class ModuloStato(
         noteInterne = noteInterne.trim(),
         strumenti = strumenti,
         indennita = indennita,
-    )
+    ))
+
+    /**
+     * Con le righe (1.8.0) ore, km e tariffa del lavoro vengono da loro (§1.3), così la fila, il totale del giorno,
+     * "Mancano le ore" e i km del lavoro dopo li leggono come sempre. La tariffa è il prezzo della prima riga di ore
+     * (senza prezzo, per chi non vede i soldi, resta quella che il lavoro aveva).
+     */
+    private fun conRighe(r: Rapportino): Rapportino {
+        val l = righe ?: return r
+        val col = Righe.colonne(l, r.tariffa)
+        val oreRiga = l.firstOrNull { it.genere == Righe.ORE } ?: l.firstOrNull { it.genere == Righe.EXTRA } ?: l.firstOrNull { it.genere == Righe.VIAGGIO }
+        return r.copy(
+            oreLavoro = col.oreLavoro, oreExtra = col.oreExtra, oreViaggio = col.oreViaggio, km = col.km,
+            tariffa = oreRiga?.prezzo ?: r.tariffa,
+            indennita = Righe.comeIndennita(l),
+            righe = l,
+        )
+    }
 
     /** Vero se c'e' qualcosa da salvare rispetto a com'era all'apertura. */
     val cambiato: Boolean
@@ -271,6 +408,7 @@ class ModuloStato(
      *        tariffa non la vede e non la scrive, la mette il server.
      */
     fun valida(regole: Regole, chiediTariffa: Boolean = true): Boolean {
+        this.regole = regole
         val e = mutableMapOf<String, String>()
         if (cliente.isBlank()) e["cliente"] = "Scegli il cliente"
         // Progetti accesi (progetti.md §4.5): per Elettrodinamica senza progetto il rapportino non si salva, e il progetto
@@ -279,6 +417,13 @@ class ModuloStato(
             if (idCommessa.isBlank() && codiceProposto.isBlank()) e["cliente"] = "Scegli la commessa" else e["progetto"] = "Scegli il progetto"
         }
         if (descrizione.isBlank()) e["descrizione"] = "Scrivi che lavoro hai fatto"
+        // 1.8.0 (§1.1): con le righe i controlli sono riga per riga (quelle senza quantità non si salvano e non contano).
+        righe?.let { l ->
+            erroreRighe(l, regole, chiediTariffa)?.let { e["righe"] = it }
+            if (spese.isNotBlank() && Numeri.leggi(spese) == null) e["spese"] = "Non è un numero"
+            errori = e
+            return e.isEmpty()
+        }
         listOf("oreLavoro" to oreLavoro, "oreExtra" to oreExtra, "oreViaggio" to oreViaggio, "km" to km, "spese" to spese)
             .forEach { (campo, testo) ->
                 if (testo.isNotBlank() && Numeri.leggi(testo) == null) e[campo] = "Non è un numero"
@@ -290,6 +435,23 @@ class ModuloStato(
         }
         errori = e
         return e.isEmpty()
+    }
+
+    /** Il primo problema delle righe che si salvano, come lo direbbe il server ("Riga 2: scrivi il prezzo"). */
+    private fun erroreRighe(l: List<RigaLavoro>, regole: Regole, conPrezzi: Boolean): String? {
+        l.forEachIndexed { i, r ->
+            val n = "Riga ${i + 1}: "
+            val q = r.quantita ?: return@forEachIndexed
+            if (q == 0.0) return@forEachIndexed
+            if (q < 0) return n + "la quantità non può essere negativa"
+            if (r.nome.isBlank() && r.codice.isBlank()) return n + "scrivi il prodotto o servizio"
+            if (conPrezzi) {
+                if (Righe.prezzoImposto(r.genere, regole) == null && r.prezzo == null) return n + "scrivi il prezzo"
+                if ((r.prezzo ?: 0.0) < 0) return n + "il prezzo non può essere negativo"
+                if (r.sconto < 0 || r.sconto > 100) return n + "lo sconto va da 0 a 100"
+            }
+        }
+        return null
     }
 
     // ---- la copia su disco, se Android chiude l'app mentre si fa una foto ----
@@ -319,6 +481,9 @@ class ModuloStato(
         }
     }
 }
+
+/** 1.8.0: la riga nella sua schermata, coi campi da cui si parte. */
+data class RigaAperta(val nuova: Boolean, val riga: RigaLavoro)
 
 /** 1.4.0: l'indennità nella sua schermata: il posto nell'elenco del lavoro (-1 = nuova) e i campi da cui si parte. */
 data class IndennitaAperta(val posizione: Int, val indennita: Indennita) {

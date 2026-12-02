@@ -17,7 +17,7 @@ const crypto = require('node:crypto');
 const { spawn } = require('node:child_process');
 const assert = require('node:assert/strict');
 const { avviaPorta } = require('./porta-di-prova.js');
-const { portaDevtools, chiudiEdge } = require('./edge-prova.js');
+const { portaDevtools, chiudiEdge, scriviInRiga } = require('./edge-prova.js');
 
 const arg = process.argv.slice(2);
 const opz = (n, d) => { const i = arg.indexOf(n); return i >= 0 ? arg[i + 1] : d; };
@@ -96,8 +96,9 @@ async function main() {
       const ok = await valuta(`(() => {
         const radice = [...document.querySelectorAll(${JSON.stringify(dove || '.finestra')})].pop();
         const c = [...radice.querySelectorAll('.campo')].find(x => x.querySelector('label') && x.querySelector('label').textContent.trim() === ${JSON.stringify(etichetta)});
-        if (!c) return 'non trovo il campo';
-        const i = c.querySelector('input, textarea, select');
+        // 1.8.0: un campo senza etichetta (Lavoro svolto, sotto il suo titolo) si trova dal suo nome.
+        const i = c ? c.querySelector('input, textarea, select') : radice.querySelector('[aria-label="${JSON.stringify(etichetta).slice(1, -1)}"]');
+        if (!i) return 'non trovo il campo';
         i.value = ${JSON.stringify(valore)};
         i.dispatchEvent(new Event('input', { bubbles: true }));
         i.dispatchEvent(new Event('change', { bubbles: true }));
@@ -180,8 +181,8 @@ async function main() {
     await valuta("document.querySelector('.finestra .scelta-card').click(); true");
     await aspetta(500);
     await conProgetto();
-    await clicca('4 h', '.finestra', 300);
-    await scrivi('Cosa hai fatto', descrizione);
+    assert.equal(await valuta(scriviInRiga('ore', 'quantita', 4)), true, 'le ore nella riga delle ore'); await aspetta(300);
+    await scrivi('Lavoro svolto', descrizione);
     await clicca('Salva', '.finestra', 500);
     await aspettaChe("/Salvato: RAP/.test(document.querySelector('#avvisi').innerText)", 20000, 'l\'avviso Salvato');
     const rap = p.wisper.db.riga('SELECT id, id_locale, id_giornata FROM rapportini WHERE descrizione = ?', descrizione);
@@ -251,8 +252,8 @@ async function main() {
     await valuta("document.querySelector('.finestra .scelta-card').click(); true");
     await aspetta(500);
     await conProgetto();
-    await clicca('6 h', '.finestra', 300);
-    await scrivi('Cosa hai fatto', descr2);
+    assert.equal(await valuta(scriviInRiga('ore', 'quantita', 6)), true, 'le ore nella riga delle ore'); await aspetta(300);
+    await scrivi('Lavoro svolto', descr2);
     await clicca('Salva', '.finestra', 500);
     await aspettaChe("/non risponde dalle \\d{1,2}:\\d{2}/.test(document.querySelector('#avvisi').innerText)", 15000, 'l\'avviso del server spento');
     const avviso = (await testoAvvisi()).split('\n').find(x => /non risponde/.test(x));

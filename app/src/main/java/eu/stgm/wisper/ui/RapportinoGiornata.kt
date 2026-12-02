@@ -216,6 +216,8 @@ fun SchermataGiornata(
         if (!senzaOreConfermato && !dati.esempio) {
             Giornate.fraseSenzaOre(Giornate.nuoviSenzaOre(stato.lavori.filter { !it.bloccato }, stato.base))?.let { chiediSalvaSenzaOre = it; return false }
         }
+        // 1.8.0 (invoice.md §1.1): le righe senza quantità non si salvano.
+        stato.togliRigheVuote()
         // 13/11/2026: un lavoro gia' inviato che e' cambiato torna Da inviare.
         stato.riportaCambiati()
         val g = stato.giornata()
@@ -324,6 +326,13 @@ fun SchermataGiornata(
         }
         // 1.4.0 (servizi.md §2): l'indennità aperta copre tutta la pagina finché non si chiude o si salva.
         scelto?.let { m -> m.indennitaAperta?.let { a -> key(a) { SchermataIndennita(dati, m, a) } } }
+        // 1.8.0 (invoice.md §1.1): la riga aperta, e il servizio nuovo da "Inserisci articolo", coprono tutta la pagina.
+        scelto?.let { m ->
+            val regole = ana.regoleDi(ana.cliente(m.idCliente, if (m.idCliente.isBlank()) m.cliente else ""), ana.commessa(m.idCommessa))
+            val attivita = eu.stgm.wisper.rapportino.Righe.attivitaDa(ana.impostazioni)
+            m.rigaAperta?.let { a -> key(a) { SchermataRiga(dati, m, a, regole, attivita) } }
+            if (m.servizioNuovo) ServizioNuovoNelLavoro(dati, m, regole, attivita.firstOrNull()?.codice.orEmpty(), onChiudi = { m.servizioNuovo = false })
+        }
     }
 
     // ---------------------------------------------------------- dopo il salvataggio

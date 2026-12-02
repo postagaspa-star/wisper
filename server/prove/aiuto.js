@@ -272,9 +272,18 @@ const COLONNE_016 = {
     anno_riferimento: r => fiscaleAtteso(r).anno, data_documento: '', pagato_fuori: null, pagato_fuori_il: '', quietanza_non_serve: 0 },
 };
 
+/**
+ * 02/12/2026 (invoice.md §1.6): le colonne nuove della 017. Le righe dei lavori di prima nascono dalle loro colonne (la
+ * regola ha le sue prove in righe.test.js: qui serve solo sapere cosa ci deve essere); le ricevute non sono arrivate dalla PEC.
+ */
+const COLONNE_017 = {
+  rapportini: { righe: r => require('../src/righe').righePerDb(require('../src/righe').daColonne(r)) },
+  fatture_ricevute: { arrivata_da: '', arrivata_il: '' },
+};
+
 /** Le colonne nuove dalla 007 in poi, insieme: le prove delle migrazioni di prima (003-007) le tolgono prima di confrontare. */
 const COLONNE_DOPO_007 = {};
-for (const gruppo of [COLONNE_007, COLONNE_008, COLONNE_009, COLONNE_011, COLONNE_014, COLONNE_015, COLONNE_016]) {
+for (const gruppo of [COLONNE_007, COLONNE_008, COLONNE_009, COLONNE_011, COLONNE_014, COLONNE_015, COLONNE_016, COLONNE_017]) {
   for (const [t, c] of Object.entries(gruppo)) COLONNE_DOPO_007[t] = Object.assign({}, COLONNE_DOPO_007[t] || {}, c);
 }
 
@@ -360,5 +369,5 @@ function numeriDashboardSenzaOre(numeri, w) {
 module.exports = {
   numeriDashboardDopoLavori, numeriDashboardSenzaOre,
   serverDiProva, postinoFinto, viesFinto, cartellaNuova, ascolta, chiudi, SEGRETO, PNG, giornoDeiPrototipi, GIORNO_DEI_PROTOTIPI, COLONNE_007,
-  COLONNE_008, COLONNE_009, COLONNE_011, COLONNE_014, COLONNE_015, COLONNE_016, COLONNE_DOPO_007, valoreAtteso,
+  COLONNE_008, COLONNE_009, COLONNE_011, COLONNE_014, COLONNE_015, COLONNE_016, COLONNE_017, COLONNE_DOPO_007, valoreAtteso,
 };

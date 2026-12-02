@@ -91,6 +91,8 @@ const CAMPI_COSTI = new Set([
   'importoResiduo', 'totaleAccettato',
   // 1.4.0 (servizi.md): il costo di acquisto dei servizi, la somma delle indennita' di un lavoro.
   'prezzoAcquisto', 'prezzo_acquisto', 'importoIndennita', 'importo_indennita',
+  // 1.8.0 (invoice.md §1.4): nelle righe del lavoro il Tot. IC e lo sconto (prezzo e importo ci sono gia').
+  'conIva', 'sconto',
 ]);
 
 /**

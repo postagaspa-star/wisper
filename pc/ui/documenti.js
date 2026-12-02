@@ -470,7 +470,7 @@
       esc(r.kmRimborsati ? C.numero(r.km) + ' km × ' + C.numero(r.euroKm) + ' €' : 'non rimborsati') +
       '</div></td><td class="n">' + esc(C.euro(r.rimborsoKm)) + '</td></tr>' +
       '<tr><td>Spese</td><td class="n">' + esc(C.euro(r.spese)) + '</td></tr>' +
-      (C.num(r.importoIndennita) > 0 ? '<tr><td>Indennità<div class="sotto-riga">' + esc(righeIndennita(r).map(x => x.replace(/^Indennità: /, '')).join(' · ')) + '</div></td><td class="n">' + esc(C.euro(r.importoIndennita)) + '</td></tr>' : '') +
+      (C.num(r.importoIndennita) > 0 ? '<tr><td>' + nomeAltreRighe(r.indennita || []) + '<div class="sotto-riga">' + esc(righeIndennita(r).map(x => x.replace(/^Indennità: /, '')).join(' · ')) + '</div></td><td class="n">' + esc(C.euro(r.importoIndennita)) + '</td></tr>' : '') +
       '<tr class="tot"><td>Totale</td><td class="n">' + esc(C.euro(r.totale)) + '</td></tr>' +
       '</tbody></table>';
   }
@@ -627,9 +627,17 @@
     return (Array.isArray(r.indennita) ? r.indennita : []).map(x => {
       const q = x.quantita === undefined || x.quantita === null || x.quantita === '' ? 1 : C.num(x.quantita);
       const quanto = q !== 1 || x.unita ? ', ' + C.numero(q) + (x.unita ? ' ' + x.unita : '') : '';
-      return 'Indennità: ' + [x.codice, x.descrizione].filter(Boolean).join(' ') + quanto;
+      return (eIndennita(x) ? 'Indennità: ' : '') + [x.codice, x.descrizione].filter(Boolean).join(' ') + quanto;
     });
   }
+
+  /**
+   * 1.8.0 (invoice.md §1.7): dalla 1.8.0 nel campo `indennita` del lavoro arrivano tutte le righe "altro" (un collaudo,
+   * un articolo), non solo le indennità. Una riga è un'indennità se il nome lo dice; se ce n'è almeno una che non lo è,
+   * nel conto la voce si chiama "Altre righe".
+   */
+  function eIndennita(x) { return /indennit[àa]/i.test(String((x && x.descrizione) || '')); }
+  function nomeAltreRighe(lista) { return lista.every(eIndennita) ? 'Indennità' : 'Altre righe'; }
 
   function foglioLavori(imp, ana, lista, testa, chi, numeroDi, o, titolo, fondo, modello) {
     // 17/11/2026 (Andrea): nel rapportino giornaliero di una sola commessa (RAP-01) la data e il numero stanno già in alto;
@@ -680,7 +688,7 @@
         '<tr><td>Compenso ore</td><td class="n">' + esc(C.euro(t.compenso)) + '</td></tr>' +
         '<tr><td>Rimborso km<div class="sotto-riga">' + esc(C.numero(t.km)) + ' km</div></td><td class="n">' + esc(C.euro(t.rimborso)) + '</td></tr>' +
         '<tr><td>Spese</td><td class="n">' + esc(C.euro(t.spese)) + '</td></tr>' +
-        (t.indennita > 0 ? '<tr><td>Indennità</td><td class="n">' + esc(C.euro(t.indennita)) + '</td></tr>' : '') +
+        (t.indennita > 0 ? '<tr><td>' + nomeAltreRighe([].concat(...righe.map(r => Array.isArray(r.indennita) ? r.indennita : []))) + '</td><td class="n">' + esc(C.euro(t.indennita)) + '</td></tr>' : '') +
         '<tr class="tot"><td>Totale</td><td class="n">' + esc(C.euro(t.totale)) + '</td></tr>' +
         '</tbody></table>';
     }

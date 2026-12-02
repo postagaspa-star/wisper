@@ -57,8 +57,10 @@ object Calcolo {
         )
     }
 
+    /** Dalla 1.8.0 (invoice.md §1.3) un lavoro con le righe fa il conto dalle righe, come il server. */
     fun calcola(r: Rapportino, regole: Regole): Conto =
-        calcola(r.oreLavoro, r.oreExtra, r.oreViaggio, r.km, r.spese, r.tariffa, regole, Servizi.somma(r.indennita))
+        if (r.righe != null) Righe.conto(r.righe, r.spese, regole, r.tariffa)
+        else calcola(r.oreLavoro, r.oreExtra, r.oreViaggio, r.km, r.spese, r.tariffa, regole, Servizi.somma(r.indennita))
 
     private fun centesimi(n: Double): Double = (n * 100).roundHalfUp() / 100.0
 

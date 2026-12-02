@@ -42,13 +42,15 @@
     // Fase 2 (docs/gestionale/fase2.md §5): voci 4 e 5 del menu.
     { modulo: 'preventivi', nome: 'Preventivi e contratti', spiega: 'Preventivi e incarichi', icona: 'preventivo' },
     // 1.4.0 (servizi.md §1): i Servizi subito dopo i Preventivi; non sono un permesso, si vedono con uno dei tre moduli che li usano.
-    { modulo: 'servizi', nome: 'Servizi e prodotti', spiega: 'Il listino dello studio, per preventivi, rapportini e fatture', icona: 'libro' },
+    // 1.8.0 (invoice.md §3): "Prodotti e servizi", come nella richiesta; nel menu sta sotto Invoice.
+    { modulo: 'servizi', nome: 'Prodotti e servizi', spiega: 'Il listino dello studio, per preventivi, rapportini e fatture', icona: 'libro' },
     { modulo: 'attivita', nome: 'Attività e calendario', spiega: 'Le attività di tutti o solo le sue', icona: 'calendario' },
     // 07/11/2026 (Manuel: "le Ore vanno tolte, non servono, metti solamente i Rapportini"): era "Ore e rapportini".
     { modulo: 'rapportini', nome: 'Rapportini', spiega: 'Rapportini e approvazioni', icona: 'rapportini' },
     // Fase 3 (docs/gestionale/fase3.md §5): voce 7, tra Rapportini e Fatturazione.
     { modulo: 'spese', nome: 'Spese e trasferte', spiega: 'Spese, trasferte, rimborsi', icona: 'scontrino' },
-    { modulo: 'fatturazione', nome: 'Fatturazione', spiega: 'Da fatturare, fatture, ricevute, riepilogo', icona: 'fatturazione' },
+    // 1.8.0 (invoice.md §2): la voce si chiama Invoice; il modulo e i permessi restano "fatturazione".
+    { modulo: 'fatturazione', nome: 'Invoice', spiega: 'Da fatturare, fatture, vendite, acquisti, pro-forma', icona: 'fatturazione' },
     // Fase 4 (docs/gestionale/fase4.md §12): voce 9, subito dopo Fatturazione.
     { modulo: 'banche', nome: 'Banche e scadenze', spiega: 'Scadenziario, entrate attese, movimenti, conti', icona: 'banca' },
     // 30/11/2026 (fiscalita.md): Fiscalità subito dopo Banche; non è un permesso, la vede chi vede Banche e i soldi.
@@ -79,6 +81,69 @@
   const VEDE_CON = { servizi: ['preventivi', 'rapportini', 'fatturazione'], modelli: ['rapportini', 'preventivi', 'fatturazione', 'documenti', 'ticket', 'collaboratori'],
     // 30/11/2026 (fiscalita.md): Fiscalità segue Banche (col permesso dei soldi, come Banche); scrive chi ha Banche 2.
     fiscalita: ['banche'] };
+
+  /**
+   * 1.8.0 (invoice.md §2): Invoice prende il posto di Fatturazione nel menu laterale e, quando si è in una delle sue
+   * pagine, apre sotto di sé il sottomenu. Preventivi, Clienti e fornitori e Prodotti e servizi non sono più voci a sé:
+   * stanno solo qui sotto (le loro pagine, i loro indirizzi e i loro permessi restano quelli di sempre). modulo = il
+   * permesso che serve per vedere la voce (con le stesse regole delle voci del menu: soldi, VEDE_CON, funzioni spente).
+   */
+  const SOTTO_INVOICE = [
+    { chiave: 'vendite', nome: 'Vendite', href: '#invoice/vendite', modulo: 'fatturazione' },
+    { chiave: 'acquisti', nome: 'Acquisti', href: '#invoice/acquisti', modulo: 'fatturazione' },
+    { chiave: 'preventivi', nome: 'Preventivi', href: '#invoice/preventivi', modulo: 'preventivi' },
+    { chiave: 'proforma', nome: 'Parcelle pro-forma', href: '#invoice/proforma', modulo: 'fatturazione' },
+    { chiave: 'clienti', nome: 'Clienti e fornitori', href: '#clienti', modulo: 'clienti' },
+    { chiave: 'servizi', nome: 'Prodotti e servizi', href: '#servizi', modulo: 'servizi' },
+    { chiave: 'impostazioni', nome: 'Impostazioni', href: '#invoice/impostazioni', modulo: 'fatturazione' },
+  ];
+  /** Le voci di VOCI_MENU che nel menu laterale stanno sotto Invoice. */
+  const DENTRO_INVOICE = ['clienti', 'preventivi', 'servizi'];
+
+  /** Le voci del sottomenu che si vedono, dai moduli delle voci del menu che si vedono (vociMenu, senza le spente). */
+  function sottoInvoice(moduli) {
+    const m = new Set(moduli || []);
+    return SOTTO_INVOICE.filter(s => m.has(s.modulo));
+  }
+
+  /**
+   * Il menu laterale dalle voci che si vedono: senza quelle che stanno sotto Invoice; Invoice c'è se se ne vede almeno
+   * una (al posto di Fatturazione). Senza Fatturazione un clic su Invoice apre la prima voce che si vede.
+   * Ogni voce: { modulo, nome, spiega, icona, href, sotto? } (sotto: le voci del sottomenu, solo per Invoice).
+   */
+  function menuLaterale(voci) {
+    const lista = voci || [];
+    const sotto = sottoInvoice(lista.map(v => v.modulo));
+    const out = [];
+    let messa = false;
+    lista.forEach(v => {
+      if (DENTRO_INVOICE.indexOf(v.modulo) >= 0) return;
+      if (v.modulo === 'fatturazione') { out.push(Object.assign({}, v, { href: '#fatturazione', sotto })); messa = true; return; }
+      out.push(Object.assign({}, v, { href: '#' + v.modulo }));
+    });
+    if (!messa && sotto.length) {
+      const inv = VOCI_MENU.find(v => v.modulo === 'fatturazione');
+      const ordine = m => VOCI_MENU.findIndex(v => v.modulo === m);
+      let pos = out.findIndex(v => ordine(v.modulo) > ordine('fatturazione'));
+      if (pos < 0) pos = out.length;
+      out.splice(pos, 0, Object.assign({}, inv, { href: sotto[0].href, sotto, senzaPagina: true }));
+    }
+    return out;
+  }
+
+  /** La voce del sottomenu di Invoice della pagina aperta ('' se la pagina non è una sua). */
+  function sottoAttiva(percorso) {
+    const p = String(percorso || '').replace(/^#/, '').split('/');
+    if (p[0] === 'invoice') return SOTTO_INVOICE.some(s => s.chiave === p[1] && s.href.indexOf('#invoice/') === 0) ? p[1] : 'vendite';
+    if (p[0] === 'clienti' || p[0] === 'preventivi' || p[0] === 'servizi') return p[0];
+    return '';
+  }
+
+  /** La pagina aperta è Invoice o una delle sue voci: il sottomenu resta aperto. */
+  function inInvoice(percorso) {
+    const nome = String(percorso || '').replace(/^#/, '').split('/')[0];
+    return nome === 'fatturazione' || sottoAttiva(percorso) !== '';
+  }
 
   /** Le righe di Ruoli e permessi: i moduli del menu più i soldi. */
   const RIGHE_PERMESSI = VOCI_MENU.filter(v => !VEDE_CON[v.modulo]).map(v => ({ modulo: v.modulo, nome: v.nome, spiega: v.spiega }))
@@ -136,6 +201,8 @@
     if (nome === 'accesso') return null;
     // Fase 7 (§10.3): le notifiche sono di tutti, ognuno le sue.
     if (nome === 'comunicazioni' && pezzi[1] === 'notifiche') return null;
+    // 1.8.0 (invoice.md §2): le pagine di Invoice. I preventivi col loro permesso, il resto con quello delle fatture.
+    if (nome === 'invoice') return pezzi[1] === 'preventivi' ? 'preventivi' : 'fatturazione';
     return VOCI_MENU.some(v => v.modulo === nome) ? nome : 'dashboard';
   }
 
@@ -597,6 +664,8 @@
       case 'rapportini': return { hash: '#rapportini', filtro: c.filtro || null };
       case 'rapportino': return { hash: '#rapportini', filtro: Object.assign({ apri: c.id }, c.filtro || {}) };
       case 'fatturazione': return { hash: '#fatturazione', filtro: c.filtro || null };
+      // 1.8.0 (invoice.md §7): le pagine di Invoice ("La PEC non si legge" porta alle Impostazioni).
+      case 'invoice': return { hash: '#invoice/' + (c.id ? id : 'vendite'), filtro: c.filtro || null };
       case 'amministrazione': return { hash: '#amministrazione' + (c.id ? '/' + id : c.filtro && c.filtro.sezione ? '/' + encodeURIComponent(c.filtro.sezione) : ''), filtro: null };
       // Fase 3: Spese e trasferte (filtro.segmento spese | trasferte | rimborsi, e id).
       case 'spese': return { hash: '#spese', filtro: c.filtro || null };
@@ -688,6 +757,7 @@
     if (p === 'rapportini' && seg === 'daApprovare') return 'Apri Da approvare';
     if (p === 'spese' && seg === 'rimborsi') return 'Apri i rimborsi';
     if (p === 'amministrazione' && collegamento.filtro && collegamento.filtro.sezione === 'veicoli') return 'Apri i veicoli';
+    if (p === 'invoice') return collegamento.id === 'impostazioni' ? 'Apri le impostazioni' : 'Apri';
     return {
       fatturazione: 'Apri Da fatturare', commessa: 'Apri la commessa', commesse: 'Apri le commesse', progetto: 'Apri il progetto', progetti: 'Apri i progetti',
       cliente: 'Apri la scheda', soggetto: 'Apri la scheda', clienti: 'Apri i clienti',
@@ -982,6 +1052,7 @@
 
   const Regole = {
     RUOLI, ORDINE_RUOLI, ORDINE_RUOLI_PERMESSI, VIETATI_ESTERNO, VOCI_MENU, VEDE_CON, RIGHE_PERMESSI, LIVELLI,
+    SOTTO_INVOICE, DENTRO_INVOICE, sottoInvoice, menuLaterale, sottoAttiva, inInvoice,
     permessiTutti, livello, puo, vociMenu, moduloDi, paginaPermessa, primaPagina, titolareDi, ultimoTitolare, quantiAttivi, descriviRuolo,
     saluto, dataTitolo, giornoRegistro, quando, raggruppaPerGiorno, periodo, isoGiorno, oggiIso,
     errorePartitaIva, erroreCodiceFiscale, erroreSdi, erroreEmail, erroreCap, erroreProvincia, validaSoggetto,

@@ -160,7 +160,9 @@ test('l\'esterno: vede solo la commessa del suo incarico (senza budget ne\' note
   assert.deepEqual(a.commesse.map(m => m.id), ['26ST001']);
   assert.deepEqual([a.commesse[0].budgetOre, a.commesse[0].note, a.commesse[0].persone, a.commesse[0].responsabileId], [null, '', [], null]);
   for (const k of ['budgetEuro', 'prezzoOrario', 'costoOrario', 'margine']) assert.equal(k in a.commesse[0], false, k);
-  assert.deepEqual(a.clienti.map(c => Object.keys(c).sort()), [['alias', 'cliente', 'fornitore', 'gruppo', 'id', 'nome']]);
+  // 02/12/2026 (invoice.md §1.5): anche le righe solite del cliente, senza prezzi.
+  assert.deepEqual(a.clienti.map(c => Object.keys(c).sort()), [['alias', 'cliente', 'fornitore', 'gruppo', 'id', 'nome', 'righeSolite']]);
+  for (const r of a.clienti[0].righeSolite) for (const k of ['prezzo', 'importo', 'conIva', 'sconto']) assert.equal(k in r, false, 'righe solite: ' + k);
   assert.deepEqual([a.fornitori, a.referenti], [[], []]);
   assert.deepEqual(a.utenti.map(u => u.id), [5]);
   // Le sue cose.

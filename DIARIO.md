@@ -11,6 +11,7 @@ mai dati veri di clienti.
 
 | Data | Versione | In breve |
 |------|----------|----------|
+| 02/12/2026 | 1.8.0, server 0.18.0 | [Invoice: le righe dei servizi nel rapportino, vendite e acquisti col riepilogo, le notifiche SdI, gli acquisti dalla PEC](#v1-8-0) |
 | 01/12/2026 | 1.7.0, server 0.17.0 | [Fiscalità: spese personali, pagamenti e tasse, la dichiarazione dei redditi anno per anno](#v1-7-0) |
 | 30/11/2026 | 1.6.0, server 0.16.0 | [Lo scadenziario di spese ed entrate coi documenti, la quietanza attesa, la raccolta per la dichiarazione](#v1-6-0) |
 | 21/11/2026 | 1.5.1, server 0.15.4 | [Le ore non sono più obbligatorie, la tariffa può essere zero, il progetto si sceglie come la commessa](#v1-5-1) |
@@ -59,6 +60,93 @@ mai dati veri di clienti.
 | marzo–giugno 2026 | prima del repository | [Le prime versioni](#prima) |
 
 ---
+
+<a id="v1-8-0"></a>
+## 2 dicembre 2026 · 1.8.0, server 0.18.0 · Invoice: le righe dei servizi nel rapportino, vendite e acquisti col riepilogo, le notifiche SdI, gli acquisti dalla PEC
+
+**Perché.** Andrea, con sei foto del programma con cui lo studio fa le fatture: "nei rapportini, dopo la scelta del
+cliente, delle commesse e dei progetti ci deve andare la descrizione del progetto, ed in seguito ci deve andare questa
+roba qui (foto 1) basata sui Servizi e Prodotti già esistenti"; "va creata una nuova voce nel menù a lato, chiamata
+Invoice", con sotto Vendite, Acquisti, Preventivi, Parcelle pro-forma, Clienti e fornitori, Prodotti e servizi; ogni
+pagina "prima un riassunto dei dati più importanti, e subito sotto un elenco", con la colonna SdI che apre le notifiche
+e la legenda dei codici; e per gli acquisti "volevo che tu ti collegassi allo SDI". Alle domande: le righe sono "Tutto
+ciò che ha un prezzo"; la descrizione "È il Lavoro svolto"; Preventivi, Clienti e Servizi "Entrano sotto Invoice"; gli
+acquisti "Per ora dalla PEC, da sola, poi valuteremo anche il canale SDI diretto".
+
+**Cosa cambia.**
+
+- **Il rapportino è fatto di righe.** Dopo Per chi (cliente, commessa, progetto) viene il **Lavoro svolto**, poi le
+  **Righe**: Codice, Prodotto o servizio, Quantità, Unità, Unitario, Sconto, IVA, Attività, Tot. IE e Tot. IC, come
+  nel programma delle fatture. Si aggiungono con **Nuova riga** o **Inserisci articolo** (da Prodotti e servizi). Ore e
+  km sono righe anche loro: scelto il cliente, Wisper mette da solo le righe che usa di solito, con la quantità da
+  scrivere; i km si propongono come prima. Elettrodinamica tiene i suoi prezzi fissi; il collaboratore non vede i
+  prezzi. Le ore, i km e i totali di sempre li conta il server dalle righe: PDF, invio, Da fatturare e le app di prima
+  continuano a leggerli uguali.
+- **La bozza della fattura nasce dalle righe**: una riga per servizio e per mese, col suo codice, lo sconto e l'IVA.
+  I rapportini di prima tengono i loro importi al centesimo e vanno in fattura come prima.
+- **Invoice nel menu** al posto di Fatture: aperta, mostra la pagina di prima e sotto le voci **Vendite, Acquisti,
+  Preventivi, Parcelle pro-forma, Clienti e fornitori, Prodotti e servizi, Impostazioni**. "Servizi e prodotti" si
+  chiama Prodotti e servizi.
+- **Vendite, Acquisti, Preventivi, Parcelle pro-forma**: in cima il riepilogo dell'anno (totale, imponibile, IVA,
+  incassato, da incassare, scaduto, con la barra della percentuale), sotto l'elenco con i filtri. La colonna **SdI**
+  apre le notifiche dello SDI di quella fattura (consegnata, non recapitata, scartata, accettata o rifiutata
+  dall'ufficio pubblico, decorrenza termini) e da lì **Codici SdI** spiega ogni codice. Le notifiche si leggono dai file
+  dello SDI importati, come gli esiti di prima.
+- **Gli acquisti arrivano da soli dalla PEC.** In Invoice › Impostazioni si collega la casella PEC dello studio (Aruba,
+  Legalmail o un altro server): ogni 5 minuti Wisper guarda la posta nuova **senza cambiarla** (niente segnato come
+  letto, niente spostato), prende solo i messaggi che manda lo SDI e ne fa le fatture d'acquisto, con la loro colonna
+  SdI; la stessa fattura due volte non passa. La password della PEC sta solo in un file del NAS, mai nel database,
+  nella copia sul foglio o nelle risposte. Se la casella non si legge (password cambiata, server che non risponde) lo
+  dicono le Impostazioni e la Casa del titolare.
+- **Attività (ATECO)** dello studio in Invoice › Impostazioni: la prima va da sola nelle righe nuove.
+
+**Cosa deve fare Manuel per gli acquisti.** Registrare la PEC dello studio come indirizzo per ricevere le fatture
+nell'area Fatture e Corrispettivi dell'Agenzia delle Entrate (oppure dare la PEC ai fornitori), e scrivere lui la
+password della PEC in Invoice › Impostazioni. Da quel momento le fatture d'acquisto arrivano alla PEC e non più al
+programma delle fatture: l'indirizzo registrato è uno solo.
+
+**Dove guardare.** Menu › Invoice. L'accordo è in `docs/gestionale/invoice.md`, il prototipo in
+`docs/prototipo/Invoice.html`.
+
+![Il rapportino sul computer: Lavoro svolto, poi le righe con codice, quantità, unità, prezzo, sconto, IVA e i totali](docs/diario/2026-12-02-invoice-rapportino-righe.png)
+![Inserisci articolo: si sceglie da Prodotti e servizi](docs/diario/2026-12-02-invoice-rapportino-articolo.png)
+![Il rapportino in tema scuro](docs/diario/2026-12-02-invoice-rapportino-righe-scuro.png)
+![Invoice nel menu, aperto sulle sue voci](docs/diario/2026-12-02-invoice-menu.png)
+![Vendite: il riepilogo dell'anno in cima, l'elenco sotto con la colonna SdI](docs/diario/2026-12-02-invoice-vendite.png)
+![Le notifiche SdI di una fattura](docs/diario/2026-12-02-invoice-sdi.png)
+![Codici SdI: cosa vuol dire ogni codice](docs/diario/2026-12-02-invoice-legenda.png)
+![Acquisti: le fatture dei fornitori, anche quelle arrivate dalla PEC](docs/diario/2026-12-02-invoice-acquisti.png)
+![Preventivi sotto Invoice](docs/diario/2026-12-02-invoice-preventivi.png)
+![Parcelle pro-forma](docs/diario/2026-12-02-invoice-proforma.png)
+![Invoice › Impostazioni: la PEC per gli acquisti e le attività ATECO](docs/diario/2026-12-02-invoice-impostazioni.png)
+![Vendite in tema scuro](docs/diario/2026-12-02-invoice-vendite-scuro.png)
+![Il menu del telefono con Invoice e le sue voci](docs/diario/2026-12-02-invoice-telefono-menu.png)
+![Il rapportino sul telefono: Lavoro svolto e le righe](docs/diario/2026-12-02-invoice-telefono-rapportino-righe.png)
+![Una riga aperta sul telefono, con Tot. IE e Tot. IC](docs/diario/2026-12-02-invoice-telefono-riga-prezzi.png)
+![Inserisci articolo sul telefono](docs/diario/2026-12-02-invoice-telefono-inserisci-articolo.png)
+![Il collaboratore senza prezzi: le righe con la sola quantità](docs/diario/2026-12-02-invoice-telefono-rapportino-senza-prezzi.png)
+![Vendite sul telefono](docs/diario/2026-12-02-invoice-telefono-vendite.png)
+![Acquisti sul telefono con le notifiche SdI di una fattura arrivata dalla PEC](docs/diario/2026-12-02-invoice-telefono-sdi-acquisto.png)
+![Invoice › Impostazioni sul telefono](docs/diario/2026-12-02-invoice-telefono-impostazioni.png)
+![Le attività ATECO sul telefono](docs/diario/2026-12-02-invoice-telefono-impostazioni-ateco.png)
+![Acquisti sul telefono](docs/diario/2026-12-02-invoice-telefono-acquisti.png)
+![Codici SdI sul telefono](docs/diario/2026-12-02-invoice-telefono-legenda.png)
+![Vendite sul telefono in tema scuro](docs/diario/2026-12-02-invoice-telefono-vendite-scuro.png)
+![Il menu del collaboratore: sotto Invoice solo Clienti e fornitori e Prodotti e servizi](docs/diario/2026-12-02-invoice-telefono-menu-collaboratore.png)
+![Una riga nuova sul telefono](docs/diario/2026-12-02-invoice-telefono-riga.png)
+![Il rapportino sul telefono, più in basso: la riga dei km e Nuova riga](docs/diario/2026-12-02-invoice-telefono-rapportino-righe-2.png)
+![La visita guidata: le ore sono una riga](docs/diario/2026-12-02-invoice-telefono-visita-ore.png)
+![La visita guidata: Inserisci articolo](docs/diario/2026-12-02-invoice-telefono-visita-articolo.png)
+
+**Provato.** Prove: server 765, computer 433, telefono 544, script 93, portale 22; tredici giri cliccati sul computer
+(nuovo `invoice`, 11 passi, con una PEC finta). Il telefono sull'emulatore contro un server di prova e la PEC finta:
+menu, Vendite, notifiche SdI, Impostazioni con 2 fatture arrivate dalla PEC, rapportino con le righe (anche il
+collaboratore senza prezzi), visita guidata. I conti delle righe sono gli stessi casi condivisi su server, computer e
+telefono (`server/prove/casi-righe.json`). Non provati: una casella PEC vera (Manuel deve ancora collegarla), il PDF
+del rapportino con le righe sul telefono, un telefono vero.
+
+**Versione:** [v1.8.0](https://github.com/postagaspa-star/wisper/releases/tag/v1.8.0) (telefono codice 28, computer
+1.8.0). Accordo: [docs/gestionale/invoice.md](docs/gestionale/invoice.md).
 
 <a id="v1-7-0"></a>
 ## 1 dicembre 2026 · 1.7.0, server 0.17.0 · Fiscalità: spese personali, pagamenti e tasse, la dichiarazione dei redditi anno per anno

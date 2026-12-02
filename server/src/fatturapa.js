@@ -26,7 +26,7 @@
  */
 'use strict';
 
-const { Rifiuto } = require('./utili');
+const { Rifiuto, testo } = require('./utili');
 const { leggiZip } = require('./zip');
 
 const MB = 1024 * 1024;
@@ -62,9 +62,11 @@ const FRASI = {
 
 const troppoGrande = max => 'Il file è troppo grande: al massimo ' + Math.round(max / MB * 10) / 10 + ' MB per una fattura';
 
-/** I messaggi dello SDI che non servono (si scartano con la loro frase). */
-const ALTRI_MESSAGGI_SDI = ['NotificaEsito', 'NotificaEsitoCommittente', 'AttestazioneTrasmissioneFattura', 'NotificaDecorrenzaTermini',
-  'ScartoEsitoCommittente', 'RicevutaImpossibilitaRecapito', 'FileMetadati'];
+/**
+ * I messaggi dello SDI che non servono (si scartano con la loro frase). 1.8.0: NotificaEsito, NotificaDecorrenzaTermini,
+ * AttestazioneTrasmissioneFattura e ScartoEsitoCommittente si leggono (NOTIFICHE, documentoNotifica).
+ */
+const ALTRI_MESSAGGI_SDI = ['NotificaEsitoCommittente', 'RicevutaImpossibilitaRecapito'];
 
 // ------------------------------------------------------------------ XML: la codifica
 
@@ -593,21 +595,74 @@ function documentoFattura(radice, testata, body, chiave, nomeFile) {
   return d;
 }
 
+/**
+ * 1.8.0: l'ora di un messaggio dello SDI ("2026-10-22T10:15:30.000+02:00") come la scrive Wisper ("2026-10-22T10:15:30"):
+ * l'ora scritta dallo SDI, che e' gia' quella italiana. '' se non c'e'.
+ */
+function istanteSdi(s) {
+  const m = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})(:\d{2})?/.exec(String(s || '').trim());
+  return m ? m[1] + 'T' + m[2] + (m[3] || ':00') : '';
+}
+
+const CODICI_ESITO = { consegnata: 'RC', non_consegnata: 'MC', scartata: 'NS' };
+
 /** Un esito dello SDI (consegnata, non consegnata, scartata) come documento. */
 function documentoEsito(radice, esito, chiave, nomeFile) {
   const ricezione = val(radice, 'DataOraRicezione');
   const consegna = val(radice, 'DataOraConsegna');
+  const errori = tutti(radice, 'ListaErrori', 'Errore').map(e => ({ codice: val(e, 'Codice'), descrizione: val(e, 'Descrizione') }));
   return {
     chiave,
     nomeFile,
     genere: 'esito',
     esito,
+    // 1.8.0 (invoice.md §4): il codice della notifica e l'ora, per la finestra Notifiche SdI.
+    codice: CODICI_ESITO[esito],
     nomeFileFattura: val(radice, 'NomeFile'),
     identificativoSdi: val(radice, 'IdentificativoSdI'),
     data: giorno(esito === 'consegnata' && consegna ? consegna : ricezione || consegna),
-    errori: tutti(radice, 'ListaErrori', 'Errore').map(e => ({ codice: val(e, 'Codice'), descrizione: val(e, 'Descrizione') })),
+    quando: istanteSdi(esito === 'consegnata' && consegna ? consegna : ricezione || consegna),
+    errori,
+    testo: errori.map(e => (e.codice ? e.codice + ' ' : '') + e.descrizione).join('; ').slice(0, 500),
   };
 }
+
+/**
+ * 1.8.0 (invoice.md §4.1): le altre notifiche dello SDI come documento: NE (esito della pubblica amministrazione,
+ * EC01 accettata o EC02 rifiutata), DT (decorrenza termini), AT (attestazione di avvenuta trasmissione con
+ * impossibilita' di recapito), SE (scarto dell'esito del committente). Lo scarto dell'esito non ha il NomeFile: si
+ * ritrova la fattura con l'identificativo SdI.
+ */
+function documentoNotifica(radice, codice, chiave, nomeFile) {
+  const ec = primo(radice, 'EsitoCommittente');
+  const esito = codice === 'NE' ? testo(ec ? val(ec, 'Esito') : val(radice, 'Esito')).toUpperCase() : '';
+  const descrizione = codice === 'NE' ? (ec ? val(ec, 'Descrizione') : '') : codice === 'SE' ? val(radice, 'Scarto') : val(radice, 'Descrizione');
+  const ora = val(radice, 'DataOraRicezione') || val(radice, 'DataOraConsegna');
+  return {
+    chiave,
+    nomeFile,
+    genere: 'notifica',
+    codice,
+    esito,
+    nomeFileFattura: val(radice, 'NomeFile'),
+    identificativoSdi: val(radice, 'IdentificativoSdI') || (ec ? val(ec, 'IdentificativoSdI') : ''),
+    data: giorno(ora),
+    quando: istanteSdi(ora),
+    testo: testo([descrizione, val(radice, 'Note')].filter(Boolean).join(' · ')).slice(0, 500),
+    errori: [],
+  };
+}
+
+/** I metadati di una fattura ricevuta (MetadatiInvioFile): il nome del file e l'identificativo SdI. */
+function documentoMetadati(radice, chiave, nomeFile) {
+  return {
+    chiave, nomeFile, genere: 'metadati', codice: 'MT', esito: '',
+    nomeFileFattura: val(radice, 'NomeFile'), identificativoSdi: val(radice, 'IdentificativoSdI'),
+    data: '', quando: '', testo: '', errori: [],
+  };
+}
+
+const NOTIFICHE = { NotificaEsito: 'NE', NotificaDecorrenzaTermini: 'DT', AttestazioneTrasmissioneFattura: 'AT', ScartoEsitoCommittente: 'SE' };
 
 // ------------------------------------------------------------------ la lettura dei file
 
@@ -681,7 +736,12 @@ function leggiFatturePA(file, limiti) {
     }
     const esiti = { RicevutaConsegna: 'consegnata', NotificaMancataConsegna: 'non_consegnata', NotificaScarto: 'scartata' };
     if (esiti[r]) return documenti.push(con(documentoEsito(radice, esiti[r], chiave + '#1', nomeFile)));
-    if (r === 'MetadatiInvioFile') return scarta(nomeFile, FRASI.metadati);
+    // 1.8.0: le altre notifiche si tengono (finestra Notifiche SdI); i metadati solo a chi li chiede (la PEC).
+    if (NOTIFICHE[r]) return documenti.push(con(documentoNotifica(radice, NOTIFICHE[r], chiave + '#1', nomeFile)));
+    if (r === 'MetadatiInvioFile' || r === 'FileMetadati') {
+      if (L.metadati) return documenti.push(con(documentoMetadati(radice, chiave + '#1', nomeFile)));
+      return scarta(nomeFile, FRASI.metadati);
+    }
     if (ALTRI_MESSAGGI_SDI.indexOf(r) >= 0) return scarta(nomeFile, FRASI.sdi);
     return scarta(nomeFile, FRASI.nonFattura);
   }
@@ -998,6 +1058,6 @@ function scriviFatturaPA(modello, opzioni) {
 }
 
 module.exports = {
-  LIMITI, leggiFatturePA, scriviFatturaPA, leggiXml, decodificaXml, estraiP7m, testoLatino,
+  LIMITI, leggiFatturePA, scriviFatturaPA, leggiXml, decodificaXml, estraiP7m, testoLatino, istanteSdi,
   primo, tutti, val, XmlRotto, XmlVietato, BustaRotta,
 };

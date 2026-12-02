@@ -303,7 +303,7 @@ async function main() {
     passo('la password iniziale vale per entrare');
     await vai('#amministrazione/utenti/' + giorgio.id);
     await clicca('Collaboratore');
-    assert.match(await valuta("document.querySelector('.finestra').innerText"), /Non vedrà: Preventivi e contratti, Fatturazione, Banche e scadenze, Portale clienti, Collaboratori esterni, Integrazioni, Amministrazione/); // fase 7: il portale non è del collaboratore; fase 8: nemmeno Integrazioni
+    assert.match(await valuta("document.querySelector('.finestra').innerText"), /Non vedrà: Preventivi e contratti, Invoice, Banche e scadenze, Portale clienti, Collaboratori esterni, Integrazioni, Amministrazione/); // fase 7: il portale non è del collaboratore; fase 8: nemmeno Integrazioni
     await clicca('Cambia il ruolo', '.finestra');
     await aspetta(800);
     assert.equal((await server('utenti')).utenti.find(u => u.id === giorgio.id).ruolo, 'collaboratore');
@@ -325,7 +325,7 @@ async function main() {
     passo('l\'ultimo titolare: ruolo bloccato e la riga che dice perché');
 
     await vai('#amministrazione/permessi');
-    await valuta(`(() => { const r = [...document.querySelectorAll('.riga-perm')].find(x => x.textContent.includes('Fatturazione')); r.querySelector('.l1').click(); return true; })()`);
+    await valuta(`(() => { const r = [...document.querySelectorAll('.riga-perm')].find(x => x.textContent.includes('Invoice')); r.querySelector('.l1').click(); return true; })()`);
     await aspetta(900);
     assert.equal((await server('permessi')).permessi.collaboratore.fatturazione, 1);
     assert.match(await testoAvvisi(), /Permesso cambiato: vale da subito/);
@@ -355,7 +355,7 @@ async function main() {
     await vai('#amministrazione/registro');
     testo = await testoPagina();
     assert.ok(testo.includes('Manuel ha creato il cliente ' + NOME), 'la frase della creazione');
-    assert.match(testo, /Manuel ha cambiato il permesso di Collaboratore su Fatturazione/);
+    assert.match(testo, /Manuel ha cambiato il permesso di Collaboratore su Invoice/);
     await foto('registro');
     await clicca('Esporta per Excel');
     await aspetta(1000);

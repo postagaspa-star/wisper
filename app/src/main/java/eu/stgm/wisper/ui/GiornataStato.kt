@@ -59,7 +59,21 @@ class GiornataStato(
     fun vuoto(l: Rapportino): Boolean = base.none { it.idLocale == l.idLocale } && fotoNuove[l.idLocale].isNullOrEmpty() &&
         l.cliente.isBlank() && l.descrizione.isBlank() && l.oreLavoro + l.oreExtra + l.oreViaggio == 0.0 && l.km == 0.0 &&
         l.spese == 0.0 && l.noteSpese.isBlank() && l.luogo.isBlank() && l.noteInterne.isBlank() && l.idTicket.isBlank() && l.foto.isEmpty() &&
-        l.indennita.isNullOrEmpty()
+        l.indennita.isNullOrEmpty() && l.righe.orEmpty().none { it.conQuantita }
+
+    /**
+     * 1.8.0 (invoice.md §1.6): un lavoro di prima senza righe (una copia sul telefono della 1.7.0) le prende dai suoi
+     * campi appena si apre. Anche "com'era" le prende, così non sembra cambiato e uscendo non si chiede niente.
+     */
+    fun conRighe(m: ModuloStato, righe: List<eu.stgm.wisper.rapportino.RigaLavoro>) {
+        if (m.righe != null) return
+        val id = m.base.idLocale
+        m.righe = righe
+        m.base = m.base.copy(righe = righe)
+        base = base.map { if (it.idLocale == id && it.righe == null) it.copy(righe = righe) else it }
+        val i = lavori.indexOfFirst { it.idLocale == id }
+        if (i >= 0 && lavori[i].righe == null) lavori[i] = lavori[i].copy(righe = righe)
+    }
 
     // ---- la pagina unica (11/11/2026): i lavori in una fila, quello scelto ([aperto]) coi suoi campi sotto
 
@@ -131,6 +145,14 @@ class GiornataStato(
 
     /** Il rapportino com'e' adesso, da mettere in coda. */
     fun giornata(): Giornata = Giornata(idLocale, id, data, tecnico, lavori.toList())
+
+    /** Prima di salvare: le righe senza quantità (proposte e lasciate vuote) non si salvano (invoice.md §1.1). */
+    fun togliRigheVuote() {
+        lavori.toList().forEachIndexed { i, l ->
+            val r = l.righe ?: return@forEachIndexed
+            if (r.any { !it.conQuantita }) lavori[i] = l.copy(righe = r.filter { it.conQuantita })
+        }
+    }
 
     /** Dopo l'ultimo Salva rapportino: quanti lavori gia' inviati sono tornati Da inviare (lo dice il foglio "Rapportino salvato"). */
     var tornatiDaInviare by mutableStateOf(0)

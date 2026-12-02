@@ -55,7 +55,7 @@
       if (['tutti', 'servizi', 'prodotti'].indexOf(f.segmento) < 0) f.segmento = 'tutti';
       aggiungi(pagina, [
         h('div', { class: 'testata alta' },
-          h('div', { class: 'titoli' }, h('span', { class: 'dove' }, 'Il listino dello studio'), h('h1', null, 'Servizi e prodotti')),
+          h('div', { class: 'titoli' }, h('span', { class: 'dove' }, 'Il listino dello studio'), h('h1', null, 'Prodotti e servizi')),
           scrive() ? h('button', { type: 'button', class: 'btn giallo', 'data-visita': 'nuovo-servizio', onclick: () => modulo(null) }, icona('piu', 18, 2.6), 'Nuovo') : null),
         h('div', { class: 'filtri' },
           segmenti(Object.keys(n).map(k => [k, nomi[k] + ' · ' + n[k]]), f.segmento, x => { f.segmento = x; W.disegnaPagina(); }),
@@ -202,8 +202,14 @@
 
     // ===================================================================== la scheda del servizio
 
-    function modulo(s) {
-      const x0 = s ? Object.assign({}, s, { unita: RS.unitaDi(s) }) : { nome: '', codice: '', unita: 'Nr', tipo: 'servizio', aliquotaIva: 22, aliquotaAcquisto: 22, prezzo: null, tag: [] };
+    /**
+     * La scheda di un servizio (s = null: nuovo). 1.8.0: opz.dopo(voce) per chi la apre da un'altra finestra ("Nuovo" in
+     * Inserisci articolo del rapportino): dopo il salvataggio si torna lì, senza ridisegnare la pagina; opz.dati: i campi
+     * di partenza (quello che si era cercato).
+     */
+    function modulo(s, opz) {
+      const o = opz || {};
+      const x0 = s ? Object.assign({}, s, { unita: RS.unitaDi(s) }) : Object.assign({ nome: '', codice: '', unita: 'Nr', tipo: 'servizio', aliquotaIva: 22, aliquotaAcquisto: 22, prezzo: null, tag: [] }, o.dati || {});
       const campi = campiServizio(x0, {});
       let chiudi;
       const salva = async () => {
@@ -216,6 +222,7 @@
         chiudi();
         await leggi(M.archiviati).catch(() => null);
         avviso(s ? 'Servizio salvato' : 'Servizio aggiunto');
+        if (o.dopo) { o.dopo(ris.voce || voce); return; }
         W.disegnaPagina();
       };
       const archivia = async si => {
@@ -250,13 +257,13 @@
         const x0 = dentro ? Object.assign({}, dentro) : RS.indennitaVuota();
         const campi = campiServizio(x0, { conQuantita: true });
         const etichetta = s => [s.codice, s.nome].filter(Boolean).join(' · ') + (soldi() && s.prezzo !== null && s.prezzo !== undefined ? ' · ' + C.euro(s.prezzo) : '');
-        const scelta = h('select', { class: 'scelta', 'aria-label': 'Da Servizi e prodotti', 'data-visita': 'scelta-servizio', onchange: e => {
+        const scelta = h('select', { class: 'scelta', 'aria-label': 'Da Prodotti e servizi', 'data-visita': 'scelta-servizio', onchange: e => {
           const s = lista.find(v => String(v.id) === e.target.value);
           campi.riempi(s ? Object.assign(RS.indennitaDaServizio(s), { quantita: campi.leggi().quantita || 1 }) : RS.indennitaVuota());
         } },
         h('option', { value: '' }, 'Nessuno, la scrivo io'),
         lista.map(s => h('option', { value: s.id, selected: String(x0.idServizio) === String(s.id) }, etichetta(s))));
-        const corpo = h('div', { class: 'fila' }, campo('Da Servizi e prodotti', scelta), campi.el);
+        const corpo = h('div', { class: 'fila' }, campo('Da Prodotti e servizi', scelta), campi.el);
         let chiudi;
         const salva = () => {
           const x = campi.leggi();
@@ -277,15 +284,15 @@
     }
 
     /**
-     * 13/11/2026: la scelta da Servizi e prodotti sotto un pulsante (per una riga della bozza della fattura): la ricerca
+     * 13/11/2026: la scelta da Prodotti e servizi sotto un pulsante (per una riga della bozza della fattura): la ricerca
      * per codice e descrizione, un clic sceglie. alScelto(servizio).
      */
     async function scegli(ancora, alScelto) {
       B.chiudiMenu();
       const tutti = RS.perIndennita(await attivi());
       const lista = h('div', { class: 'lista-listino' });
-      const input = h('input', { type: 'search', placeholder: 'Codice o descrizione', 'aria-label': 'Cerca in Servizi e prodotti' });
-      const m = h('div', { class: 'menu listino-menu', role: 'dialog', 'aria-label': 'Servizi e prodotti' }, h('label', { class: 'cerca piccola' }, icona('cerca', 16), input), lista);
+      const input = h('input', { type: 'search', placeholder: 'Codice o descrizione', 'aria-label': 'Cerca in Prodotti e servizi' });
+      const m = h('div', { class: 'menu listino-menu', role: 'dialog', 'aria-label': 'Prodotti e servizi' }, h('label', { class: 'cerca piccola' }, icona('cerca', 16), input), lista);
       const chiudi = () => { m.remove(); document.removeEventListener('mousedown', fuori, true); document.removeEventListener('keydown', esc, true); };
       const fuori = e => { if (!m.contains(e.target) && e.target !== ancora) chiudi(); };
       const esc = e => { if (e.key === 'Escape') { e.stopPropagation(); chiudi(); } };
@@ -306,6 +313,6 @@
       setTimeout(() => { document.addEventListener('mousedown', fuori, true); document.addEventListener('keydown', esc, true); input.focus(); }, 0);
     }
 
-    return { vista, M, leggi, finestraIndennita, campiServizio, scegli };
+    return { vista, M, leggi, attivi, modulo, finestraIndennita, campiServizio, scegli };
   };
 }(typeof self !== 'undefined' ? self : this));

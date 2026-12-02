@@ -26,6 +26,7 @@ const {
 } = require('../utili');
 const { ELETTRODINAMICA, STATI, STATI_BLOCCATI, regoleDi, calcola, tariffaProposta } = require('../conti');
 const Servizi = require('../servizi');
+const R = require('../righe');
 const { diverso } = require('./ore');
 
 const urlFile = id => '/file/' + id;
@@ -253,15 +254,35 @@ module.exports = {
     for (const [k, col] of [['descrizione', 'descrizione'], ['luogo', 'luogo'], ['noteSpese', 'note_spese'], ['noteInterne', 'note_interne']]) {
       if (testo(l[k]) !== testo(riga[col])) return false;
     }
+    const conRighe = Array.isArray(l.righe);
     for (const [k, col] of [['oreLavoro', 'ore_lavoro'], ['oreExtra', 'ore_extra'], ['oreViaggio', 'ore_viaggio'], ['km', 'km'], ['spese', 'spese']]) {
+      if (conRighe && k !== 'spese') continue;
       if (!n(l[k], riga[col])) return false;
     }
     if (testo(l.ticket) && testo(l.ticket) !== testo(riga.ticket)) return false;
     if (l.idTicket !== undefined && l.idTicket !== null && testo(l.idTicket) !== '' && this.idTicketDa(l.idTicket) !== riga.ticket_id) return false;
     // 21/11/2026: anche zero è una tariffa scritta (prima si guardava solo quella sopra zero: portarla a zero non contava).
-    if (this.vedeCosti() && numeroONull(l.tariffa) !== null && !n(l.tariffa, riga.tariffa)) {
+    if (!conRighe && this.vedeCosti() && numeroONull(l.tariffa) !== null && !n(l.tariffa, riga.tariffa)) {
       const s = this.db.riga('SELECT tariffa_fissa FROM soggetti WHERE id = ?', riga.id_cliente);
       if (!s || s.tariffa_fissa === null || s.tariffa_fissa === undefined || s.tariffa_fissa === '') return false;
+    }
+    // 1.8.0 (invoice.md §1): con le righe si guardano le righe, pulite come le pulirebbe salvaLavoro (le regole congelate
+    // nel lavoro), e non le ore, la tariffa, i km e le indennita' di prima.
+    if (Array.isArray(l.righe)) {
+      const s = this.db.riga('SELECT tariffa_fissa FROM soggetti WHERE id = ?', riga.id_cliente);
+      const fissa = !!s && s.tariffa_fissa !== null && s.tariffa_fissa !== undefined && s.tariffa_fissa !== '';
+      let nuove;
+      try {
+        nuove = R.pulisci(l.righe, {
+          vecchie: R.righeDi(riga), servizio: id => this.db.riga('SELECT * FROM listino WHERE id = ?', id), vedeCosti: this.vedeCosti(),
+          regole: { tariffaFissa: fissa ? numero(riga.tariffa) : null, pagaViaggio: siNoONull(riga.paga_viaggio) === true,
+            kmRimborsati: siNoONull(riga.km_rimborsati) !== false, euroKm: numero(riga.euro_km), maggExtra: numero(riga.magg_extra) },
+          tariffa: numero(riga.tariffa), attivita: this.attivitaBase(),
+        });
+      } catch (e) {
+        return false;
+      }
+      return R.uguali(nuove, R.righeDi(riga), this.vedeCosti()) && this.strumentiUguali(riga, l);
     }
     // 1.4.0: le indennita' (servizi.md §2), se il lavoro le porta: le stesse, campo per campo, dopo la pulizia.
     if (Array.isArray(l.indennita)) {
@@ -274,6 +295,11 @@ module.exports = {
       }
       if (JSON.stringify(nuove) !== JSON.stringify(vecchie)) return false;
     }
+    return this.strumentiUguali(riga, l);
+  },
+
+  /** Gli strumenti mandati sono quelli del lavoro? (Di un lavoro fermo non si guardano.) */
+  strumentiUguali(riga, l) {
     if (Array.isArray(l.strumenti) && STATI_FERMI.indexOf(statoDi(riga)) < 0 && !this.sorgenteAttiva('rapportino', riga.id)) {
       const voluti = new Set(l.strumenti.map(s => Number(s && typeof s === 'object' ? s.idAttrezzatura : s)).filter(Boolean));
       const usati = new Set(this.db.righe('SELECT attrezzatura_id a FROM strumenti_usati WHERE rapportino_id = ?', riga.id).map(x => x.a));
@@ -341,6 +367,10 @@ module.exports = {
 
     let regole = regoleDi(cliente, this.leggiGruppi(), impostazioni, commessa);
 
+    // 02/12/2026 (invoice.md §1): il lavoro arriva con le sue righe (le app 1.8) o coi campi di prima (ore, tariffa, km).
+    const conRighe = Array.isArray(r.righe);
+    // La tariffa proposta per le righe di ore nuove di chi non vede i prezzi (null = non c'e').
+    let tariffaPerRighe = null;
     // Chi non vede i prezzi (un collaboratore) non decide la tariffa: resta
     // quella gia' scritta, o si prende quella che il computer proporrebbe.
     if (!this.vedeCosti() && regole.tariffaFissa === null) {
@@ -349,13 +379,15 @@ module.exports = {
       // 21/11/2026: sullo stesso cliente e sulla stessa commessa resta quella scritta, anche zero (l'ha messa chi vede i prezzi).
       const t = stessa ? numero(esistente.tariffa) : tariffaProposta(cliente, this.tariffeDelCliente(cliente), commessa);
       r = Object.assign({}, r, { tariffa: numero(t) });
-      if (!stessa && !(numero(t) > 0)) {
+      tariffaPerRighe = stessa || numero(t) > 0 ? numero(t) : null;
+      if (!conRighe && !stessa && !(numero(t) > 0)) {
         throw new Rifiuto('Manca la tariffa oraria per ' + (cliente ? cliente.nome : testo(r.cliente)) +
           ': chiedi al titolare di scriverla nella commessa o nel cliente');
       }
     }
     // 21/11/2026 (Andrea: "la tariffa oraria può essere zero"): si rifiuta solo quella non scritta, o sotto zero.
-    if (regole.tariffaFissa === null) {
+    // Con le righe la tariffa e' il prezzo di ogni riga di ore (pulisci() lo vuole scritto).
+    if (regole.tariffaFissa === null && !conRighe) {
       const scritta = numeroONull(r.tariffa);
       if (scritta === null || scritta < 0) throw new Rifiuto('Manca la tariffa oraria per ' + (cliente ? cliente.nome : testo(r.cliente)));
     }
@@ -409,9 +441,30 @@ module.exports = {
     }
 
     // 1.4.0 (servizi.md §2): le indennita' del lavoro. Senza il campo (app vecchie) restano quelle che aveva.
-    const indennita = Servizi.pulisciIndennita(r.indennita, esistente ? Servizi.indennitaDi(esistente) : [],
+    const indennita = conRighe ? [] : Servizi.pulisciIndennita(r.indennita, esistente ? Servizi.indennitaDi(esistente) : [],
       id => this.db.riga('SELECT * FROM listino WHERE id = ?', id), this.vedeCosti());
-    const conto = calcola(Object.assign({}, r, { indennita }), regole);
+    // 02/12/2026 (invoice.md §1): le righe del lavoro, e le colonne di sempre rifatte da loro.
+    const vecchieRighe = esistente ? R.righeDi(esistente) : [];
+    const attivitaBase = this.attivitaBase();
+    let righe;
+    if (conRighe) {
+      righe = R.pulisci(r.righe, {
+        vecchie: vecchieRighe, servizio: id => this.db.riga('SELECT * FROM listino WHERE id = ?', id), vedeCosti: this.vedeCosti(),
+        regole, tariffa: tariffaPerRighe, attivita: attivitaBase, nomeCliente: cliente ? cliente.nome : testo(r.cliente),
+      });
+    } else {
+      // Le app di prima (§1.6): le righe restano se ore, tariffa, km e indennita' sono quelle di prima; se no si rifanno.
+      const vecchio = calcola(Object.assign({}, r, { indennita }), regole);
+      const uguali = !!esistente && vecchieRighe.length > 0 && numero(vecchio.tariffa) === numero(esistente.tariffa) &&
+        [['oreLavoro', 'ore_lavoro'], ['oreExtra', 'ore_extra'], ['oreViaggio', 'ore_viaggio'], ['km', 'km']].every(([k, c]) => numero(r[k]) === numero(esistente[c])) &&
+        JSON.stringify(indennita) === JSON.stringify(Servizi.indennitaDi(esistente));
+      righe = uguali ? vecchieRighe.map(R.completa) : R.daCampi(r, regole, vecchio.tariffa, indennita, vecchieRighe, attivitaBase);
+    }
+    const colonne = R.colonne(righe, esistente ? esistente.tariffa : null);
+    const conto = {
+      oreTotali: colonne.oreTotali, tariffa: colonne.tariffa, compensoOre: colonne.compensoOre, rimborsoKm: colonne.rimborsoKm,
+      importoIndennita: colonne.importoAltre, totale: centesimi(colonne.totaleRighe + centesimi(numero(r.spese))),
+    };
     const ora = adesso();
     const c = this.chi();
     // Un collaboratore scrive solo per se': il suo nome, non quello dello studio.
@@ -432,11 +485,11 @@ module.exports = {
       ticket: testo(r.ticket) || (ticketRiga ? (esistente && testo(esistente.ticket) ? testo(esistente.ticket) : this.testoTicketRapportino(ticketRiga)) : ''),
       luogo: testo(r.luogo),
       descrizione: testo(r.descrizione),
-      ore_lavoro: numero(r.oreLavoro),
-      ore_extra: numero(r.oreExtra),
-      ore_viaggio: numero(r.oreViaggio),
+      ore_lavoro: colonne.oreLavoro,
+      ore_extra: colonne.oreExtra,
+      ore_viaggio: colonne.oreViaggio,
       ore_totali: conto.oreTotali,
-      km: numero(r.km),
+      km: colonne.km,
       spese: numero(r.spese),
       note_spese: testo(r.noteSpese),
       tariffa: conto.tariffa,
@@ -446,8 +499,10 @@ module.exports = {
       magg_extra: numero(regole.maggExtra),
       compenso_ore: conto.compensoOre,
       rimborso_km: conto.rimborsoKm,
-      indennita: Servizi.indennitaPerDb(indennita),
+      // Le righe altro nella forma delle indennita' della 1.4.0, per le app di prima.
+      indennita: Servizi.indennitaPerDb(R.comeIndennita(righe)),
       importo_indennita: conto.importoIndennita,
+      righe: R.righePerDb(righe),
       totale: conto.totale,
       costo_orario: regole.costoOrario === null || regole.costoOrario === undefined ? null : numero(regole.costoOrario),
       note_interne: testo(r.noteInterne),
@@ -650,6 +705,8 @@ module.exports = {
       // 1.4.0: le indennita' (servizi.md §2) e la loro somma, gia' dentro il totale.
       indennita: Servizi.indennitaDi(r).map(Servizi.indennitaInRisposta),
       importoIndennita: numero(r.importo_indennita),
+      // 1.8.0 (invoice.md §1): le righe del lavoro, coi Tot. IE e Tot. IC.
+      righe: R.righeDi(r).map(R.completa),
       totale: numero(r.totale),
       costoOrario: numeroONull(r.costo_orario),
       noteInterne: testo(r.note_interne),

@@ -214,10 +214,11 @@ test('ricorrenze: "questa", "future", "tutte" e il salto di una; le fatte non si
   assert.equal(lista[3].stato, 'annullata');
 
   // "future" dalla sesta: l'ora cambia da li' in poi, e da li' nasce una serie nuova.
-  // (Alle 8:00 no: c'e' gia' la Riunione di studio dei dati di esempio, e il server lo direbbe.)
+  // (Alle 8:00 no: c'e' gia' la Riunione di studio dei dati di esempio, e il server lo direbbe. Alle 10 nemmeno: di
+  // mercoledi' la sesta cade a 40 giorni, il giorno delle Riunioni A e B della prova delle sovrapposizioni.)
   const sesta = lista[5];
   assert.equal((await manuel('salvaAttivita', { attivita: { id: sesta.id, inizio: sesta.giorno + 'T08:00:00', fine: sesta.giorno + 'T09:00:00' }, perRicorrenza: 'future' })).serveConferma, true);
-  const f = await salva(manuel, { id: sesta.id, inizio: sesta.giorno + 'T10:00:00', fine: sesta.giorno + 'T11:00:00' }, { perRicorrenza: 'future' });
+  const f = await salva(manuel, { id: sesta.id, inizio: sesta.giorno + 'T17:00:00', fine: sesta.giorno + 'T18:00:00' }, { perRicorrenza: 'future' });
   const nuova = f.attivita.idRicorrenza;
   assert.notEqual(nuova, id);
   const vecchia = await serie(id);
@@ -225,7 +226,7 @@ test('ricorrenze: "questa", "future", "tutte" e il salto di una; le fatte non si
   assert.equal(vecchia.length, 5, 'la vecchia finisce il giorno prima');
   assert.ok(vecchia.every(a => a.inizio.endsWith('T07:00:00')));
   assert.equal(vecchia[0].ricorrenza.fine, piuGiorni(sesta.giorno, -1));
-  assert.ok(dopo.length >= 6 && dopo.every(a => a.inizio.endsWith('T10:00:00') && a.fine.endsWith('T11:00:00')));
+  assert.ok(dopo.length >= 6 && dopo.every(a => a.inizio.endsWith('T17:00:00') && a.fine.endsWith('T18:00:00')));
   assert.equal(dopo[0].id, sesta.id, 'la sesta e\' la prima della serie nuova');
 
   // "future" con la regola nuova (ogni due settimane) dall'ottava: le aperte da li' si rifanno.

@@ -110,7 +110,7 @@ fun SchermataFatturazione(dati: Dati, nav: Navigatore) {
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             TestataMenu { PulsanteTondo(Icone.altro, "Altre azioni", { menu = true }) }
-            TitoloPagina("Fatturazione")
+            TitoloPagina("Fatture", sopra = "Invoice")
             if (!regole.confermate) FasciaRegole(if (vedeAmm) ({ nav.vai("amm/fiscale") }) else null)
             SegmentiScorrevoli(
                 listOf(SegmentoFatture.DA_FATTURARE to "Da fatturare", SegmentoFatture.FATTURE to "Fatture", SegmentoFatture.RICEVUTE to "Ricevute", SegmentoFatture.RIEPILOGO to "Riepilogo"),

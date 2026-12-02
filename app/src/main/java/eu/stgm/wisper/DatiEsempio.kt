@@ -64,6 +64,7 @@ import eu.stgm.wisper.rapportino.ElencoTrasferte
 import eu.stgm.wisper.rapportino.ElencoVeicoli
 import eu.stgm.wisper.rapportino.EsitoApprovazione
 import eu.stgm.wisper.rapportino.RiepilogoSpese
+import eu.stgm.wisper.rapportino.RigaLavoro
 import eu.stgm.wisper.rapportino.RigaOre
 import eu.stgm.wisper.rapportino.Rimborsi
 import eu.stgm.wisper.rapportino.Spesa
@@ -123,6 +124,11 @@ class DatiEsempio(oggi: LocalDate = LocalDate.now(), private val cartella: File?
                     "C002", "Rossi Impianti Srl", ultimaTariffa = 42.0, email = "rossi@esempio.it",
                     telefono = "0424 555 010", indirizzo = "Via Nuova 3", cap = "36061", citta = "Bassano del Grappa",
                     provincia = "VI", partitaIva = "04455667788", codiceFiscale = "04455667788", portale = true,
+                    // 1.8.0 (invoice.md §1.5): le righe del suo ultimo lavoro, coi servizi di Prodotti e servizi.
+                    righeSolite = listOf(
+                        RigaLavoro(id = "r1", idServizio = "L8", codice = "CON", nome = "Ore di consulenza", unita = "Ore", prezzo = 42.0, attivita = "71.12.10"),
+                        RigaLavoro(id = "r2", idServizio = "L11", codice = "KM", nome = "Rimborso chilometrico", unita = "Km", prezzo = 0.76, attivita = "71.12.10"),
+                    ),
                 ),
                 Cliente(
                     "C003", "Mario Bianchi", ultimaTariffa = 38.0, email = "mario.bianchi@esempio.it",
@@ -236,6 +242,8 @@ class DatiEsempio(oggi: LocalDate = LocalDate.now(), private val cartella: File?
                 "POLIZZA_COMPAGNIA" to "Esempio Assicurazioni", "POLIZZA_NUMERO" to "123456", "POLIZZA_MASSIMALE" to "1.000.000 €",
                 "TITOLI" to "Perito industriale iscritto al Collegio dei periti industriali di Vicenza", "IVA" to "22", "EPPI_INTEGRATIVO" to "5",
                 "RITENUTA" to "20", "PREVENTIVO_VALIDITA_GIORNI" to "30",
+                // 1.8.0 (invoice.md §6.2): le attività dello studio, la prima è quella di base delle righe.
+                "ATTIVITA_ATECO" to """[{"codice":"71.12.10","descrizione":"Attività degli studi d'ingegneria"},{"codice":"74.90.99","descrizione":"Altre attività professionali"}]""",
                 "PREVENTIVO_CONDIZIONI" to "Pagamenti a 30 giorni data fattura. Sono esclusi i materiali e le opere murarie.",
             ),
         )
@@ -269,7 +277,7 @@ class DatiEsempio(oggi: LocalDate = LocalDate.now(), private val cartella: File?
 
     /** Fase 4: fatture, banche e scadenze di esempio, in memoria (EsempioFase4). */
     override val fase4: eu.stgm.wisper.rapportino.ServizioFase4 = eu.stgm.wisper.rapportino.ServizioFase4(
-        EsempioFase4(oggi), cartella,
+        EsempioFase4(oggi) { preventiviPerInvoice() }, cartella,
         object : eu.stgm.wisper.rapportino.EsecutoreFase4 {
             override suspend fun <T> esegui(lavoro: suspend () -> T): Result<T> = try {
                 Result.success(lavoro())
@@ -1247,6 +1255,30 @@ class DatiEsempio(oggi: LocalDate = LocalDate.now(), private val cartella: File?
 
     private fun preventivoDi(id: String): Preventivo? = _tuttiPreventivi.value.firstOrNull { it.id == id }
 
+    /** I preventivi della visita come li elenca Invoice › Preventivi (invoice.md §3, come invoicePreventivi del server). */
+    private fun preventiviPerInvoice(): List<org.json.JSONObject> = elencoPreventivi().filter { !it.modello }.map { p ->
+        val k = p.conto()
+        val visto = p.statoVisto(oggiEsempio)
+        val stato = when (visto) {
+            StatoPreventivo.ACCETTATO -> "accettato"
+            StatoPreventivo.RIFIUTATO -> "rifiutato"
+            StatoPreventivo.SCADUTO -> "scaduto"
+            StatoPreventivo.INVIATO -> "in_attesa"
+            else -> "bozza"
+        }
+        val testo = mapOf("accettato" to "Accettato", "rifiutato" to "Rifiutato", "scaduto" to "Scaduto", "in_attesa" to "In attesa", "bozza" to "Bozza").getValue(stato)
+        val filtro = mapOf("accettato" to "accettati", "rifiutato" to "rifiutati", "scaduto" to "in_attesa", "in_attesa" to "in_attesa", "bozza" to "bozze").getValue(stato)
+        val cliente = _ana.value.clienti.firstOrNull { it.id == p.idCliente }
+        org.json.JSONObject().put("id", p.id).put("tipo", "preventivo").put("tipoNome", "Preventivo")
+            .put("numero", p.numero + if (p.revisione > 0) " rev. ${p.revisione}" else "").put("data", p.data?.toString().orEmpty())
+            .put("idSoggetto", p.idCliente).put("soggetto", cliente?.nome.orEmpty()).put("etichetta", if (cliente?.partitaIva.isNullOrBlank()) "PF" else "AZ")
+            .put("ateco", "").put("oggetto", p.oggetto).put("imponibile", k.baseIva).put("iva", k.iva).put("totale", k.totale)
+            .put("fatto", if (stato == "accettato") k.totale else 0.0).put("daFare", if (stato == "in_attesa" || stato == "scaduto") k.totale else 0.0)
+            .put("stato", stato).put("statoTesto", testo).put("scadenza", p.scadenza?.toString().orEmpty()).put("annullata", false)
+            .put("email", p.inviatoIl.takeIf { it.isNotBlank() }?.let { org.json.JSONObject().put("il", it) } ?: org.json.JSONObject.NULL)
+            .put("sdi", org.json.JSONObject.NULL).put("filtri", org.json.JSONArray().put(filtro))
+    }
+
     override fun aggiornaPreventivi() = Unit
 
     override suspend fun preventivo(id: String): Result<Preventivo> {
@@ -1587,7 +1619,7 @@ internal fun nomeModulo(modulo: String): String = when (modulo) {
     Moduli.PREVENTIVI -> "Preventivi e contratti"
     Moduli.ATTIVITA -> "Attività e calendario"
     Moduli.RAPPORTINI -> "Rapportini"
-    Moduli.FATTURAZIONE -> "Fatturazione"
+    Moduli.FATTURAZIONE -> "Invoice"
     Moduli.BANCHE -> "Banche e scadenze"
     Moduli.SPESE -> "Spese e trasferte"
     Moduli.AMMINISTRAZIONE -> "Amministrazione"

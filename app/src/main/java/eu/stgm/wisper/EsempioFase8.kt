@@ -220,7 +220,7 @@ class EsempioFase8(private val oggi: LocalDate = LocalDate.now(), private val vo
             funz("attivita", "Attività e calendario", emptyList(), "Sparisce dal menu di tutti; niente promemoria delle attività. I dati restano."),
             funz("rapportini", "Rapportini", listOf("clienti"), "Sparisce dal menu di tutti; non si scrivono rapportini. I dati restano."),
             funz("spese", "Spese e trasferte", emptyList(), "Sparisce dal menu di tutti. I dati restano."),
-            funz("fatturazione", "Fatturazione", listOf("clienti"), "Sparisce dal menu di tutti. I dati restano."),
+            funz("fatturazione", "Invoice", listOf("clienti"), "Spariscono Da fatturare, Vendite, Acquisti e Parcelle pro-forma; la PEC non si legge più. I dati restano."),
             funz("banche", "Banche e scadenze", emptyList(), "Sparisce dal menu di tutti. Segnare un incasso da una fattura funziona lo stesso. I dati restano."),
             funz("persone", "Persone", emptyList(), "Sparisce dal menu di tutti. I dati restano."),
             funz("documenti", "Documenti", emptyList(), "Sparisce dal menu di tutti. I dati restano."),

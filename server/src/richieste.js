@@ -227,6 +227,16 @@ const AZIONI = {
   scadenzePagamento: conCosti(legge('fatturazione', 'vedere le fatture', (w, d) => w.scadenzePagamento(d))),
   fatturazioneCommessa: conCosti(legge('fatturazione', 'vedere le fatture', (w, d) => w.fatturazioneCommessa(d))),
   riepilogoFatturato: conCosti(legge('fatturazione', 'vedere le fatture', (w, d) => w.riepilogoFatturato(d))),
+  // 02/12/2026: Invoice (azioni/invoice.js): le pagine con riepilogo ed elenco; i preventivi col loro permesso.
+  invoice: { controllo: d => (testo(d && d.parte) === 'preventivi' ? ['preventivi', 1, 'vedere i preventivi'] : ['fatturazione', 1, 'vedere le fatture']),
+    costi: true, fn: (w, d) => w.invoice(d) },
+  salvaAttivitaAteco: conCosti(scrive('fatturazione', 'cambiare le attività dello studio', (w, d) => w.salvaAttivitaAteco(d))),
+  // 02/12/2026: gli acquisti dalla PEC (azioni/pec.js). La password non torna mai indietro e non va nel registro.
+  pec: conCosti(legge('fatturazione', 'vedere le fatture', w => w.pecStato())),
+  salvaPec: conCosti(scrive('fatturazione', 'collegare la PEC', (w, d) => w.salvaPec(d))),
+  provaPec: Object.assign(conCosti(legge('fatturazione', 'collegare la PEC', (w, d) => w.provaPec(d))), { livello: 2, asincrona: true, soloPost: true }),
+  controllaPec: Object.assign(conCosti(legge('fatturazione', 'controllare la PEC', w => w.controllaPec())), { livello: 2, asincrona: true, soloPost: true }),
+  scollegaPec: conCosti(scrive('fatturazione', 'scollegare la PEC', w => w.scollegaPec())),
   // Confermare le regole fiscali: solo il titolare (lo controlla l'azione).
   confermaRegoleFiscali: scrive('amministrazione', 'confermare le regole fiscali', (w, d) => w.confermaRegoleFiscali(d)),
 

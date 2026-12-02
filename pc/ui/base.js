@@ -45,6 +45,10 @@
     indietro: '<path d="M15 6l-6 6 6 6"/>',
     avanti: '<path d="M9 6l6 6-6 6"/>',
     giu: '<path d="M6 9l6 6 6-6"/>',
+    // 1.8.0 (Invoice): su, i filtri, la matita che apre una riga del rapportino.
+    su: '<path d="M6 15l6-6 6 6"/>',
+    filtro: '<path d="M4 6h16M7 12h10M10 18h4"/>',
+    matita: '<path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4"/>',
     chiudi: '<path d="M6 6l12 12M18 6L6 18"/>',
     spunta: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
     cerca: '<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4-4"/>',

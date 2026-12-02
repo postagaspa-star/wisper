@@ -33,6 +33,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -73,12 +75,14 @@ enum class Sezione(val nome: String, val fondo: Long, val tratto: Long, disegno:
     PREVENTIVI("Preventivi", 0xFFECE7FF, 0xFF5925DC, "M7 3h7l5 5v13H7zM14 3v5h5M10 13h6M10 17h4", Moduli.PREVENTIVI),
     // 1.4.0 (servizi.md §1): i Servizi subito dopo Preventivi; un'etichetta del prezzo, fucsia (un colore che il menu non aveva).
     // Non e' un modulo del server: si vede con Preventivi, Rapportini o Fatture ([accesa]).
-    SERVIZI("Servizi e prodotti", 0xFFFBE8FF, 0xFF9F1AB1, "M4 4h7.2l9.3 9.3-7.2 7.2L4 11.2zM8.5 8.5h.01", Moduli.SERVIZI),
+    // 1.8.0 (invoice.md §2): "Prodotti e servizi", nel gruppo Invoice del menu.
+    SERVIZI("Prodotti e servizi", 0xFFFBE8FF, 0xFF9F1AB1, "M4 4h7.2l9.3 9.3-7.2 7.2L4 11.2zM8.5 8.5h.01", Moduli.SERVIZI),
     ATTIVITA("Calendario", 0xFFDCE8FF, 0xFF1849A9, "M4 6h16v14H4zM4 10h16M8 3v4M16 3v4", Moduli.ATTIVITA),
     // 07/11/2026 (richiesta del titolare): le Ore non ci sono più, la voce è solo "Rapportini".
     RAPPORTINI("Rapportini", 0xFFFFF0C2, 0xFF7A5600, "M9 3h6v3H9zM7 4.5H5V21h14V4.5h-2M9 14l2 2 4-4", Moduli.RAPPORTINI),
     SPESE("Spese", 0xFFFFE4DE, 0xFFB93815, "M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6M9 16h3", Moduli.SPESE),
-    FATTURAZIONE("Fatture", 0xFFD9F4FA, 0xFF0E7090, "M6 3h12v18H6zM9 8h6M9 12h6M9 16h4", Moduli.FATTURAZIONE),
+    // 1.8.0 (invoice.md §2): la voce si chiama Invoice (il modulo resta fatturazione) e ha il suo gruppo ([VoceInvoice]).
+    FATTURAZIONE("Invoice", 0xFFD9F4FA, 0xFF0E7090, "M6 3h12v18H6zM9 8h6M9 12h6M9 16h4", Moduli.FATTURAZIONE),
     BANCHE("Banche", 0xFFDDF3EF, 0xFF107569, "M3 10l9-6 9 6M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18", Moduli.BANCHE),
     // 30/11/2026 (fiscalita.md): spese personali, pagamenti e tasse, dichiarazione dei redditi; subito dopo Banche, ocra,
     // un cerchio col per cento. Non e' un modulo del server: si vede (e si spegne) con Banche ([accesa]).
@@ -119,6 +123,53 @@ enum class Sezione(val nome: String, val fondo: Long, val tratto: Long, disegno:
     fun vista(p: Permessi): Boolean = when (this) { SERVIZI -> p.vedeServizi; MODELLI -> p.vedeModelli; FISCALITA -> p.vedeFiscalita; else -> p.vede(modulo) }
 }
 
+/**
+ * 1.8.0 (invoice.md §2): il gruppo Invoice del menu laterale. Le voci aprono una rotta "invoice/…" nella pila della loro
+ * sezione (Vendite, Acquisti, Pro-forma e Impostazioni in Invoice, Preventivi nei Preventivi) o la prima pagina di
+ * Clienti e di Prodotti e servizi, che escono dal menu principale. Ognuna col suo permesso di oggi.
+ */
+enum class VoceInvoice(val nome: String, val sezione: Sezione, val rotta: String?) {
+    VENDITE("Vendite", Sezione.FATTURAZIONE, "invoice/vendite"),
+    ACQUISTI("Acquisti", Sezione.FATTURAZIONE, "invoice/acquisti"),
+    PREVENTIVI("Preventivi", Sezione.PREVENTIVI, "invoice/preventivi"),
+    PROFORMA("Parcelle pro-forma", Sezione.FATTURAZIONE, "invoice/proforma"),
+    CLIENTI("Clienti e fornitori", Sezione.CLIENTI, null),
+    SERVIZI("Prodotti e servizi", Sezione.SERVIZI, null),
+    IMPOSTAZIONI("Impostazioni", Sezione.FATTURAZIONE, "invoice/impostazioni"),
+    ;
+
+    /**
+     * La rotta da aprire: i Preventivi di Invoice (riepilogo ed elenco) vogliono anche i soldi, come le fatture; senza,
+     * la pagina dei preventivi di sempre.
+     */
+    fun rottaPer(p: Permessi): String? = if (this == PREVENTIVI && !p.costi) null else rotta
+
+    companion object {
+        /** Le voci che escono dal menu principale per stare nel gruppo. */
+        val NEL_GRUPPO = setOf(Sezione.PREVENTIVI, Sezione.CLIENTI, Sezione.SERVIZI)
+
+        /** Le voci del gruppo che il ruolo vede, dalle voci accese del menu ([voci]). L'esterno non vede Invoice. */
+        fun visibili(voci: Collection<Sezione>, p: Permessi, esterno: Boolean): List<VoceInvoice> = if (esterno) emptyList() else entries.filter { v ->
+            when (v) {
+                VENDITE, ACQUISTI, PROFORMA, IMPOSTAZIONI -> Sezione.FATTURAZIONE in voci && p.costi
+                else -> v.sezione in voci
+            }
+        }
+
+        /** Il gruppo resta aperto mentre si sta in una delle sue pagine. */
+        fun dentro(s: Sezione): Boolean = s == Sezione.FATTURAZIONE || s in NEL_GRUPPO
+
+        /** La voce del gruppo della pagina aperta (null = la pagina delle fatture, o fuori dal gruppo). */
+        fun attiva(s: Sezione, rotta: String?): VoceInvoice? = when {
+            rotta?.startsWith("invoice/") == true -> entries.firstOrNull { it.rotta != null && rotta.startsWith(it.rotta) }
+            s == Sezione.PREVENTIVI -> PREVENTIVI
+            s == Sezione.CLIENTI -> CLIENTI
+            s == Sezione.SERVIZI -> SERVIZI
+            else -> null
+        }
+    }
+}
+
 /** I segmenti della sezione Rapportini, come sul computer. */
 /** I segmenti dei rapportini (06/11/2026): Tutti | Da inviare | Da fatturare. */
 enum class Quali { TUTTI, INVIARE, FATTURARE }
@@ -147,9 +198,14 @@ class Navigatore(
     private val onFirmaPreventivo: (String) -> Unit = {},
     private val onRapportinoDaTicket: (eu.stgm.wisper.rapportino.Rapportino) -> Unit = {},
     private val onNuovoRapportinoProgetto: (String) -> Unit = {},
+    /** 1.8.0: una sezione aperta direttamente su una sua pagina (le voci del gruppo Invoice, i collegamenti "invoice"). */
+    private val onApriIn: (Sezione, String) -> Unit = { _, _ -> },
 ) {
     fun vai(rotta: String) = onVai(rotta)
     fun indietro() = onIndietro()
+
+    /** Va alla sezione [s] con la sola pagina [rotta] nella pila (una voce del gruppo Invoice). */
+    fun apriIn(s: Sezione, rotta: String) = onApriIn(s, rotta)
 
     /** Va a una sezione dalla sua prima pagina; per Rapportini si può dare il filtro. */
     fun sezione(s: Sezione, filtro: FiltroRapportini? = null) = onSezione(s, filtro)
@@ -209,6 +265,9 @@ fun sezioneDiRotta(rotta: String?, base: Sezione): Sezione = when {
     rotta.startsWith("tu/") -> base
     rotta == "tutto" -> Sezione.DASHBOARD
     rotta.startsWith("integrazion") -> Sezione.INTEGRAZIONI
+    // 1.8.0 (invoice.md §2): le pagine di Invoice; i Preventivi col permesso dei preventivi.
+    rotta == "invoice/preventivi" -> Sezione.PREVENTIVI
+    rotta.startsWith("invoice/") -> Sezione.FATTURAZIONE
     rotta.startsWith("client") || rotta.startsWith("fornitor") || rotta.startsWith("soggett") -> Sezione.CLIENTI
     rotta.startsWith("commess") -> Sezione.COMMESSE
     rotta.startsWith("progett") -> Sezione.PROGETTI
@@ -412,8 +471,20 @@ fun CassettoMenu(
     esterno: String = "",
     /** Collega un computer col QR (collega-qr.md §7); null = la voce non c'è (la visita guidata). */
     onCollega: (() -> Unit)? = null,
+    /** 1.8.0 (invoice.md §2): le voci del gruppo Invoice che il ruolo vede (vuoto = niente gruppo, come prima). */
+    vociInvoice: List<VoceInvoice> = emptyList(),
+    /** La voce del gruppo della pagina aperta (null = la pagina delle fatture, o fuori dal gruppo). */
+    invoiceAttiva: VoceInvoice? = null,
+    onInvoice: (VoceInvoice) -> Unit = {},
 ) {
     val c = W.colori
+    // Il gruppo è aperto mentre si sta in una delle sue pagine; un tocco su Invoice lo apre (e apre la pagina).
+    var gruppoAperto by androidx.compose.runtime.saveable.rememberSaveable(attiva) { androidx.compose.runtime.mutableStateOf(VoceInvoice.dentro(attiva)) }
+    val conGruppo = vociInvoice.isNotEmpty()
+    // Le voci del menu principale: Preventivi, Clienti e Prodotti e servizi stanno nel gruppo; Invoice c'è se se ne vede
+    // almeno una del gruppo (anche senza il permesso delle fatture).
+    val principali = if (!conGruppo) voci else (voci.filter { it !in VoceInvoice.NEL_GRUPPO } +
+        listOf(Sezione.FATTURAZIONE).filter { it !in voci }).sortedBy { it.ordinal }
     Column(Modifier.fillMaxSize()) {
         Row(
             Modifier.fillMaxWidth().statusBarsPadding().padding(start = 20.dp, end = 16.dp, top = 20.dp, bottom = 12.dp),
@@ -436,9 +507,20 @@ fun CassettoMenu(
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 12.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            voci.forEach { s ->
+            principali.forEach { s ->
                 if (s == Sezione.AMMINISTRAZIONE) Box(Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, top = 6.dp, bottom = 6.dp).height(1.dp).background(c.riga))
-                VoceCassetto(s, s == attiva, numeri[s] ?: 0, if (s == Sezione.COLLABORATORI && esterno.isNotBlank()) "La tua scheda" else s.nome) { onVoce(s) }
+                if (s == Sezione.FATTURAZIONE && conGruppo) {
+                    // Invoice: la pagina delle fatture (se si vede) e il gruppo aperto; senza fatture la prima voce che si vede.
+                    VoceCassetto(s, attiva == s && invoiceAttiva == null, numeri[s] ?: 0, s.nome, Modifier.bersaglio("menu-invoice")) {
+                        gruppoAperto = true
+                        if (s in voci) onVoce(s) else onInvoice(vociInvoice.first())
+                    }
+                    if (gruppoAperto || VoceInvoice.dentro(attiva)) Column(Modifier.padding(start = 48.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        vociInvoice.forEach { v -> VoceGruppo(v.nome, v == invoiceAttiva, Modifier.bersaglio("menu-invoice-" + v.name.lowercase())) { onInvoice(v) } }
+                    }
+                } else {
+                    VoceCassetto(s, s == attiva, numeri[s] ?: 0, if (s == Sezione.COLLABORATORI && esterno.isNotBlank()) "La tua scheda" else s.nome) { onVoce(s) }
+                }
             }
             // Collega un computer col QR (prototipo Collega-QR.html): dopo le voci.
             if (onCollega != null) {
@@ -482,15 +564,34 @@ fun CassettoMenu(
     }
 }
 
+/** Una voce del gruppo Invoice: rientrata sotto Invoice, senza icona né colore proprio (invoice.md §2), alta 48. */
 @Composable
-private fun VoceCassetto(s: Sezione, attiva: Boolean, numero: Int, nome: String = s.nome, onClick: () -> Unit) {
+private fun VoceGruppo(nome: String, attiva: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val c = W.colori
+    Row(
+        modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(14.dp))
+            .background(if (attiva) c.gialloTenue else androidx.compose.ui.graphics.Color.Transparent)
+            .clickable(onClick = onClick)
+            .semantics { role = Role.Tab; selected = attiva }
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            nome, style = Testi.secondarioGrande.copy(fontWeight = if (attiva) FontWeight.ExtraBold else FontWeight.SemiBold),
+            color = if (attiva) c.testo else c.testo2, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun VoceCassetto(s: Sezione, attiva: Boolean, numero: Int, nome: String = s.nome, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val c = W.colori
     // Nel tema scuro il fondo è il tratto al 30% sulla scheda e il tratto si schiarisce (fai.md §3).
     val tratto = androidx.compose.ui.graphics.Color(s.tratto)
     val fondoIcona = if (c.scuro) lerp(c.scheda, tratto, 0.30f) else androidx.compose.ui.graphics.Color(s.fondo)
     val trattoIcona = if (c.scuro) lerp(tratto, androidx.compose.ui.graphics.Color.White, 0.60f) else tratto
     Row(
-        Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(16.dp))
+        modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(16.dp))
             .background(if (attiva) c.gialloTenue else androidx.compose.ui.graphics.Color.Transparent)
             .clickable(onClick = onClick)
             .semantics { role = Role.Tab; selected = attiva }
