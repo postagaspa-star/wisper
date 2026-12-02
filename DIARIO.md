@@ -146,7 +146,7 @@ telefono (`server/prove/casi-righe.json`). Non provati: una casella PEC vera (Ma
 del rapportino con le righe sul telefono, un telefono vero.
 
 **Versione:** [v1.8.0](https://github.com/postagaspa-star/wisper/releases/tag/v1.8.0) (telefono codice 28, computer
-1.8.0). Accordo: [docs/gestionale/invoice.md](docs/gestionale/invoice.md).
+1.8.0), pubblicata alle 23:34; il NAS la annuncia alle app dalle 23:40. Il server 0.18.0 è sul NAS dalle 23:30. Accordo: [docs/gestionale/invoice.md](docs/gestionale/invoice.md).
 
 <a id="v1-7-0"></a>
 ## 1 dicembre 2026 · 1.7.0, server 0.17.0 · Fiscalità: spese personali, pagamenti e tasse, la dichiarazione dei redditi anno per anno
