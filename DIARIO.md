@@ -15,6 +15,7 @@ mai dati veri di clienti.
 | 01/12/2026 | 1.7.0, server 0.17.0 | [Fiscalità: spese personali, pagamenti e tasse, la dichiarazione dei redditi anno per anno](#v1-7-0) |
 | 30/11/2026 | 1.6.0, server 0.16.0 | [Lo scadenziario di spese ed entrate coi documenti, la quietanza attesa, la raccolta per la dichiarazione](#v1-6-0) |
 | 21/11/2026 | 1.5.1, server 0.15.4 | [Le ore non sono più obbligatorie, la tariffa può essere zero, il progetto si sceglie come la commessa](#v1-5-1) |
+| 19/11/2026 | solo la pagina pubblica | [La pagina del progetto su GitHub racconta il Wisper di oggi](#pagina-pubblica) |
 | 17/11/2026 | 1.5.0 | [I modelli dei documenti coi loro codici; il rapportino di una commessa con la descrizione del progetto](#v1-5-0) |
 | 15/11/2026 | 1.4.5 | [La parcella con Fornitore, Cliente e la Causale sopra la tabella](#v1-4-5) |
 | 14/11/2026 | 1.4.4, server 0.15.3 | [Nelle righe della parcella solo i Servizi, come nel modello](#v1-4-4) |
@@ -320,6 +321,27 @@ chiaro e in scuro.
 
 ---
 
+<a id="pagina-pubblica"></a>
+## 19 novembre 2026 · solo la pagina pubblica · La pagina del progetto su GitHub racconta il Wisper di oggi
+
+**Perché.** La pagina pubblica del progetto ([postagaspa-star.github.io/wisper](https://postagaspa-star.github.io/wisper/),
+file `docs/index.html`) descriveva ancora l'app a voce dell'hackathon di agosto, mentre dal 3 novembre Wisper è il
+gestionale dello studio. Questa voce mancava: l'ho aggiunta il 3 dicembre, quando Andrea ha chiesto di controllare che
+ogni modifica fosse scritta nel diario.
+
+**Cosa cambia.**
+
+- La pagina (in inglese, come il README) dice per chi è Wisper, cosa fa (il rapportino della giornata, clienti commesse
+  e progetti, preventivi e fatture, i documenti col codice, il resto dell'ufficio), com'è fatto e cosa non è.
+- Le cinque schermate sono quelle già nel diario, con dati di esempio.
+- La versione a voce dell'hackathon resta come ultima parte, "Where it started".
+- Nessuna app e nessun server cambiano.
+
+**Versione:** nessuna; commit `1901c7e`. La pagina racconta Wisper fino alla 1.5.0: Fiscalità e Invoice non ci sono
+ancora.
+
+---
+
 <a id="v1-5-0"></a>
 ## 17 novembre 2026 · 1.5.0 · I modelli dei documenti coi loro codici; il rapportino di una commessa con la descrizione del progetto
 
@@ -370,6 +392,9 @@ non l'ho potuto leggere lì.
 **Versione:** [v1.5.0](https://github.com/postagaspa-star/wisper/releases/tag/v1.5.0) (telefono codice 24, computer
 1.5.0), pubblicata alle 21:26; il NAS la annuncia alle app dalle 21:34. Il server resta 0.15.3. Accordo: [docs/gestionale/modelli.md](docs/gestionale/modelli.md); prototipo
 `docs/prototipo/Modelli.html`.
+
+**Dopo.** Il 21/11 Andrea ha confermato la scelta che avevo preso da solo: il codice del modello resta anche sui
+documenti che vanno ai clienti ("Sì, resta"; scritto in `docs/gestionale/modelli.md`).
 
 ---
 
