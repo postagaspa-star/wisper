@@ -44,17 +44,19 @@
     // 1.4.0 (servizi.md §1): i Servizi subito dopo i Preventivi; non sono un permesso, si vedono con uno dei tre moduli che li usano.
     // 1.8.0 (invoice.md §3): "Prodotti e servizi", come nella richiesta; nel menu sta sotto Invoice.
     { modulo: 'servizi', nome: 'Prodotti e servizi', spiega: 'Il listino dello studio, per preventivi, rapportini e fatture', icona: 'libro' },
+    // 03/12/2026 (Andrea: "Invoice deve essere al terzo posto, mentre fiscalità al quarto, e le banche sopra le spese";
+    // Casa non conta): Casa, Commesse, Progetti, Invoice, Fiscalità, Calendario, Rapportini, Banche, Spese, Persone…
+    // 1.8.0 (invoice.md §2): la voce si chiama Invoice; il modulo e i permessi restano "fatturazione".
+    { modulo: 'fatturazione', nome: 'Invoice', spiega: 'Da fatturare, fatture, vendite, acquisti, pro-forma', icona: 'fatturazione' },
+    // 30/11/2026 (fiscalita.md): Fiscalità non è un permesso, la vede chi vede Banche e i soldi; dal 03/12 dopo Invoice.
+    { modulo: 'fiscalita', nome: 'Fiscalità', spiega: 'Spese personali, pagamenti e tasse, dichiarazione dei redditi', icona: 'scudo' },
     { modulo: 'attivita', nome: 'Attività e calendario', spiega: 'Le attività di tutti o solo le sue', icona: 'calendario' },
     // 07/11/2026 (Manuel: "le Ore vanno tolte, non servono, metti solamente i Rapportini"): era "Ore e rapportini".
     { modulo: 'rapportini', nome: 'Rapportini', spiega: 'Rapportini e approvazioni', icona: 'rapportini' },
-    // Fase 3 (docs/gestionale/fase3.md §5): voce 7, tra Rapportini e Fatturazione.
-    { modulo: 'spese', nome: 'Spese e trasferte', spiega: 'Spese, trasferte, rimborsi', icona: 'scontrino' },
-    // 1.8.0 (invoice.md §2): la voce si chiama Invoice; il modulo e i permessi restano "fatturazione".
-    { modulo: 'fatturazione', nome: 'Invoice', spiega: 'Da fatturare, fatture, vendite, acquisti, pro-forma', icona: 'fatturazione' },
-    // Fase 4 (docs/gestionale/fase4.md §12): voce 9, subito dopo Fatturazione.
+    // Fase 4 (docs/gestionale/fase4.md §12); dal 03/12/2026 sopra le Spese.
     { modulo: 'banche', nome: 'Banche e scadenze', spiega: 'Scadenziario, entrate attese, movimenti, conti', icona: 'banca' },
-    // 30/11/2026 (fiscalita.md): Fiscalità subito dopo Banche; non è un permesso, la vede chi vede Banche e i soldi.
-    { modulo: 'fiscalita', nome: 'Fiscalità', spiega: 'Spese personali, pagamenti e tasse, dichiarazione dei redditi', icona: 'scudo' },
+    // Fase 3 (docs/gestionale/fase3.md §5); dal 03/12/2026 sotto Banche.
+    { modulo: 'spese', nome: 'Spese e trasferte', spiega: 'Spese, trasferte, rimborsi', icona: 'scontrino' },
     // Fase 6 (fase6.md §12): voce 10, dopo Banche e scadenze.
     { modulo: 'persone', nome: 'Persone e risorse umane', spiega: 'Organico, ferie e permessi, presenze, formazione', icona: 'persona' },
     // Fase 5 (docs/gestionale/fase5.md §12): voci 11 e 12, dopo Banche e scadenze.
@@ -89,6 +91,9 @@
    * permesso che serve per vedere la voce (con le stesse regole delle voci del menu: soldi, VEDE_CON, funzioni spente).
    */
   const SOTTO_INVOICE = [
+    // 03/12/2026 (Andrea: "dentro ad Invoice ci deve essere anche la voce Fatture, che è quella che si apre di default
+    // appena clicchi su Invoice"): la pagina di sempre della fatturazione (Da fatturare, Fatture, Ricevute…).
+    { chiave: 'fatture', nome: 'Fatture', href: '#fatturazione', modulo: 'fatturazione' },
     { chiave: 'vendite', nome: 'Vendite', href: '#invoice/vendite', modulo: 'fatturazione' },
     { chiave: 'acquisti', nome: 'Acquisti', href: '#invoice/acquisti', modulo: 'fatturazione' },
     { chiave: 'preventivi', nome: 'Preventivi', href: '#invoice/preventivi', modulo: 'preventivi' },
@@ -136,6 +141,8 @@
     const p = String(percorso || '').replace(/^#/, '').split('/');
     if (p[0] === 'invoice') return SOTTO_INVOICE.some(s => s.chiave === p[1] && s.href.indexOf('#invoice/') === 0) ? p[1] : 'vendite';
     if (p[0] === 'clienti' || p[0] === 'preventivi' || p[0] === 'servizi') return p[0];
+    // 03/12/2026: la pagina della fatturazione è la voce Fatture.
+    if (p[0] === 'fatturazione') return 'fatture';
     return '';
   }
 

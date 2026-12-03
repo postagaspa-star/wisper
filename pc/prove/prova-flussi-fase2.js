@@ -124,10 +124,11 @@ async function main() {
     // Dal 03/11/2026 (progetti.md §4) Commesse e Progetti sono due voci.
     // 1.4.0 (servizi.md §1): Servizi subito dopo Preventivi.
     // 1.8.0 (invoice.md §2): Clienti, Preventivi e Prodotti e servizi stanno sotto Invoice.
-    assert.deepEqual(voci.slice(0, 7), ['Casa', 'Commesse', 'Progetti', 'Calendario', 'Rapportini', 'Spese', 'Invoice']);
+    // 03/12/2026 (Andrea): Invoice terza (Casa non conta) e Fiscalità quarta, Banche sopra le Spese.
+    assert.deepEqual(voci.slice(0, 9), ['Casa', 'Commesse', 'Progetti', 'Invoice', 'Fiscalità', 'Calendario', 'Rapportini', 'Banche', 'Spese']);
     await vai('#invoice/preventivi');
     const sotto = await valuta("[...document.querySelectorAll('#voci .voce-sotto')].map(x => x.dataset.nome)");
-    assert.deepEqual(sotto, ['Vendite', 'Acquisti', 'Preventivi', 'Parcelle pro-forma', 'Clienti e fornitori', 'Prodotti e servizi', 'Impostazioni']);
+    assert.deepEqual(sotto, ['Fatture', 'Vendite', 'Acquisti', 'Preventivi', 'Parcelle pro-forma', 'Clienti e fornitori', 'Prodotti e servizi', 'Impostazioni']);
     assert.equal(await valuta("document.querySelector('#voci .voce-sotto.attiva').dataset.nome"), 'Preventivi');
     passo('menu: Preventivi e Prodotti e servizi sotto Invoice, Attività e calendario al loro posto');
 

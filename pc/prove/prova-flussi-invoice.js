@@ -1,7 +1,7 @@
 // Invoice (docs/gestionale/invoice.md, 1.8.0) fatto con l'interfaccia vera, cliccando come una persona, contro il server di
 // prova: il menu con Invoice e il suo sottomenu, Vendite col riepilogo, i filtri e la finestra delle notifiche SdI coi
 // codici, le Impostazioni con la PEC finta (Prova il collegamento, Salva, Controlla adesso) e le attività ATECO, gli
-// Acquisti arrivati dalla PEC, Preventivi e Parcelle pro-forma, il rapportino con le righe (proposte, Inserisci articolo,
+// Acquisti arrivati dalla PEC, Preventivi e Parcelle pro-forma, il rapportino con le Righe dettaglio (tre pronte, proposte, codice e lente,
 // salvato e riaperto) e il collaboratore che non vede i prezzi. Dopo ogni passo si controlla col server.
 // Edge senza finestra, profilo temporaneo (mai il browser di chi lavora).
 //
@@ -161,7 +161,13 @@ async function main() {
     assert.deepEqual(await sottoMenu(), [], 'fuori da Invoice il sottomenu è chiuso');
     await premi('[data-visita=nav-fatturazione]', 1500);
     assert.equal(await hashOra(), '#fatturazione', 'Invoice apre Da fatturare');
-    assert.deepEqual(await sottoMenu(), ['Vendite', 'Acquisti', 'Preventivi', 'Parcelle pro-forma', 'Clienti e fornitori', 'Prodotti e servizi', 'Impostazioni']);
+    // 03/12/2026: la prima voce è Fatture, accesa quando Invoice apre la sua pagina; Invoice terza (Casa non conta),
+    // Fiscalità quarta, Banche sopra le Spese.
+    assert.deepEqual(await sottoMenu(), ['Fatture', 'Vendite', 'Acquisti', 'Preventivi', 'Parcelle pro-forma', 'Clienti e fornitori', 'Prodotti e servizi', 'Impostazioni']);
+    assert.equal(await valuta("document.querySelector('#voci .voce-sotto.attiva').dataset.nome"), 'Fatture');
+    voci = await vociMenu();
+    assert.deepEqual(voci.slice(0, 5), ['Casa', 'Commesse', 'Progetti', 'Invoice', 'Fiscalità'], "l'ordine del menu: " + voci.join(', '));
+    assert.equal(voci.indexOf('Spese'), voci.indexOf('Banche') + 1, 'Banche sopra le Spese: ' + voci.join(', '));
     assert.equal(await valuta("document.querySelector('[data-visita=nav-fatturazione]').getAttribute('aria-expanded')"), 'true');
     await foto('menu');
     // Le pagine di prima restano nel sottomenu (aperto e acceso sulla loro voce).
@@ -170,7 +176,7 @@ async function main() {
     assert.equal(await valuta("document.querySelector('#voci .voce-sotto.attiva').dataset.nome"), 'Clienti e fornitori');
     await premi('[data-visita=nav-invoice-servizi]', 1500);
     assert.equal(await titolo(), 'Prodotti e servizi', 'il nome nuovo della pagina');
-    passo('menu: Invoice al posto di Fatturazione, Clienti, Preventivi e Prodotti e servizi; il clic apre Da fatturare col sottomenu di 7 voci; le pagine di prima ci restano');
+    passo('menu: Invoice al posto di Fatturazione, Clienti, Preventivi e Prodotti e servizi; il clic apre Da fatturare con Fatture accesa nel sottomenu di 8 voci; Casa, Commesse, Progetti, Invoice, Fiscalità; Banche sopra le Spese; le pagine di prima ci restano');
 
     // ------------------------------------------------------------- 2. Vendite: riepilogo, elenco, filtri
     await premi('[data-visita=nav-invoice-vendite]', 1500);
@@ -328,10 +334,25 @@ async function main() {
     assert.ok(proposte.length >= 1 && proposte.some(r => RR.genereRiga({ unita: 'Ore', nome: r.nome }) === 'ore' || /ore|consulenza/i.test(r.nome)), 'le righe proposte per Rossi: ' + JSON.stringify(proposte));
     assert.equal(await valuta(scriviInRiga('ore', 'quantita', '3,5')), true);
     assert.equal(await valuta(scriviInRiga('ore', 'prezzo', '45', true)), true);
-    // Inserisci articolo: Prodotti e servizi con la ricerca.
-    await premi('.finestra [data-azione=inserisci-articolo]', 900);
+    // 03/12/2026: Righe dettaglio, almeno tre righe pronte, niente Inserisci articolo né Spese sotto.
+    assert.equal(await valuta("document.querySelector('.finestra [data-sezione=righe] h3').textContent"), 'Righe dettaglio');
+    assert.ok(await valuta("document.querySelectorAll('.finestra table.righe tbody tr').length") >= 3, 'tre righe pronte');
+    assert.equal(await valuta("!!document.querySelector('.finestra [data-azione=inserisci-articolo]')"), false, 'niente Inserisci articolo');
+    assert.equal(await valuta("[...document.querySelectorAll('.finestra .zona-lavoro label')].some(l => /^(Spese|Di cosa)$/.test(l.textContent.trim()))"), false, 'niente Spese sotto');
+    // Il codice di un servizio scritto in una riga vuota la riempie.
+    const vuota = await valuta("[...document.querySelectorAll('.finestra table.righe tbody tr')].findIndex(t => !t.querySelector('[data-campo=nome]').value && !t.querySelector('[data-campo=codice]').value)");
+    assert.ok(vuota >= 0, 'una riga vuota');
+    await valuta("(() => { const i = document.querySelectorAll('.finestra table.righe tbody tr')[" + vuota + "].querySelector('[data-campo=codice]'); i.focus(); i.value = 'sop'; i.dispatchEvent(new Event('input', { bubbles: true })); i.dispatchEvent(new Event('change', { bubbles: true })); return true; })()");
+    await aspetta(400);
+    const dalCodice = await valuta("(() => { const t = document.querySelectorAll('.finestra table.righe tbody tr')[" + vuota + "]; return { codice: t.querySelector('[data-campo=codice]').value, nome: t.querySelector('[data-campo=nome]').value, fuoco: document.activeElement && document.activeElement.dataset.campo }; })()");
+    assert.deepEqual(dalCodice, { codice: 'SOP', nome: 'Sopralluogo e rilievo', fuoco: 'quantita' }, 'il codice scritto è il servizio: ' + JSON.stringify(dalCodice));
+    // La lente di un'altra riga vuota: Prodotti e servizi con la ricerca.
+    await valuta("(() => { const t = [...document.querySelectorAll('.finestra table.righe tbody tr')].find(x => !x.querySelector('[data-campo=nome]').value); if (!t) [...document.querySelectorAll('.finestra [data-azione=nuova-riga]')][0].click(); return true; })()");
+    await aspetta(300);
+    await valuta("(() => { const t = [...document.querySelectorAll('.finestra table.righe tbody tr')].find(x => !x.querySelector('[data-campo=nome]').value); t.querySelector('[data-azione=lente]').click(); return true; })()");
+    await aspetta(900);
     t = await testoFinestra();
-    assert.match(t, /^Prodotti e servizi/, 'la finestra Prodotti e servizi');
+    assert.match(t, /^Scegli il servizio della riga/, 'la finestra Prodotti e servizi della riga');
     await metti('.finestra-articolo input[type=search]', 'sopral');
     await aspetta(300);
     const trovati = await valuta("[...document.querySelectorAll('.finestra-articolo .scelta-articolo button')].map(b => b.innerText.replace(/\\s+/g, ' '))");
@@ -339,7 +360,7 @@ async function main() {
     await foto('articolo');
     await premi('.finestra-articolo .scelta-articolo button', 600);
     assert.equal(await finestre(), 1, 'la scelta chiude la finestra');
-    assert.equal(await valuta("document.activeElement && document.activeElement.dataset.campo"), 'quantita', 'il fuoco va sulla quantità della riga nuova');
+    assert.equal(await valuta("document.activeElement && document.activeElement.dataset.campo"), 'quantita', 'il fuoco va sulla quantità della riga scelta');
     await valuta("(() => { const i = document.activeElement; i.value = '1'; i.dispatchEvent(new Event('input', { bubbles: true })); i.dispatchEvent(new Event('change', { bubbles: true })); return true; })()");
     await aspetta(300);
     await metti('.finestra textarea[data-campo=descrizione]', 'Collaudo delle partenze ' + GIRO);
@@ -356,10 +377,11 @@ async function main() {
     assert.ok(salvato, 'il lavoro è sul server');
     const nomi = (salvato.righe || []).map(r => r.nome + ' ' + r.quantita);
     assert.ok((salvato.righe || []).some(r => /Sopralluogo/.test(r.nome) && Number(r.quantita) === 1), 'la riga del sopralluogo: ' + nomi.join(', '));
+    assert.ok((salvato.righe || []).every(r => r.nome), 'le righe vuote non si salvano: ' + nomi.join(', '));
     assert.ok((salvato.righe || []).some(r => r.genere === 'ore' && Number(r.quantita) === 3.5), 'la riga delle ore: ' + nomi.join(', '));
     assert.equal(Number(salvato.oreTotali), 3.5, 'le ore di sempre rifatte dalle righe');
     assert.equal(Number(salvato.totale), conteggio.totaleRighe, 'il totale è la somma dei Tot. IE');
-    passo('Rapportino per Rossi: righe proposte, ore 3,5, Inserisci articolo (ricerca "sopral"), Tot. IE ' + C.euro(conteggio.totaleRighe) + ' e Tot. IC ' + C.euro(conteggio.totaleConIva) + '; salvato con le righe (' + nomi.join(', ') + ')');
+    passo('Rapportino per Rossi: Righe dettaglio con tre righe pronte, niente Inserisci articolo né Spese; righe proposte, ore 3,5, codice SOP scritto in una riga, lente (ricerca "sopral"), Tot. IE ' + C.euro(conteggio.totaleRighe) + ' e Tot. IC ' + C.euro(conteggio.totaleConIva) + '; salvato con le righe (' + nomi.join(', ') + ')');
     // Riaperto: le righe tornano come erano.
     await valuta("document.querySelectorAll('.pannello').forEach(p => p.remove()); true");
     await vai('#rapportini/elenco');

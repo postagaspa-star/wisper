@@ -17,9 +17,10 @@ const ruolo = r => E.permessiDi(r);
 
 test('permessi: le voci del menu nell\'ordine delle specifiche, solo quelle del ruolo', () => {
   assert.deepEqual(R.vociMenu(ruolo('titolare')).map(v => v.nome),
-    ['Dashboard', 'Clienti e fornitori', 'Commesse', 'Progetti', 'Preventivi e contratti', 'Prodotti e servizi', 'Attività e calendario', 'Rapportini', 'Spese e trasferte', 'Invoice', 'Banche e scadenze',
-      'Fiscalità', 'Persone e risorse umane', 'Documenti', 'Modelli dei documenti', 'Ticket e assistenza', 'Mezzi e attrezzature', 'WhatsApp e comunicazioni', 'Portale clienti', 'Collaboratori esterni', 'Integrazioni', 'Amministrazione']);
-  // 30/11/2026 (fiscalita.md): Fiscalità subito dopo Banche; non è un permesso, la vede chi vede Banche e i soldi.
+    ['Dashboard', 'Clienti e fornitori', 'Commesse', 'Progetti', 'Preventivi e contratti', 'Prodotti e servizi', 'Invoice', 'Fiscalità', 'Attività e calendario', 'Rapportini',
+      'Banche e scadenze', 'Spese e trasferte', 'Persone e risorse umane', 'Documenti', 'Modelli dei documenti', 'Ticket e assistenza', 'Mezzi e attrezzature', 'WhatsApp e comunicazioni', 'Portale clienti', 'Collaboratori esterni', 'Integrazioni', 'Amministrazione']);
+  // 03/12/2026 (Andrea): Invoice e Fiscalità dopo Progetti (Casa non conta), Banche sopra le Spese.
+  // 30/11/2026 (fiscalita.md): Fiscalità non è un permesso, la vede chi vede Banche e i soldi.
   // 1.4.0 (servizi.md §1): Servizi subito dopo Preventivi; non è un permesso, la vede chi ha Preventivi, Rapportini o Fatture.
   // 07/11/2026: "Ore e rapportini" è diventata Rapportini (le Ore sono state tolte).
   // 03/11/2026 (progetti.md §4): Progetti subito sotto Commesse (che non si chiama più "Progetti e commesse"), a tutti e quattro.
@@ -28,7 +29,7 @@ test('permessi: le voci del menu nell\'ordine delle specifiche, solo quelle del 
   // Fase 5: Documenti (in lettura) e Ticket e assistenza. Fase 6: Persone (l'organico e la sua scheda) e Mezzi, non i collaboratori esterni.
   // Fase 7: WhatsApp e comunicazioni a tutti e quattro, Portale clienti a tutti tranne il collaboratore (fase7.md §11.2).
   assert.deepEqual(R.vociMenu(ruolo('collaboratore')).map(v => v.modulo), ['dashboard', 'clienti', 'commesse', 'progetti', 'servizi', 'attivita', 'rapportini', 'spese', 'persone', 'documenti', 'modelli', 'ticket', 'mezzi', 'comunicazioni']);
-  assert.deepEqual(R.vociMenu(ruolo('lettura')).map(v => v.modulo), ['dashboard', 'clienti', 'commesse', 'progetti', 'preventivi', 'servizi', 'attivita', 'rapportini', 'spese', 'fatturazione', 'banche', 'fiscalita', 'persone', 'documenti', 'modelli', 'ticket', 'mezzi', 'comunicazioni', 'portale', 'collaboratori', 'integrazioni']);
+  assert.deepEqual(R.vociMenu(ruolo('lettura')).map(v => v.modulo), ['dashboard', 'clienti', 'commesse', 'progetti', 'preventivi', 'servizi', 'fatturazione', 'fiscalita', 'attivita', 'rapportini', 'banche', 'spese', 'persone', 'documenti', 'modelli', 'ticket', 'mezzi', 'comunicazioni', 'portale', 'collaboratori', 'integrazioni']);
   // Fase 6: l'esterno ha il menu ridotto nel suo ordine (fase6.md §12.7), con Rapportini prima di Attività.
   const esterno = { dashboard: 1, clienti: 0, commesse: 1, progetti: 1, preventivi: 0, attivita: 2, rapportini: 2, spese: 2, fatturazione: 0, banche: 0, persone: 0, documenti: 1, ticket: 2, mezzi: 0, collaboratori: 1, amministrazione: 0, costi: 0, riservati: 0 };
   assert.deepEqual(R.vociMenu(esterno, true).map(v => v.modulo), ['dashboard', 'commesse', 'progetti', 'rapportini', 'attivita', 'spese', 'documenti', 'ticket', 'collaboratori']);
@@ -48,20 +49,26 @@ test('1.8.0: il menu laterale con Invoice e il suo sottomenu (invoice.md §2)', 
   const sotto = voci => (voci.find(v => v.modulo === 'fatturazione') || { sotto: [] }).sotto.map(s => s.chiave);
   // Titolare: Preventivi, Clienti e Prodotti e servizi non sono più voci a sé, Invoice al posto di Fatturazione.
   const t = R.menuLaterale(R.vociMenu(ruolo('titolare')));
-  assert.deepEqual(nomi(t).slice(0, 8), ['dashboard', 'commesse', 'progetti', 'attivita', 'rapportini', 'spese', 'fatturazione', 'banche']);
+  // 03/12/2026: Invoice terza (Casa non conta), Fiscalità quarta, Banche sopra le Spese.
+  assert.deepEqual(nomi(t).slice(0, 9), ['dashboard', 'commesse', 'progetti', 'fatturazione', 'fiscalita', 'attivita', 'rapportini', 'banche', 'spese']);
   assert.equal(t.find(v => v.modulo === 'fatturazione').nome, 'Invoice');
   assert.equal(t.find(v => v.modulo === 'fatturazione').href, '#fatturazione');
-  assert.deepEqual(sotto(t), ['vendite', 'acquisti', 'preventivi', 'proforma', 'clienti', 'servizi', 'impostazioni']);
+  // 03/12/2026: prima voce Fatture, la pagina che si apre col clic su Invoice.
+  assert.deepEqual(sotto(t), ['fatture', 'vendite', 'acquisti', 'preventivi', 'proforma', 'clienti', 'servizi', 'impostazioni']);
   assert.deepEqual(t.find(v => v.modulo === 'fatturazione').sotto.map(s => s.nome),
-    ['Vendite', 'Acquisti', 'Preventivi', 'Parcelle pro-forma', 'Clienti e fornitori', 'Prodotti e servizi', 'Impostazioni']);
+    ['Fatture', 'Vendite', 'Acquisti', 'Preventivi', 'Parcelle pro-forma', 'Clienti e fornitori', 'Prodotti e servizi', 'Impostazioni']);
+  assert.equal(t.find(v => v.modulo === 'fatturazione').sotto[0].href, '#fatturazione');
+  assert.equal(R.sottoAttiva('#fatturazione'), 'fatture');
+  assert.equal(R.sottoAttiva('#fatturazione/ricevute'), 'fatture');
+  assert.ok(R.inInvoice('#fatturazione'));
   // Collaboratore: niente fatture né preventivi, ma vede i clienti e il listino: Invoice c'è e apre la prima voce.
   const c = R.menuLaterale(R.vociMenu(ruolo('collaboratore')));
   const inv = c.find(v => v.modulo === 'fatturazione');
   assert.ok(inv, 'Invoice si vede anche senza Fatturazione');
   assert.deepEqual(inv.sotto.map(s => s.chiave), ['clienti', 'servizi']);
   assert.equal(inv.href, '#clienti');
-  assert.deepEqual(nomi(c).slice(0, 6), ['dashboard', 'commesse', 'progetti', 'attivita', 'rapportini', 'spese']);
-  assert.equal(nomi(c)[6], 'fatturazione', 'al posto di Fatturazione, nell\'ordine del menu');
+  assert.deepEqual(nomi(c).slice(0, 7), ['dashboard', 'commesse', 'progetti', 'fatturazione', 'attivita', 'rapportini', 'spese']);
+  assert.equal(nomi(c)[3], 'fatturazione', 'al posto di Fatturazione, nell\'ordine del menu');
   // Coi soli preventivi: Preventivi e Prodotti e servizi.
   const p = R.menuLaterale(R.vociMenu({ dashboard: 1, preventivi: 1 }));
   assert.deepEqual(sotto(p), ['preventivi', 'servizi']);
@@ -72,14 +79,14 @@ test('1.8.0: il menu laterale con Invoice e il suo sottomenu (invoice.md §2)', 
   assert.ok(!R.menuLaterale(R.vociMenu({ dashboard: 1 })).some(v => v.modulo === 'fatturazione'));
   // Funzione spenta (vociAccese toglie la voce prima): senza clienti il sottomenu non li ha.
   assert.deepEqual(sotto(R.menuLaterale(R.vociMenu(ruolo('titolare')).filter(v => v.modulo !== 'clienti'))),
-    ['vendite', 'acquisti', 'preventivi', 'proforma', 'servizi', 'impostazioni']);
+    ['fatture', 'vendite', 'acquisti', 'preventivi', 'proforma', 'servizi', 'impostazioni']);
   // La voce aperta e il sottomenu che resta aperto.
   assert.equal(R.sottoAttiva('#invoice/acquisti'), 'acquisti');
   assert.equal(R.sottoAttiva('#invoice'), 'vendite');
   assert.equal(R.sottoAttiva('#clienti/C001'), 'clienti');
   assert.equal(R.sottoAttiva('#preventivi/P-2026-001'), 'preventivi');
   assert.equal(R.sottoAttiva('#servizi'), 'servizi');
-  assert.equal(R.sottoAttiva('#fatturazione/fatture'), '');
+  assert.equal(R.sottoAttiva('#fatturazione/fatture'), 'fatture');
   assert.equal(R.sottoAttiva('#commesse'), '');
   assert.ok(R.inInvoice('#fatturazione') && R.inInvoice('#invoice/impostazioni') && R.inInvoice('#clienti'));
   assert.ok(!R.inInvoice('#banche') && !R.inInvoice(''));

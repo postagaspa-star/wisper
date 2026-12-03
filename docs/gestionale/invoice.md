@@ -91,10 +91,10 @@ PEC invece la legge Wisper da sola, senza costi e senza aprire niente da fuori.
 
 Nell'editor (foto 1), sul computer una tabella con le colonne nell'ordine della foto; a sinistra di ogni riga il
 cestino e la maniglia per spostarla; accanto al nome la lente (sceglie il servizio della riga) e la matita (apre la
-riga intera in una finestra). Sotto: **Nuova riga** (vuota) e **Inserisci articolo** (sceglie da Prodotti e servizi,
-con la ricerca e "Nuovo" per crearne uno). Sul telefono ogni riga è una scheda (codice e nome, "2 Ore × 45,00 €",
-Tot. IE a destra) che si apre in un foglio con tutti i campi; sotto le schede gli stessi due pulsanti. Sotto le righe,
-il totale del lavoro: Tot. IE e Tot. IC.
+riga intera in una finestra). Sotto: **Nuova riga** (vuota); nella 1.8.0 c'era anche **Inserisci articolo**, tolto il
+03/12/2026 (§9: il servizio si sceglie dalla riga). Sul telefono ogni riga è una scheda (codice e nome, "2 Ore × 45,00
+€", Tot. IE a destra) che si apre in un foglio con tutti i campi. Sotto le righe, il totale del lavoro: Tot. IE e Tot.
+IC. La sezione si chiama **Righe dettaglio** e ha sempre almeno tre righe (§9).
 
 Righe con quantità vuota o zero non si salvano (si tolgono). Una riga col prezzo zero sì (la tariffa zero vale dalla
 1.5.1). Una riga che si salva vuole il nome (o il codice).
@@ -352,6 +352,39 @@ Una pagina con tre schede:
   nuove; uno nuovo `prova-flussi-invoice.js` (menu Invoice, Vendite con la finestra SdI e la legenda, Acquisti dopo un
   giro della PEC finta, Impostazioni, un rapportino con le righe).
 - Schermate con dati di esempio in `pc/prove/schermate.js` e dall'emulatore.
+
+## §9. Le correzioni del 03/12/2026 (1.8.1)
+
+Andrea, vista la 1.8.0: "dentro ad Invoice ci deve essere anche la voce Fatture, che è quella che si apre di default
+appena clicchi su Invoice. Inoltre Invoice deve essere al terzo posto, mentre fiscalità al quarto, e le banche sopra le
+spese (nel menù laterale intendo). I rapportini poi non gli hai capiti proprio: prima di tutto ci devono già essere tre
+righe pronte; non si devono chiamare "Righe" ma "Righe dettaglio"; il tasto Inserisci Articolo non deve esistere; devi
+rimuovere le "Altre Spese" sotto, le righe sono fatte a posta per comprendere anche questo tipo di spese; non ho capito
+poi perché il conto del rapportino l'hai spostato in basso a sinistra se doveva restare in una colonna a parte a
+destra, dato che non ti ho detto di spostarlo".
+
+- **Ordine del menu** (alla domanda su da dove contare: "Casa non conta"): Casa, Commesse, Progetti, **Invoice**,
+  **Fiscalità**, Calendario, Rapportini, **Banche**, **Spese**, Persone, Documenti, Modelli, Ticket, Mezzi, WhatsApp,
+  Portale clienti, Collaboratori, Integrazioni, Impostazioni. Sul computer è l'ordine di `VOCI_MENU`, sul telefono
+  quello di `Sezione`.
+- **Fatture** è la prima voce del gruppo Invoice: la pagina di sempre della fatturazione (`#fatturazione`: Da
+  fatturare, Fatture, Ricevute, Scadenze di pagamento, Riepilogo), quella che si apre col clic su Invoice; quando la
+  pagina è una di queste, Fatture è accesa. Si vede col permesso delle fatture e i soldi, come Vendite.
+- **Righe dettaglio**: si chiama così la sezione (il nome della foto).
+- **Tre righe pronte**: un lavoro che si può cambiare ha sempre almeno tre righe; le righe solite del cliente
+  riempiono le prime, poi righe vuote fino a tre (`conRighePronte`). Una riga vuota (niente codice, nome e quantità)
+  non si salva e non dà errori. I km scritti da Wisper vanno nella prima riga vuota.
+- **Niente Inserisci articolo**: il servizio si sceglie dalla riga, con la lente (Prodotti e servizi, con la ricerca e
+  "Nuovo", che mette il servizio nuovo in quella riga) o scrivendo il suo codice: un codice uguale a quello di un
+  servizio attivo, senza badare a maiuscole e spazi, riempie la riga (codice, nome, unità, prezzo, IVA; la quantità e
+  lo sconto restano). Regola `servizioDalCodice` (`pc/ui/regole-righe.js` = `rapportino/Righe.kt`).
+- **Niente Spese e Di cosa** in Altro: le spese si scrivono come righe. Un lavoro di prima che ha già delle spese le
+  tiene uguali (le app le rimandano al server come erano; il conto le mostra ancora), ma non si scrivono più lì.
+- **Il conto a destra**: sul computer le tre colonne della 1.3.1 (lavori, lavoro scelto, conto e rapportino) restano
+  a ogni larghezza, sotto i 900 px il riassunto va sotto come prima. La tabella delle righe si stringe: larghezze fisse
+  dalla testata col nome che prende il resto, colonne laterali più strette sotto i 1600 e i 1400 px, Attività via
+  sotto i 1600 px e il Tot. IC della riga via sotto i 1300 px (restano il Tot. IC del lavoro sotto la tabella e "Con
+  l'IVA delle righe" nel conto). Sul telefono il conto resta in fondo alla pagina del lavoro.
 
 ## Cosa resta fuori
 

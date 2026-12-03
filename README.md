@@ -243,6 +243,15 @@ in a file of the NAS data folder with 600 permissions, never in the database, th
 A direct connection to the exchange system (SDICoop) is free but needs accreditation and a public web service: it is
 left for later. Rules shared by server, computer and phone: `server/prove/casi-righe.json`.
 
+Version 1.8.1 (3 December) corrects 1.8.0 after Andrea tried it. The section is called **Righe dettaglio**, as in the
+invoicing tool, and always shows at least three lines ready to fill (empty lines are never saved). The "Inserisci
+articolo" button is gone: a line takes its service from the magnifier on the line itself, or by typing the service's
+code. The separate expenses field under "Altro" is gone too, since expenses are lines (reports that already have
+expenses keep them unchanged). On the computer the report's account is back in its own column on the right at every
+width, as in 1.3.1; the lines table narrows instead. In the side menu **Invoice** now comes right after Commesse and
+Progetti, followed by Fiscalità, and Banche sits above Spese; the first entry under Invoice is **Fatture**, the invoicing
+page that a click on Invoice opens.
+
 Phase 1 (October 2026) replaces the Google Sheet with a small server on
 the home NAS (`server/`: Node.js 24 with its built-in SQLite, no npm dependencies, in
 Docker). It speaks the same protocol as the sheet script, so the phone and the office

@@ -18,10 +18,12 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -35,6 +37,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -53,15 +58,23 @@ import eu.stgm.wisper.rapportino.VoceListino
 /*
  * Le righe del lavoro sul telefono (1.8.0, docs/gestionale/invoice.md §1.1 e il prototipo docs/prototipo/Invoice.html,
  * vista Telefono). Ogni riga è una scheda (codice e nome, "2 Ore × 45,00 €", Tot. IE a destra) che si apre nella sua
- * schermata con tutti i campi; sotto le schede "Nuova riga" e "Inserisci articolo" (la scelta da Prodotti e servizi, con
- * la ricerca e "Nuovo"); in fondo Tot. IE e Tot. IC del lavoro. Le pillole delle ore (4, 6, 8 h) stanno sotto la prima
- * riga di ore, quelle dei km (Ultima volta, Dallo studio, Senza auto) sotto la riga dei km.
+ * schermata con tutti i campi; sotto le schede "Nuova riga"; in fondo Tot. IE e Tot. IC del lavoro. Le pillole delle ore
+ * (4, 6, 8 h) stanno sotto la prima riga di ore, quelle dei km (Ultima volta, Dallo studio, Senza auto) sotto la riga
+ * dei km.
+ *
+ * 03/12/2026 (Andrea): il gruppo si chiama "Righe dettaglio"; "ci devono già essere tre righe pronte" (sotto le righe
+ * del lavoro, righe vuote fino a tre: [Righe.vuoteDaMostrare]); "il tasto Inserisci Articolo non deve esistere": il
+ * servizio si sceglie dentro la riga (Da Prodotti e servizi, con "Nuovo" per crearne uno), o scrivendo il suo codice
+ * nel campo Codice ([Righe.conCodice]).
  *
  * Chi non vede i prezzi vede e scrive codice, nome, quantità e unità; niente prezzo, sconto, IVA, attività, Tot. IE e
  * Tot. IC (§1.4).
  */
 
-/** Il gruppo "Righe" del lavoro. */
+/**
+ * Il gruppo "Righe dettaglio" del lavoro: le sue righe, poi le righe vuote pronte fino a tre, "Nuova riga" e i totali.
+ * Nella visita guidata il passo "riga-vuota" illumina la prima riga vuota (o Nuova riga, se le righe sono già tre).
+ */
 @Composable
 internal fun RigheDelLavoro(
     stato: ModuloStato,
@@ -74,23 +87,23 @@ internal fun RigheDelLavoro(
     val righe = stato.righe.orEmpty()
     val oreRiga = stato.rigaOre
     val kmRiga = stato.rigaKm
+    val vuote = Righe.vuoteDaMostrare(righe)
     Column(Modifier.fillMaxWidth().vaiAllErrore(stato, "righe"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (righe.isEmpty()) {
-            Text(
-                if (stato.cliente.isBlank()) "Scegli il cliente: le sue righe arrivano da sole." else "Ancora nessuna riga.",
-                style = Testi.secondario, color = c.tenue, modifier = Modifier.padding(horizontal = 4.dp),
-            )
-        }
         righe.forEachIndexed { n, r ->
             SchedaRiga(r, costi, Modifier.bersaglio("riga-$n")) { stato.apriRiga(r.id) }
             if (r.id == oreRiga?.id) PilloleOre(stato, r)
             if (r.id == kmRiga?.id) PilloleKm(stato, r, regole, kmProposte)
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            // "Nuova riga" largo quanto serve, il resto a "Inserisci articolo" (a metà per uno il testo si tagliava).
-            PulsanteBordo("Nuova riga", { stato.nuovaRiga(attivitaBase) }, Modifier.bersaglio("nuova-riga"), icona = Icone.piu, altezza = 48.dp)
-            PulsanteBordo("Inserisci articolo", { stato.articoliAperti = true }, Modifier.weight(1f).bersaglio("inserisci-articolo"), icona = Icone.cerca, altezza = 48.dp)
+        repeat(vuote) { k ->
+            RigaVuota(
+                Modifier.bersaglio("riga-vuota-$k").let { if (k == 0) it.bersaglio("riga-vuota").portaInVista("riga-vuota") else it },
+            ) { stato.apriRigaVuota(attivitaBase) }
         }
+        PulsanteBordo(
+            "Nuova riga", { stato.nuovaRiga(attivitaBase) },
+            Modifier.fillMaxWidth().bersaglio("nuova-riga").let { if (vuote == 0) it.bersaglio("riga-vuota").portaInVista("riga-vuota") else it },
+            icona = Icone.piu, altezza = 48.dp,
+        )
         if (costi && righe.isNotEmpty()) {
             val conImposti = Righe.conImposti(righe, regole)
             TotaliRighe(conImposti.sumOf { it.importo }, conImposti.sumOf { it.conIva }, Modifier.bersaglio("totali-righe"))
@@ -108,6 +121,27 @@ internal fun TotaliRighe(ie: Double, ic: Double, modifier: Modifier = Modifier) 
         Text(Numeri.euro(Righe.centesimi(ie)), style = Testi.forte, color = c.testo, modifier = Modifier.weight(1f))
         Text("Tot. IC", style = Testi.secondario.copy(fontWeight = FontWeight.Bold), color = c.tenue)
         Text(Numeri.euro(Righe.centesimi(ic)), style = Testi.forte, color = c.testo)
+    }
+}
+
+/**
+ * Una delle righe vuote pronte (03/12/2026): alta come una riga, col bordo tratteggiato come i pulsanti che aggiungono
+ * qualcosa; toccata si apre a schermo intero come le altre righe, con i campi vuoti.
+ */
+@Composable
+private fun RigaVuota(modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val c = W.colori
+    Row(
+        modifier.fillMaxWidth().heightIn(min = 60.dp).clip(RoundedCornerShape(16.dp))
+            .bordoTratteggiato(c.bordoCampo, 16.dp)
+            .clickable(onClick = onClick)
+            .semantics { role = Role.Button }
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text("Riga vuota", style = Testi.forte, color = c.tenue, modifier = Modifier.weight(1f), maxLines = 1)
+        Icon(Icone.matita, null, tint = c.tenue, modifier = Modifier.size(20.dp))
     }
 }
 
@@ -194,6 +228,15 @@ private class ModuloRiga(r: RigaLavoro) {
         if (Numeri.leggi(sconto) != null && n.sconto == 0.0 && Righe.prezzoImposto(n.genere, regole) != null) sconto = ""
     }
 
+    /**
+     * 03/12/2026: il Codice scritto. Col codice di un servizio attivo (senza badare a maiuscole e spazi) la riga prende
+     * quel servizio, come [Righe.conCodice]: codice, nome, unità, prezzo e IVA; la quantità resta.
+     */
+    fun scriviCodice(t: String, listino: List<VoceListino>, regole: Regole?) {
+        val v = Righe.servizioDelCodice(t, listino)
+        if (v != null && !(idServizio.isNotBlank() && v.id == idServizio)) riempiDa(v, regole) else codice = t
+    }
+
     /** La riga coi campi letti (quelli non numeri restano come in [prima]). */
     fun riga(prima: RigaLavoro): RigaLavoro = prima.copy(
         idServizio = idServizio, codice = codice.trim(), nome = nome.trim(),
@@ -224,10 +267,14 @@ private class ModuloRiga(r: RigaLavoro) {
 @Composable
 internal fun SchermataRiga(dati: Dati, stato: ModuloStato, aperta: RigaAperta, regole: Regole, attivita: List<AttivitaAteco>) {
     val c = W.colori
-    val costi = LocalPermessi.current.costi
+    val perm = LocalPermessi.current
+    val costi = perm.costi
     val avvisi = remember { Avvisi() }
     val m = remember(aperta) { ModuloRiga(aperta.riga) }
+    val listino by dati.listino.collectAsStateWithLifecycle()
     var scegli by remember(aperta) { mutableStateOf(false) }
+    // "Nuovo" dalla scelta in Prodotti e servizi: la scheda di un servizio nuovo sopra la riga, che lo prende appena salvato.
+    var servizioNuovo by remember(aperta) { mutableStateOf(false) }
     var chiediTogli by remember { mutableStateOf(false) }
     val scorri = rememberScrollState()
     val tastiera = WindowInsets.isImeVisible
@@ -240,6 +287,8 @@ internal fun SchermataRiga(dati: Dati, stato: ModuloStato, aperta: RigaAperta, r
     val conti = if (imposto != null) adesso.copy(prezzo = imposto, sconto = 0.0) else adesso
 
     fun fatto() {
+        // Una riga vuota aperta e lasciata vuota si chiude e basta: non entra nel lavoro.
+        if (aperta.nuova && Righe.vuota(conti)) { chiudi(); return }
         m.errore(costi)?.let { avvisi.mostra(it); return }
         stato.mettiRiga(conti)
     }
@@ -259,7 +308,7 @@ internal fun SchermataRiga(dati: Dati, stato: ModuloStato, aperta: RigaAperta, r
                         )
                         val servizio = m.idServizio.takeIf { it.isNotBlank() }
                         CampoScelta("Da Prodotti e servizi", if (servizio != null) "Dal servizio ${m.codice.ifBlank { m.nome }}" else "Scritta a mano", vuoto = servizio == null) { scegli = true }
-                        CampoTesto(m.codice, { m.codice = it }, "Codice", Modifier.bersaglio("riga-codice"))
+                        CampoTesto(m.codice, { m.scriviCodice(it, listino, regole) }, "Codice", Modifier.bersaglio("riga-codice"))
                         CampoTesto(m.nome, { m.nome = it }, "Prodotto o servizio", Modifier.bersaglio("riga-nome"), righe = 2)
                         CampoTesto(
                             m.quantita, { t -> if (t.all { it.isDigit() || it == ',' || it == '.' }) m.quantita = t }, "Quantità",
@@ -324,7 +373,13 @@ internal fun SchermataRiga(dati: Dati, stato: ModuloStato, aperta: RigaAperta, r
             }
         }
 
-        if (scegli) FoglioArticoli(dati, costi, onScelto = { v -> m.riempiDa(v, regole); scegli = false }, onNuovo = null, onChiudi = { scegli = false })
+        if (scegli) FoglioArticoli(
+            dati, costi,
+            onScelto = { v -> m.riempiDa(v, regole); scegli = false },
+            onNuovo = if (perm.modificaServizi && !dati.esempio) ({ scegli = false; servizioNuovo = true }) else null,
+            onChiudi = { scegli = false },
+        )
+        if (servizioNuovo) ServizioNuovoPerRiga(dati, onCreato = { v -> m.riempiDa(v, regole) }, onChiudi = { servizioNuovo = false })
     }
 
     if (chiediTogli) FoglioConferma(
@@ -337,8 +392,8 @@ internal fun SchermataRiga(dati: Dati, stato: ModuloStato, aperta: RigaAperta, r
 }
 
 /**
- * "Inserisci articolo" (e la lente di una riga): Prodotti e servizi con la ricerca; "Nuovo" (per chi può crearli) apre la
- * scheda di un servizio nuovo e lo mette nel lavoro appena salvato.
+ * La scelta da Prodotti e servizi dentro una riga: con la ricerca; "Nuovo" (per chi può crearli) apre la scheda di un
+ * servizio nuovo, che la riga prende appena salvato.
  */
 @Composable
 internal fun FoglioArticoli(dati: Dati, costi: Boolean, onScelto: (VoceListino) -> Unit, onNuovo: (() -> Unit)?, onChiudi: () -> Unit) {
@@ -362,11 +417,12 @@ internal fun FoglioArticoli(dati: Dati, costi: Boolean, onScelto: (VoceListino) 
 }
 
 /**
- * "Nuovo" da Inserisci articolo: la scheda di un servizio nuovo sopra la pagina del rapportino. Salvato, va nel lavoro
- * come riga (quantità 1); chiuso senza salvare, non succede niente.
+ * "Nuovo" dalla scelta in Prodotti e servizi di una riga: la scheda di un servizio nuovo sopra la riga aperta. Salvato,
+ * la riga lo prende ([onCreato]: codice, nome, unità, prezzo e IVA; la quantità resta); chiuso senza salvare, non
+ * succede niente.
  */
 @Composable
-internal fun ServizioNuovoNelLavoro(dati: Dati, stato: ModuloStato, regole: Regole, attivitaBase: String, onChiudi: () -> Unit) {
+internal fun ServizioNuovoPerRiga(dati: Dati, onCreato: (VoceListino) -> Unit, onChiudi: () -> Unit) {
     val listino by dati.listino.collectAsStateWithLifecycle()
     val prima = remember { listino.map { it.id }.toSet() }
     var finito by remember { mutableStateOf(false) }
@@ -378,9 +434,7 @@ internal fun ServizioNuovoNelLavoro(dati: Dati, stato: ModuloStato, regole: Rego
     }
     LaunchedEffect(finito) {
         if (!finito) return@LaunchedEffect
-        listino.firstOrNull { it.id !in prima }?.let { v ->
-            stato.inserisci(Righe.daServizio(v, Righe.idNuovo(stato.righe.orEmpty()), attivitaBase, regole))
-        }
+        listino.firstOrNull { it.id !in prima }?.let(onCreato)
         onChiudi()
     }
     BackHandler { finito = true }
@@ -395,7 +449,7 @@ internal fun RigheInLettura(righe: List<RigaLavoro>, costi: Boolean) {
     if (righe.isEmpty()) return
     val c = W.colori
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Righe", style = Testi.secondarioGrande.copy(fontWeight = FontWeight.Bold), color = c.testo)
+        Text("Righe dettaglio", style = Testi.secondarioGrande.copy(fontWeight = FontWeight.Bold), color = c.testo)
         righe.forEach { SchedaRiga(it, costi, onClick = null) }
         if (costi) TotaliRighe(righe.sumOf { it.importo }, righe.sumOf { it.conIva })
     }

@@ -64,30 +64,35 @@ import java.time.YearMonth
  * delle specifiche e solo quelle che funzionano: ognuna con la sua pila di pagine.
  * La casa e' la prima voce accesa (di solito la Dashboard: dal 03/11/2026 si spegne
  * anche lei, progetti.md §5).
+ *
+ * 03/12/2026 (Andrea: "Invoice deve essere al terzo posto, mentre fiscalità al quarto, e le banche sopra le spese"; Casa
+ * non conta): Casa, Commesse, Progetti, Invoice, Fiscalità, Calendario, Rapportini, Banche, Spese, Persone e il resto.
+ * Preventivi, Clienti e Prodotti e servizi stanno nel gruppo Invoice ([VoceInvoice]): nell'enum vengono subito dopo
+ * Invoice, così dove il gruppo non c'è (l'esterno) restano vicini. L'ordine del menu è l'ordine dell'enum ([vociPrincipali]).
  */
 enum class Sezione(val nome: String, val fondo: Long, val tratto: Long, disegno: String, val modulo: String) {
     // 09/11/2026 (design Fai, fai.md §6): voci di una parola, ognuna col suo colore. I nomi lunghi restano nei Permessi.
     DASHBOARD("Casa", 0xFF16171B, 0xFFFFC53D, "M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z", Moduli.DASHBOARD),
-    CLIENTI("Clienti", 0xFFDDF5E8, 0xFF067647, "M16 19v-1a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v1M9.5 10a3 3 0 1 0 0-6 3 3 0 0 0 0 6M21 19v-1a4 4 0 0 0-3-3.9M15.5 4.1a3 3 0 0 1 0 5.8", Moduli.CLIENTI),
     // 03/11/2026 (progetti.md §4): i progetti hanno la loro voce subito sotto, e la voce di sopra torna "Commesse".
     COMMESSE("Commesse", 0xFFFFEBD1, 0xFFB54708, "M4 8h16v11H4zM9 8V5h6v3M4 13h16", Moduli.COMMESSE),
     PROGETTI("Progetti", 0xFFFFF0E6, 0xFFC4320A, "M4 4h16v16H4zM4 15h16M12 15v5", Moduli.PROGETTI),
+    // 1.8.0 (invoice.md §2): la voce si chiama Invoice (il modulo resta fatturazione) e ha il suo gruppo ([VoceInvoice]).
+    FATTURAZIONE("Invoice", 0xFFD9F4FA, 0xFF0E7090, "M6 3h12v18H6zM9 8h6M9 12h6M9 16h4", Moduli.FATTURAZIONE),
     PREVENTIVI("Preventivi", 0xFFECE7FF, 0xFF5925DC, "M7 3h7l5 5v13H7zM14 3v5h5M10 13h6M10 17h4", Moduli.PREVENTIVI),
+    CLIENTI("Clienti", 0xFFDDF5E8, 0xFF067647, "M16 19v-1a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v1M9.5 10a3 3 0 1 0 0-6 3 3 0 0 0 0 6M21 19v-1a4 4 0 0 0-3-3.9M15.5 4.1a3 3 0 0 1 0 5.8", Moduli.CLIENTI),
     // 1.4.0 (servizi.md §1): i Servizi subito dopo Preventivi; un'etichetta del prezzo, fucsia (un colore che il menu non aveva).
     // Non e' un modulo del server: si vede con Preventivi, Rapportini o Fatture ([accesa]).
     // 1.8.0 (invoice.md §2): "Prodotti e servizi", nel gruppo Invoice del menu.
     SERVIZI("Prodotti e servizi", 0xFFFBE8FF, 0xFF9F1AB1, "M4 4h7.2l9.3 9.3-7.2 7.2L4 11.2zM8.5 8.5h.01", Moduli.SERVIZI),
+    // 30/11/2026 (fiscalita.md): spese personali, pagamenti e tasse, dichiarazione dei redditi; ocra, un cerchio col per
+    // cento (dal 03/12/2026 subito dopo Invoice). Non e' un modulo del server: si vede (e si spegne) con Banche ([accesa]).
+    FISCALITA("Fiscalità", 0xFFFBEFD5, 0xFF8A5A00, "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18M9 15l6-6M9.5 9.5h.01M14.5 14.5h.01", Moduli.FISCALITA),
     ATTIVITA("Calendario", 0xFFDCE8FF, 0xFF1849A9, "M4 6h16v14H4zM4 10h16M8 3v4M16 3v4", Moduli.ATTIVITA),
     // 07/11/2026 (richiesta del titolare): le Ore non ci sono più, la voce è solo "Rapportini".
     RAPPORTINI("Rapportini", 0xFFFFF0C2, 0xFF7A5600, "M9 3h6v3H9zM7 4.5H5V21h14V4.5h-2M9 14l2 2 4-4", Moduli.RAPPORTINI),
-    SPESE("Spese", 0xFFFFE4DE, 0xFFB93815, "M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6M9 16h3", Moduli.SPESE),
-    // 1.8.0 (invoice.md §2): la voce si chiama Invoice (il modulo resta fatturazione) e ha il suo gruppo ([VoceInvoice]).
-    FATTURAZIONE("Invoice", 0xFFD9F4FA, 0xFF0E7090, "M6 3h12v18H6zM9 8h6M9 12h6M9 16h4", Moduli.FATTURAZIONE),
     BANCHE("Banche", 0xFFDDF3EF, 0xFF107569, "M3 10l9-6 9 6M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18", Moduli.BANCHE),
-    // 30/11/2026 (fiscalita.md): spese personali, pagamenti e tasse, dichiarazione dei redditi; subito dopo Banche, ocra,
-    // un cerchio col per cento. Non e' un modulo del server: si vede (e si spegne) con Banche ([accesa]).
-    FISCALITA("Fiscalità", 0xFFFBEFD5, 0xFF8A5A00, "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18M9 15l6-6M9.5 9.5h.01M14.5 14.5h.01", Moduli.FISCALITA),
-    // Fase 6 (fase6.md §12): Persone dopo Banche, Mezzi dopo Ticket, Collaboratori dopo Mezzi.
+    SPESE("Spese", 0xFFFFE4DE, 0xFFB93815, "M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6M9 16h3", Moduli.SPESE),
+    // Fase 6 (fase6.md §12): Persone dopo Spese (dal 03/12/2026 Banche sta sopra le Spese), Mezzi dopo Ticket, Collaboratori dopo Mezzi.
     PERSONE("Persone", 0xFFFCE7F6, 0xFFC11574, "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8M5 20a7 7 0 0 1 14 0", Moduli.PERSONE),
     DOCUMENTI("Documenti", 0xFFEAECF0, 0xFF344054, "M3 6h6l2 2h10v11H3z", Moduli.DOCUMENTI),
     // 1.5.0 (modelli.md): i modelli dei documenti coi loro codici, subito dopo Documenti; un foglio col riquadro, viola.
@@ -127,8 +132,13 @@ enum class Sezione(val nome: String, val fondo: Long, val tratto: Long, disegno:
  * 1.8.0 (invoice.md §2): il gruppo Invoice del menu laterale. Le voci aprono una rotta "invoice/…" nella pila della loro
  * sezione (Vendite, Acquisti, Pro-forma e Impostazioni in Invoice, Preventivi nei Preventivi) o la prima pagina di
  * Clienti e di Prodotti e servizi, che escono dal menu principale. Ognuna col suo permesso di oggi.
+ *
+ * 03/12/2026 (Andrea: "dentro ad Invoice ci deve essere anche la voce Fatture, che è quella che si apre di default
+ * appena clicchi su Invoice"): Fatture è la prima voce e apre la pagina delle fatture (Da fatturare, Fatture,
+ * Ricevute…), la prima pagina di Invoice; un tocco su Invoice apre quella e nel gruppo si accende Fatture.
  */
 enum class VoceInvoice(val nome: String, val sezione: Sezione, val rotta: String?) {
+    FATTURE("Fatture", Sezione.FATTURAZIONE, null),
     VENDITE("Vendite", Sezione.FATTURAZIONE, "invoice/vendite"),
     ACQUISTI("Acquisti", Sezione.FATTURAZIONE, "invoice/acquisti"),
     PREVENTIVI("Preventivi", Sezione.PREVENTIVI, "invoice/preventivi"),
@@ -148,10 +158,13 @@ enum class VoceInvoice(val nome: String, val sezione: Sezione, val rotta: String
         /** Le voci che escono dal menu principale per stare nel gruppo. */
         val NEL_GRUPPO = setOf(Sezione.PREVENTIVI, Sezione.CLIENTI, Sezione.SERVIZI)
 
-        /** Le voci del gruppo che il ruolo vede, dalle voci accese del menu ([voci]). L'esterno non vede Invoice. */
+        /**
+         * Le voci del gruppo che il ruolo vede, dalle voci accese del menu ([voci]). L'esterno non vede Invoice. Fatture col
+         * permesso di Vendite (le fatture e i soldi).
+         */
         fun visibili(voci: Collection<Sezione>, p: Permessi, esterno: Boolean): List<VoceInvoice> = if (esterno) emptyList() else entries.filter { v ->
             when (v) {
-                VENDITE, ACQUISTI, PROFORMA, IMPOSTAZIONI -> Sezione.FATTURAZIONE in voci && p.costi
+                FATTURE, VENDITE, ACQUISTI, PROFORMA, IMPOSTAZIONI -> Sezione.FATTURAZIONE in voci && p.costi
                 else -> v.sezione in voci
             }
         }
@@ -159,14 +172,26 @@ enum class VoceInvoice(val nome: String, val sezione: Sezione, val rotta: String
         /** Il gruppo resta aperto mentre si sta in una delle sue pagine. */
         fun dentro(s: Sezione): Boolean = s == Sezione.FATTURAZIONE || s in NEL_GRUPPO
 
-        /** La voce del gruppo della pagina aperta (null = la pagina delle fatture, o fuori dal gruppo). */
+        /**
+         * La voce del gruppo della pagina aperta, dalla sezione e dalla prima pagina della sua pila (null = fuori dal
+         * gruppo). La pagina delle fatture, e quello che si apre da lì (una fattura, una ricevuta), è Fatture.
+         */
         fun attiva(s: Sezione, rotta: String?): VoceInvoice? = when {
             rotta?.startsWith("invoice/") == true -> entries.firstOrNull { it.rotta != null && rotta.startsWith(it.rotta) }
+            s == Sezione.FATTURAZIONE -> FATTURE
             s == Sezione.PREVENTIVI -> PREVENTIVI
             s == Sezione.CLIENTI -> CLIENTI
             s == Sezione.SERVIZI -> SERVIZI
             else -> null
         }
+
+        /**
+         * Le voci del menu principale, nell'ordine dell'enum ([Sezione]): con il gruppo ([conGruppo]) Preventivi, Clienti e
+         * Prodotti e servizi escono e Invoice c'è anche senza il permesso delle fatture (apre la prima voce che si vede).
+         */
+        fun vociPrincipali(voci: List<Sezione>, conGruppo: Boolean): List<Sezione> =
+            if (!conGruppo) voci.sortedBy { it.ordinal }
+            else (voci.filter { it !in NEL_GRUPPO } + listOf(Sezione.FATTURAZIONE).filter { it !in voci }).sortedBy { it.ordinal }
     }
 }
 
@@ -473,7 +498,7 @@ fun CassettoMenu(
     onCollega: (() -> Unit)? = null,
     /** 1.8.0 (invoice.md §2): le voci del gruppo Invoice che il ruolo vede (vuoto = niente gruppo, come prima). */
     vociInvoice: List<VoceInvoice> = emptyList(),
-    /** La voce del gruppo della pagina aperta (null = la pagina delle fatture, o fuori dal gruppo). */
+    /** La voce del gruppo della pagina aperta (null = fuori dal gruppo). */
     invoiceAttiva: VoceInvoice? = null,
     onInvoice: (VoceInvoice) -> Unit = {},
 ) {
@@ -483,8 +508,10 @@ fun CassettoMenu(
     val conGruppo = vociInvoice.isNotEmpty()
     // Le voci del menu principale: Preventivi, Clienti e Prodotti e servizi stanno nel gruppo; Invoice c'è se se ne vede
     // almeno una del gruppo (anche senza il permesso delle fatture).
-    val principali = if (!conGruppo) voci else (voci.filter { it !in VoceInvoice.NEL_GRUPPO } +
-        listOf(Sezione.FATTURAZIONE).filter { it !in voci }).sortedBy { it.ordinal }
+    val principali = VoceInvoice.vociPrincipali(voci, conGruppo)
+    // La voce accesa nel gruppo, se chi è entrato la vede (Fatture vuole i soldi: senza, sulla pagina delle fatture resta
+    // accesa Invoice).
+    val accesaNelGruppo = invoiceAttiva?.takeIf { it in vociInvoice }
     Column(Modifier.fillMaxSize()) {
         Row(
             Modifier.fillMaxWidth().statusBarsPadding().padding(start = 20.dp, end = 16.dp, top = 20.dp, bottom = 12.dp),
@@ -511,12 +538,12 @@ fun CassettoMenu(
                 if (s == Sezione.AMMINISTRAZIONE) Box(Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, top = 6.dp, bottom = 6.dp).height(1.dp).background(c.riga))
                 if (s == Sezione.FATTURAZIONE && conGruppo) {
                     // Invoice: la pagina delle fatture (se si vede) e il gruppo aperto; senza fatture la prima voce che si vede.
-                    VoceCassetto(s, attiva == s && invoiceAttiva == null, numeri[s] ?: 0, s.nome, Modifier.bersaglio("menu-invoice")) {
+                    VoceCassetto(s, attiva == s && accesaNelGruppo == null, numeri[s] ?: 0, s.nome, Modifier.bersaglio("menu-invoice")) {
                         gruppoAperto = true
                         if (s in voci) onVoce(s) else onInvoice(vociInvoice.first())
                     }
                     if (gruppoAperto || VoceInvoice.dentro(attiva)) Column(Modifier.padding(start = 48.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        vociInvoice.forEach { v -> VoceGruppo(v.nome, v == invoiceAttiva, Modifier.bersaglio("menu-invoice-" + v.name.lowercase())) { onInvoice(v) } }
+                        vociInvoice.forEach { v -> VoceGruppo(v.nome, v == accesaNelGruppo, Modifier.bersaglio("menu-invoice-" + v.name.lowercase())) { onInvoice(v) } }
                     }
                 } else {
                     VoceCassetto(s, s == attiva, numeri[s] ?: 0, if (s == Sezione.COLLABORATORI && esterno.isNotBlank()) "La tua scheda" else s.nome) { onVoce(s) }

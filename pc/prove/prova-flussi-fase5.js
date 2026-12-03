@@ -148,10 +148,10 @@ async function main() {
     // Dalla fase 6 fra Banche e scadenze e Documenti c'è Persone e risorse umane (l'ordine delle specifiche);
     // dalla 1.5.0 dopo Documenti c'è Modelli (i modelli dei documenti coi loro codici), poi Ticket.
     const menu = await valuta("[...document.querySelectorAll('#voci .voce')].map(v => v.dataset.nome)");
-    // Dal 30/11/2026 subito dopo Banche c'è Fiscalità (fiscalita.md).
-    assert.ok(menu.indexOf('Fiscalità') === menu.indexOf('Banche') + 1 && menu.indexOf('Documenti') > menu.indexOf('Fiscalità') && menu.indexOf('Modelli') === menu.indexOf('Documenti') + 1 && menu.indexOf('Ticket') === menu.indexOf('Modelli') + 1,
+    // Dal 03/12/2026 Fiscalità subito dopo Invoice, Banche sopra le Spese, poi Persone e Documenti.
+    assert.ok(menu.indexOf('Fiscalità') === menu.indexOf('Invoice') + 1 && menu.indexOf('Spese') === menu.indexOf('Banche') + 1 && menu.indexOf('Documenti') > menu.indexOf('Spese') && menu.indexOf('Modelli') === menu.indexOf('Documenti') + 1 && menu.indexOf('Ticket') === menu.indexOf('Modelli') + 1,
       'menu nell\'ordine delle specifiche: ' + menu.join(', '));
-    passo('Dashboard coi riquadri dei ticket; menu: Banche, Fiscalità, Documenti, Modelli, Ticket');
+    passo('Dashboard coi riquadri dei ticket; menu: Invoice, Fiscalità; Banche, Spese; Documenti, Modelli, Ticket');
 
     await vai('#ticket');
     await unGiallo('Ticket aperti');

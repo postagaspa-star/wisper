@@ -173,7 +173,9 @@ async function main() {
 
     // ------------------------------------------------------------- 1. La voce del menu e le tre parti
     const menu = await valuta("[...document.querySelectorAll('[data-visita^=nav-]')].map(x => x.dataset.visita.slice(4))");
-    assert.equal(menu[menu.indexOf('banche') + 1], 'fiscalita', 'Fiscalità sta subito dopo Banche: ' + menu.join(', '));
+    // 03/12/2026 (Andrea): Fiscalità subito dopo Invoice; Banche sopra le Spese.
+    assert.equal(menu[menu.indexOf('fatturazione') + 1], 'fiscalita', 'Fiscalità sta subito dopo Invoice: ' + menu.join(', '));
+    assert.equal(menu[menu.indexOf('banche') + 1], 'spese', 'Banche sta sopra le Spese: ' + menu.join(', '));
     await premi('[data-visita=nav-fiscalita]', 1500);
     assert.equal(await hashOra(), '#fiscalita');
     assert.equal(await titolo(), 'Spese personali', 'Fiscalità si apre sulle Spese personali');

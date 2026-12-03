@@ -2545,8 +2545,6 @@
       nuovaCommessa: h('input', { type: 'text', placeholder: 'Come la chiami tu', 'aria-label': 'Il nome della commessa nuova' }),
       cercaProgetto: h('input', { type: 'search', placeholder: 'Cerca un progetto', 'aria-label': 'Cerca un progetto' }),
       descrizione: h('textarea', { rows: 4, 'aria-label': 'Lavoro svolto', 'data-campo': 'descrizione' }),
-      spese: h('input', { type: 'text', inputmode: 'decimal', value: C.num(r.spese) ? R.numeroCampo(r.spese) : '' }),
-      noteSpese: h('input', { type: 'text', value: r.noteSpese || '' }),
       luogo: h('input', { type: 'text', value: r.luogo || '' }),
       ticket: h('input', { type: 'text', value: r.ticket || '' }),
       noteInterne: h('textarea', { rows: 2 }),
@@ -2803,8 +2801,7 @@
         const g = regoleRighe();
         const modello = RRi.proposte(clienteScelto(), g, null, attivitaBase).find(x => RRi.genereRiga(x) === 'km')
           || { idServizio: null, codice: '', nome: 'Rimborso chilometrico', unita: 'Km', prezzo: g.kmRimborsati === false ? 0 : C.num(g.euroKm), sconto: 0, aliquota: 22, attivita: attivitaBase };
-        rk = Object.assign({}, modello, { id: RRi.nuovoId(tabRighe.righe()), quantita: null, prezzoAuto: true });
-        tabRighe.aggiungi(rk);
+        rk = tabRighe.aggiungi(Object.assign({}, modello, { id: RRi.nuovoId(tabRighe.righe()), quantita: null, prezzoAuto: true }));
       }
       rigaKmAuto = null;
       righeToccate = true;
@@ -2813,7 +2810,12 @@
       disegnaKm();
     }
 
-    /** Quello che serve di rado: le spese, poi in una riga sola le aggiunte che nei rapportini veri non si usano quasi mai. */
+    /**
+     * Quello che serve di rado, in una riga sola: le aggiunte che nei rapportini veri non si usano quasi mai. 03/12/2026
+     * (Andrea: "devi rimuovere le Altre Spese sotto, le righe sono fatte apposta per comprendere anche questo tipo di
+     * spese"): niente più Spese e Di cosa; un lavoro di prima che le ha le tiene uguali (le rimanda al server e il conto
+     * le mostra), ma non si scrivono più qui.
+     */
     function disegnaAltro() {
       const ticket = S.ana.impostazioni.TICKET_ATTIVO === 'SI' || r.ticket;
       const piu = [
@@ -2822,7 +2824,6 @@
         conStrumenti && !strumentiAperti ? h('button', { type: 'button', class: 'pillola tratteggiata', onclick: () => { strumentiAperti = true; disegnaAltro(); disegnaStrumenti(); } }, '+ Strumenti usati') : null,
       ].filter(Boolean);
       aggiungi(svuota(zonaAltro), [
-        h('div', { class: 'riga-campi' }, campo('Spese', conSuffisso(v.spese, '€'), errori.spese), campo('Di cosa', v.noteSpese)),
         luogoAperto ? campo('Luogo', v.luogo) : null,
         ticket ? campo('Ticket', v.ticket) : null,
         notaAperta ? campo('Nota per te, non va al cliente', v.noteInterne) : null,
@@ -2932,8 +2933,9 @@
         descrizione: v.descrizione.value.trim(),
         // 1.8.0: ore, km e tariffa vengono dalle righe (le rifà anche il server); servono a chi legge (elenco, Mancano le ore).
         ...(() => { const k = RRi.conti(tabRighe.righe(), r.tariffa); return { oreLavoro: k.oreLavoro, oreExtra: k.oreExtra, oreViaggio: k.oreViaggio, km: k.km, tariffa: k.tariffa }; })(),
-        spese: C.num(v.spese.value),
-        noteSpese: v.noteSpese.value.trim(),
+        // 03/12/2026: le spese si scrivono come righe; quelle di un lavoro di prima restano come erano.
+        spese: C.num(r.spese),
+        noteSpese: r.noteSpese || '',
         noteInterne: v.noteInterne.value.trim(),
         // 1.8.0 (invoice.md §7): le righe con la quantità; con loro il server ignora ore, tariffa, km e indennità.
         righe: RRi.perSalvare(tabRighe.righe(), soldi()),
@@ -2999,14 +3001,10 @@
       // prezzo (anche zero); quelle senza quantità non si salvano.
       const er = tabRighe.errori();
       if (er.length) e.righe = (tabRighe.righe().length > 1 ? 'Riga ' + (er[0].indice + 1) + ': ' + er[0].frase.charAt(0).toLowerCase() + er[0].frase.slice(1) : er[0].frase);
-      const t = v.spese.value.trim();
-      if (t && C.numONull(t) === null) e.spese = 'Non è un numero';
       return e;
     }
 
     v.ricerca.addEventListener('input', () => { m.nuovoCliente = false; const pos = v.ricerca.selectionStart; disegnaPerChi(); v.ricerca.focus(); try { v.ricerca.setSelectionRange(pos, pos); } catch (e) { /* tipo search */ } });
-    v.spese.addEventListener('input', aggiornaConto);
-    v.noteSpese.addEventListener('input', aggiornaConto);
     v.descrizione.addEventListener('input', () => { if (errori.descrizione) { delete errori.descrizione; disegnaDescrizione(); v.descrizione.focus(); } ctx.cambiato(); });
 
     disegnaPerChi0();
@@ -3016,13 +3014,13 @@
     disegnaKm(); disegnaAltro(); disegnaDescrizione();
     if (conStrumenti && strumentiAperti) disegnaStrumenti();
     // 11/11/2026 (Andrea): tutti i campi nella colonna di mezzo, dai più usati nei rapportini veri a quelli che servono
-    // di rado. Il conto va nella colonna a destra. 1.8.0: Per chi, Lavoro svolto, Righe, Altro.
+    // di rado. Il conto va nella colonna a destra. 1.8.0: Per chi, Lavoro svolto, Righe dettaglio (il nome della foto, 03/12), Altro.
     const conto = soldi() ? h('div', { class: 'riassunto-lavoro' }, h('h3', null, 'Il conto'), zonaConto) : null;
     const el = h('div', { class: 'modulo modulo-lavoro' },
       r.numeroTicket || r.idTicket ? h('div', { class: 'pillole-testa' }, h('span', { class: 'pill p-grigio' }, icona('chiaveInglese', 14, 2.2), 'Ticket ' + (r.numeroTicket || ''))) : null,
       h('section', null, h('h3', null, 'Per chi'), zonaPerChi),
       h('section', { 'data-sezione': 'lavoro-svolto' }, h('h3', null, 'Lavoro svolto'), campoDescrizione),
-      h('section', { 'data-sezione': 'righe', class: 'sezione-righe' }, h('h3', null, 'Righe'), tabRighe.el, zonaErroreRighe),
+      h('section', { 'data-sezione': 'righe', class: 'sezione-righe' }, h('h3', null, 'Righe dettaglio'), tabRighe.el, zonaErroreRighe),
       h('section', null, h('h3', null, 'Altro'), zonaAltro));
     // Il conto all'inizio, senza avvisare l'editor (che non è ancora pronto).
     disegnaConto();
@@ -3034,7 +3032,7 @@
     return {
       lavoro: r, fermo: false, el, conto, leggi: leggiModulo, riassunto,
       /** Tutte le righe (anche quelle senza quantità), per "Copia il lavoro scelto". */
-      righeTutte: () => tabRighe.righe().map(x => Object.assign({}, x)),
+      righeTutte: () => tabRighe.righe().filter(x => !RRi.eVuota(x)).map(x => Object.assign({}, x)),
       valida() {
         errori = valida(leggiModulo());
         disegnaPerChi0Pulito(); disegnaAltro(); disegnaDescrizione();

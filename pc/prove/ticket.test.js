@@ -166,8 +166,8 @@ test('menu: Documenti e Ticket e assistenza dopo Banche e scadenze, solo col lor
   // Fase 6: Persone fra Banche e Documenti, Mezzi e Collaboratori esterni dopo Ticket (l'ordine delle specifiche).
   // Fase 7: WhatsApp e comunicazioni e Portale clienti fra Mezzi e Collaboratori esterni.
   // Fase 8: Integrazioni fra Collaboratori esterni e Amministrazione.
-  // 30/11/2026 (fiscalita.md): Fiscalità fra Banche e Persone.
-  assert.deepEqual(R.vociMenu(E.permessiDi('titolare')).map(v => v.modulo).slice(-12), ['banche', 'fiscalita', 'persone', 'documenti', 'modelli', 'ticket', 'mezzi', 'comunicazioni', 'portale', 'collaboratori', 'integrazioni', 'amministrazione']);
+  // 03/12/2026: Banche sopra le Spese, poi Persone (Fiscalità è salita dopo Invoice).
+  assert.deepEqual(R.vociMenu(E.permessiDi('titolare')).map(v => v.modulo).slice(-12), ['banche', 'spese', 'persone', 'documenti', 'modelli', 'ticket', 'mezzi', 'comunicazioni', 'portale', 'collaboratori', 'integrazioni', 'amministrazione']);
   const nomi = R.vociMenu(E.permessiDi('titolare')).map(v => v.nome);
   assert.ok(nomi.indexOf('Documenti') === nomi.indexOf('Persone e risorse umane') + 1);
   // 1.5.0 (modelli.md): fra Documenti e Ticket ci sono i Modelli dei documenti.

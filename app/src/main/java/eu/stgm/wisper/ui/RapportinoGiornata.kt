@@ -326,12 +326,11 @@ fun SchermataGiornata(
         }
         // 1.4.0 (servizi.md §2): l'indennità aperta copre tutta la pagina finché non si chiude o si salva.
         scelto?.let { m -> m.indennitaAperta?.let { a -> key(a) { SchermataIndennita(dati, m, a) } } }
-        // 1.8.0 (invoice.md §1.1): la riga aperta, e il servizio nuovo da "Inserisci articolo", coprono tutta la pagina.
+        // 1.8.0 (invoice.md §1.1): la riga aperta copre tutta la pagina (dal 03/12/2026 anche il servizio nuovo nasce da lì).
         scelto?.let { m ->
             val regole = ana.regoleDi(ana.cliente(m.idCliente, if (m.idCliente.isBlank()) m.cliente else ""), ana.commessa(m.idCommessa))
             val attivita = eu.stgm.wisper.rapportino.Righe.attivitaDa(ana.impostazioni)
             m.rigaAperta?.let { a -> key(a) { SchermataRiga(dati, m, a, regole, attivita) } }
-            if (m.servizioNuovo) ServizioNuovoNelLavoro(dati, m, regole, attivita.firstOrNull()?.codice.orEmpty(), onChiudi = { m.servizioNuovo = false })
         }
     }
 

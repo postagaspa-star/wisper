@@ -301,12 +301,16 @@ internal fun ColumnScope.LavoroNellaPagina(
                 Modifier.vaiAllErrore(stato, "descrizione").bersaglio("lavoro-svolto"), segnaposto = "Cosa hai fatto", righe = 4,
                 errore = stato.errori["descrizione"],
             )
-            TitoloGruppo("Righe")
+            // 03/12/2026 (Andrea): "non si devono chiamare Righe ma Righe dettaglio" (come nella foto di FlexInvoice).
+            TitoloGruppo("Righe dettaglio")
             RigheDelLavoro(stato, regole, costi, kmProposte, attivitaBase)
 
             // ---------------------------------------------------------- Altro
+            // 03/12/2026 (Andrea: "devi rimuovere le Altre Spese sotto, le righe sono fatte a posta per comprendere anche
+            // questo tipo di spese"): niente più Importo e Di cosa; restano gli scontrini. Le spese di un lavoro di prima
+            // restano nel lavoro così come sono (e nel conto).
             TitoloGruppo("Altro")
-            SpeseDelLavoro(stato, vista, dati, onScatta = { scatta() }, onGalleria = { dallaGalleria() })
+            SpeseDelLavoro(stato, vista, dati, onScatta = { scatta() }, onGalleria = { dallaGalleria() }, conRighe = true)
             AltroDelLavoro(stato, ana.ticketAttivo, dati, conRighe = true)
         } else {
             // ---------------------------------------------------------- Il lavoro (un lavoro di prima, senza righe)
@@ -335,14 +339,6 @@ internal fun ColumnScope.LavoroNellaPagina(
             ContoDelLavoro(r, conto, regole)
         }
     }
-
-    // "Inserisci articolo": la scelta da Prodotti e servizi; "Nuovo" apre la scheda di un servizio nuovo sopra la pagina.
-    if (stato.articoliAperti) FoglioArticoli(
-        dati, costi,
-        onScelto = { v -> stato.inserisci(Righe.daServizio(v, Righe.idNuovo(stato.righe.orEmpty()), attivitaBase, regole)) },
-        onNuovo = if (perm.modificaServizi && !dati.esempio) ({ stato.articoliAperti = false; stato.servizioNuovo = true }) else null,
-        onChiudi = { stato.articoliAperti = false },
-    )
 
     if (chiediTogli) {
         FoglioConferma(
@@ -553,18 +549,21 @@ private fun ViaggioEdExtra(stato: ModuloStato, regole: eu.stgm.wisper.rapportino
     }
 }
 
-/** Le spese: importo e di cosa, gli scontrini fotografati o presi dalla galleria. */
+/**
+ * Le spese: importo e di cosa, gli scontrini fotografati o presi dalla galleria. Con le righe ([conRighe], dal 03/12/2026)
+ * solo gli scontrini: le spese sono righe.
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun SpeseDelLavoro(stato: ModuloStato, vista: Vista?, dati: Dati, onScatta: () -> Unit, onGalleria: () -> Unit) {
+private fun SpeseDelLavoro(stato: ModuloStato, vista: Vista?, dati: Dati, onScatta: () -> Unit, onGalleria: () -> Unit, conRighe: Boolean = false) {
     val c = W.colori
     val ctx = LocalContext.current
     val remote = stato.base.foto
     val inAttesa = vista?.fotoInAttesa.orEmpty()
     val nessuna = remote.isEmpty() && inAttesa.isEmpty() && stato.fotoNuove.isEmpty()
     Scheda(Modifier.vaiAllErrore(stato, "spese")) {
-        Text("Spese", style = Testi.titoloSezione, color = c.testo)
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(if (conRighe) "Scontrini" else "Spese", style = Testi.titoloSezione, color = c.testo)
+        if (!conRighe) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             CampoTesto(
                 stato.spese, { t -> if (t.all { it.isDigit() || it == ',' || it == '.' }) { stato.spese = t; stato.errori = stato.errori - "spese" } },
                 "Importo", Modifier.weight(1f), segnaposto = "0", tastiera = KeyboardType.Decimal, suffisso = "€", errore = stato.errori["spese"],
@@ -606,7 +605,7 @@ private fun ColumnScope.AltroDelLavoro(stato: ModuloStato, ticketAttivo: Boolean
     if (ticketAttivo || stato.ticket.isNotBlank()) CampoTesto(stato.ticket, { stato.ticket = it }, "Ticket")
     if (stato.notaAperta) CampoTesto(stato.noteInterne, { stato.noteInterne = it }, "Nota per te, non va al cliente", righe = 2)
     if (conMezzi && stato.strumentiAperti) StrumentiUsati(stato, dati)
-    // 1.8.0: con le righe le ore extra e le indennità sono righe (Nuova riga, Inserisci articolo).
+    // 1.8.0: con le righe le ore extra e le indennità sono righe (dal 03/12/2026 anche le spese).
     if (conRighe) {
         val chiusi = listOfNotNull(
             if (!stato.luogoAperto) "+ Luogo" to { stato.luogoAperto = true } else null,
@@ -663,7 +662,8 @@ private fun ContoDelLavoro(r: eu.stgm.wisper.rapportino.Rapportino, conto: eu.st
 
 /**
  * Il conto di un lavoro con le righe (1.8.0): le ore e i km come prima (dalle righe di quel genere), poi le altre righe
- * ("Indennità" se sono tutte indennità, se no "Altre righe", invoice.md §1.7) e le spese.
+ * ("Indennità" se sono tutte indennità, se no "Altre righe", invoice.md §1.7) e le spese. Dal 03/12/2026 le spese sono
+ * righe: la riga "Spese" c'è solo per un lavoro di prima che le ha.
  */
 @Composable
 private fun RigheDelConto(r: eu.stgm.wisper.rapportino.Rapportino, conto: eu.stgm.wisper.rapportino.Conto) {
@@ -671,7 +671,7 @@ private fun RigheDelConto(r: eu.stgm.wisper.rapportino.Rapportino, conto: eu.stg
     if (r.oreTotali > 0 || conto.compensoOre > 0) RigaConto("Ore · ${Numeri.ore(r.oreTotali)}", Numeri.euro(conto.compensoOre))
     if (r.km > 0 || conto.rimborsoKm > 0) RigaConto("Km · ${Numeri.scrivi(r.km)}", Numeri.euro(conto.rimborsoKm))
     if (l.any { it.genere == Righe.ALTRO }) RigaConto(if (Righe.soloIndennita(l)) "Indennità" else "Altre righe", Numeri.euro(conto.indennita))
-    RigaConto("Spese", Numeri.euro(r.spese))
+    if (r.spese != 0.0) RigaConto("Spese", Numeri.euro(r.spese))
 }
 
 /** Dopo Salva rapportino con qualcosa che manca: la pagina scorre fino al primo campo con l'errore. */
@@ -998,7 +998,13 @@ private fun ColumnScope.PassoRiepilogo(
         val scontrini = stato.base.foto.size + (vista?.fotoInAttesa?.size ?: 0) + stato.fotoNuove.size
         RigaRiepilogo(
             r.descrizione.ifBlank { "Manca il lavoro svolto" },
-            if (r.spese > 0 || scontrini > 0) "Spese ${Numeri.euro(r.spese)}" + (if (scontrini > 0) " · $scontrini " + (if (scontrini == 1) "scontrino" else "scontrini") else "") else "Nessuna spesa",
+            when {
+                r.spese > 0 || (scontrini > 0 && r.righe == null) -> "Spese ${Numeri.euro(r.spese)}" + (if (scontrini > 0) " · $scontrini " + (if (scontrini == 1) "scontrino" else "scontrini") else "")
+                // 03/12/2026: con le righe le spese sono righe; qui restano gli scontrini.
+                scontrini > 0 -> "$scontrini " + if (scontrini == 1) "scontrino" else "scontrini"
+                r.righe != null -> "Lavoro svolto"
+                else -> "Nessuna spesa"
+            },
             bloccato,
         ) { onCambia(3) }
         if (r.luogo.isNotBlank()) {

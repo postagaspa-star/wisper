@@ -133,3 +133,38 @@ test('spostare una riga con la maniglia, l\'id nuovo, la riga in breve, le attiv
   assert.deepEqual(RR.attivitaDa([{ codice: '71.12.10' }]), [{ codice: '71.12.10', descrizione: '' }]);
   assert.deepEqual(RR.attivitaDa('rotto'), []);
 });
+
+test('03/12/2026: tre righe pronte, le vuote non si salvano e non danno errori', () => {
+  const tre = RR.conRighePronte([], '71.12.10');
+  assert.equal(tre.length, RR.RIGHE_PRONTE);
+  assert.equal(RR.RIGHE_PRONTE, 3);
+  assert.deepEqual(tre.map(x => x.id), ['r1', 'r2', 'r3']);
+  assert.ok(tre.every(RR.eVuota));
+  assert.equal(tre[0].attivita, '71.12.10');
+  const solite = [{ id: 'r1', codice: 'ORE', nome: 'Ore di lavoro', quantita: null, unita: 'Ore', prezzo: 45 }];
+  const l = RR.conRighePronte(solite, '');
+  assert.equal(l.length, 3, 'le righe solite riempiono le prime, poi vuote fino a tre');
+  assert.equal(l[0], solite[0]);
+  assert.deepEqual(l.slice(1).map(x => x.id), ['r2', 'r3']);
+  assert.equal(RR.conRighePronte([1, 2, 3, 4].map(n => ({ id: 'r' + n, nome: 'x' })), '').length, 4, 'più di tre restano tutte');
+  assert.ok(!RR.eVuota({ codice: 'A' }) && !RR.eVuota({ nome: 'Ore' }) && !RR.eVuota({ quantita: 2 }));
+  assert.deepEqual(RR.errori(l, true), []);
+  assert.deepEqual(RR.perSalvare(l, true), [], 'senza quantità niente si salva');
+});
+
+test('03/12/2026: il codice scritto nella riga è il servizio (senza badare a maiuscole e spazi)', () => {
+  const servizi = [
+    { id: 4, codice: 'SOP-01', nome: 'Sopralluogo', unita: 'Nr', prezzo: 80, aliquotaIva: 22 },
+    { id: 5, codice: 'ORE 2', nome: 'Assistenza a ore', modo: 'ore', prezzo: 45 },
+    { id: 6, codice: 'VEC', nome: 'Servizio vecchio', attivo: false },
+  ];
+  assert.equal(RR.servizioDalCodice(servizi, 'sop-01').id, 4);
+  assert.equal(RR.servizioDalCodice(servizi, '  SOP-01 ').id, 4);
+  assert.equal(RR.servizioDalCodice(servizi, 'ore2').id, 5);
+  assert.equal(RR.servizioDalCodice(servizi, 'SOP'), null, 'solo il codice intero');
+  assert.equal(RR.servizioDalCodice(servizi, 'VEC'), null, 'un servizio archiviato no');
+  assert.equal(RR.servizioDalCodice(servizi, ''), null);
+  const r = RR.daServizio(RR.servizioDalCodice(servizi, 'sop-01'), { id: 'r2', quantita: 2, sconto: 10, attivita: 'A' });
+  assert.deepEqual([r.id, r.idServizio, r.codice, r.nome, r.unita, r.prezzo, r.aliquota, r.quantita, r.sconto, r.attivita],
+    ['r2', 4, 'SOP-01', 'Sopralluogo', 'Nr', 80, 22, 2, 10, 'A'], 'la quantità e lo sconto della riga restano');
+});

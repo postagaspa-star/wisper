@@ -337,7 +337,51 @@ object Righe {
         return out
     }
 
-    /** Una riga nuova da un servizio scelto in Prodotti e servizi ("Inserisci articolo"), quantità 1. */
+    /**
+     * 03/12/2026 (Andrea: "prima di tutto ci devono già essere tre righe pronte"): un lavoro che si può cambiare mostra
+     * sempre almeno tre righe. Le righe che ha (anche quelle proposte, senza quantità) riempiono le prime, poi righe
+     * vuote fino a tre. Le righe vuote non sono nel lavoro: si vedono e basta, e una toccata si apre come una riga nuova.
+     */
+    const val RIGHE_PRONTE = 3
+
+    /** Quante righe vuote mostrare sotto quelle del lavoro: fino a [RIGHE_PRONTE] in tutto. */
+    fun vuoteDaMostrare(righe: List<RigaLavoro>?): Int = (RIGHE_PRONTE - righe.orEmpty().size).coerceAtLeast(0)
+
+    /**
+     * Una riga lasciata vuota: senza codice, senza nome e senza quantità. Non entra nel lavoro, non si salva e non dà
+     * errori (03/12/2026, le tre righe pronte).
+     */
+    fun vuota(r: RigaLavoro): Boolean = r.codice.isBlank() && r.nome.isBlank() && r.quantita == null
+
+    private val SPAZI = Regex("\\s+")
+
+    /** Il codice com'è per confrontarlo: senza spazi (nemmeno in mezzo) e in maiuscolo (" ass h " = "ASSH"). */
+    fun chiaveCodice(codice: String?): String = codice.orEmpty().replace(SPAZI, "").uppercase(Locale.ROOT)
+
+    /**
+     * 03/12/2026 (Andrea: "il tasto Inserisci Articolo non deve esistere"): il servizio di una riga si sceglie dalla riga.
+     * Se nel Codice si scrive il codice di un servizio attivo di Prodotti e servizi (senza badare a maiuscole e spazi), la
+     * riga prende quel servizio: il primo attivo con quel codice, nell'ordine del listino. Codice vuoto o nessun servizio:
+     * null. La stessa regola è in pc/ui/regole-righe.js.
+     */
+    fun servizioDelCodice(codice: String?, listino: List<VoceListino>): VoceListino? {
+        val k = chiaveCodice(codice)
+        if (k.isEmpty()) return null
+        return listino.firstOrNull { it.attivo && chiaveCodice(it.codice) == k }
+    }
+
+    /**
+     * La riga dopo aver scritto [codice] nel suo campo: con il codice di un servizio attivo, diverso da quello che la riga
+     * ha già, prende quel servizio come dalla scelta in Prodotti e servizi ([conServizio]: codice, nome, unità, prezzo e
+     * IVA; la quantità resta); altrimenti cambia solo il codice, come scritto.
+     */
+    fun conCodice(r: RigaLavoro, codice: String, listino: List<VoceListino>, regole: Regole?): RigaLavoro {
+        val v = servizioDelCodice(codice, listino) ?: return r.copy(codice = codice)
+        if (r.idServizio.isNotBlank() && v.id == r.idServizio) return r.copy(codice = codice)
+        return conServizio(r, v, regole)
+    }
+
+    /** Una riga nuova da un servizio scelto in Prodotti e servizi, quantità 1. */
     fun daServizio(v: VoceListino, id: String, attivitaBase: String, regole: Regole?): RigaLavoro {
         val r = RigaLavoro(
             id = id, idServizio = v.id, codice = v.codice, nome = v.nome, quantita = 1.0, unita = Servizi.unitaDi(v).ifBlank { "Nr" },
@@ -346,7 +390,10 @@ object Righe {
         return prezzoImposto(r.genere, regole)?.let { r.copy(prezzo = it) } ?: r
     }
 
-    /** Il servizio scelto con la lente su una riga che c'è già: codice, nome, unità, prezzo e IVA dal servizio, la quantità resta. */
+    /**
+     * Il servizio scelto su una riga che c'è già (dalla scelta in Prodotti e servizi, o col suo codice: [conCodice]):
+     * codice, nome, unità, prezzo e IVA dal servizio, la quantità resta.
+     */
     fun conServizio(r: RigaLavoro, v: VoceListino, regole: Regole?): RigaLavoro {
         val n = r.copy(idServizio = v.id, codice = v.codice, nome = v.nome, unita = Servizi.unitaDi(v).ifBlank { r.unita }, prezzo = v.prezzo ?: r.prezzo, aliquota = v.aliquotaIva)
         return prezzoImposto(n.genere, regole)?.let { n.copy(prezzo = it, sconto = 0.0) } ?: n

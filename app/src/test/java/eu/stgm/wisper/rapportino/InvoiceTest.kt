@@ -169,10 +169,14 @@ class InvoiceTest {
     fun `il titolare vede tutte le voci di Invoice, nell'ordine dell'accordo`() {
         val tutte = Sezione.entries.toSet()
         val v = VoceInvoice.visibili(tutte, Permessi.TUTTO, esterno = false)
+        // 03/12/2026 (Andrea): Fatture è la prima voce, la pagina che si apre toccando Invoice.
         assertEquals(
-            listOf("Vendite", "Acquisti", "Preventivi", "Parcelle pro-forma", "Clienti e fornitori", "Prodotti e servizi", "Impostazioni"),
+            listOf("Fatture", "Vendite", "Acquisti", "Preventivi", "Parcelle pro-forma", "Clienti e fornitori", "Prodotti e servizi", "Impostazioni"),
             v.map { it.nome },
         )
+        // Fatture apre la prima pagina di Invoice (nessuna rotta: la pila vuota della sezione).
+        assertNull(VoceInvoice.FATTURE.rottaPer(Permessi.TUTTO))
+        assertEquals(Sezione.FATTURAZIONE, VoceInvoice.FATTURE.sezione)
         assertEquals("invoice/preventivi", VoceInvoice.PREVENTIVI.rottaPer(Permessi.TUTTO))
         assertEquals("Invoice", Sezione.FATTURAZIONE.nome)
         assertEquals("Prodotti e servizi", Sezione.SERVIZI.nome)
@@ -188,8 +192,13 @@ class InvoiceTest {
         assertEquals(listOf(VoceInvoice.PREVENTIVI, VoceInvoice.CLIENTI), VoceInvoice.visibili(voci, p, esterno = false))
         // Senza i soldi i Preventivi di Invoice (riepilogo coi totali) diventano la pagina dei preventivi di sempre.
         assertNull(VoceInvoice.PREVENTIVI.rottaPer(p))
-        // Con fatturazione ma senza la voce accesa (funzione spenta) niente Vendite.
-        assertTrue(VoceInvoice.visibili(voci - Sezione.PREVENTIVI, Permessi.TUTTO, esterno = false).none { it == VoceInvoice.VENDITE || it == VoceInvoice.PREVENTIVI })
+        // Con fatturazione ma senza la voce accesa (funzione spenta) niente Fatture né Vendite.
+        assertTrue(VoceInvoice.visibili(voci - Sezione.PREVENTIVI, Permessi.TUTTO, esterno = false).none { it == VoceInvoice.FATTURE || it == VoceInvoice.VENDITE || it == VoceInvoice.PREVENTIVI })
+        // Fatture vuole il permesso di Vendite: le fatture e i soldi. Senza i soldi niente Fatture (la pagina si apre da Invoice).
+        val senzaSoldi = permessi(Moduli.FATTURAZIONE to 2, Moduli.CLIENTI to 1)
+        val conFatture = setOf(Sezione.FATTURAZIONE, Sezione.CLIENTI)
+        assertEquals(listOf(VoceInvoice.CLIENTI), VoceInvoice.visibili(conFatture, senzaSoldi, esterno = false))
+        assertEquals(VoceInvoice.FATTURE, VoceInvoice.visibili(conFatture, Permessi.TUTTO, esterno = false).first())
         // L'esterno non vede Invoice.
         assertTrue(VoceInvoice.visibili(Sezione.entries.toSet(), Permessi.TUTTO, esterno = true).isEmpty())
     }
@@ -201,9 +210,36 @@ class InvoiceTest {
         assertEquals(VoceInvoice.PREVENTIVI, VoceInvoice.attiva(Sezione.PREVENTIVI, "invoice/preventivi"))
         assertEquals(VoceInvoice.PREVENTIVI, VoceInvoice.attiva(Sezione.PREVENTIVI, null))
         assertEquals(VoceInvoice.CLIENTI, VoceInvoice.attiva(Sezione.CLIENTI, "cliente/C1"))
-        assertNull(VoceInvoice.attiva(Sezione.FATTURAZIONE, null))
-        assertNull(VoceInvoice.attiva(Sezione.FATTURAZIONE, "fattura/12"))
+        // 03/12/2026: la pagina delle fatture (aperta toccando Invoice o Fatture), e una fattura aperta da lì, è Fatture.
+        assertEquals(VoceInvoice.FATTURE, VoceInvoice.attiva(Sezione.FATTURAZIONE, null))
+        assertEquals(VoceInvoice.FATTURE, VoceInvoice.attiva(Sezione.FATTURAZIONE, "fattura/12"))
+        assertEquals(VoceInvoice.ACQUISTI, VoceInvoice.attiva(Sezione.FATTURAZIONE, "invoice/acquisti"))
+        assertNull(VoceInvoice.attiva(Sezione.BANCHE, null))
         assertTrue(VoceInvoice.dentro(Sezione.SERVIZI))
         assertFalse(VoceInvoice.dentro(Sezione.BANCHE))
+    }
+
+    @Test
+    fun `l'ordine del menu laterale, con Invoice terza e Fiscalita quarta`() {
+        // 03/12/2026 (Andrea: "Invoice deve essere al terzo posto, mentre fiscalità al quarto, e le banche sopra le spese";
+        // Casa non conta).
+        val tutte = Sezione.entries.toList()
+        assertEquals(
+            listOf(
+                "Casa", "Commesse", "Progetti", "Invoice", "Fiscalità", "Calendario", "Rapportini", "Banche", "Spese", "Persone",
+                "Documenti", "Modelli", "Ticket", "Mezzi", "WhatsApp", "Portale clienti", "Collaboratori", "Integrazioni", "Impostazioni",
+            ),
+            VoceInvoice.vociPrincipali(tutte, conGruppo = true).map { it.nome },
+        )
+        // Invoice c'è anche senza il permesso delle fatture, se si vede una voce del gruppo (qui i Preventivi).
+        assertEquals(
+            listOf(Sezione.COMMESSE, Sezione.FATTURAZIONE, Sezione.RAPPORTINI, Sezione.BANCHE, Sezione.SPESE),
+            VoceInvoice.vociPrincipali(listOf(Sezione.COMMESSE, Sezione.PREVENTIVI, Sezione.RAPPORTINI, Sezione.BANCHE, Sezione.SPESE), conGruppo = true),
+        )
+        // Senza gruppo (l'esterno) le voci restano quelle che vede, nello stesso ordine.
+        assertEquals(
+            listOf(Sezione.CLIENTI, Sezione.RAPPORTINI, Sezione.COLLABORATORI),
+            VoceInvoice.vociPrincipali(listOf(Sezione.COLLABORATORI, Sezione.RAPPORTINI, Sezione.CLIENTI), conGruppo = false),
+        )
     }
 }

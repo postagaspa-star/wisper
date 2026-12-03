@@ -82,8 +82,8 @@ class Visita {
 
     val passi = listOf(
         // 09/11/2026 (fai.md §5): la casa nuova. La settimana è passata in cima ai Rapportini.
-        // 1.8.0: fatture, preventivi e clienti stanno sotto Invoice.
-        Passo("menu", "Il menu", "Commesse, rapportini, spese, Invoice con fatture, preventivi e clienti, e il resto: tocca Menu, o scorri dal bordo sinistro.", false, "dashboard"),
+        // 1.8.0: fatture, preventivi e clienti stanno sotto Invoice (dal 03/12/2026 Invoice è la terza voce, dopo i Progetti).
+        Passo("menu", "Il menu", "Commesse, progetti, Invoice con fatture, preventivi e clienti, rapportini e il resto: tocca Menu, o scorri dal bordo sinistro.", false, "dashboard"),
         Passo("cosa-fare", "La casa", "Sulla scheda gialla c'è la cosa più importante di adesso.", false, "dashboard"),
         Passo("altre", "Da sistemare", "Le prossime cose da fare: il resto e i numeri sono in Vedi tutto.", false, "dashboard"),
         Passo("scrivi", "Cosa vuoi fare?", "Le cose che fai più spesso, a un tocco. Tocca Scrivi un rapportino.", true, "dashboard"),
@@ -92,7 +92,9 @@ class Visita {
         Passo("ore-6", "Le ore", "Le ore sono una riga del lavoro: tocca 6 h, o tocca la riga per cambiarla.", true, "rapportino"),
         // 12/11/2026: i km li scrive Wisper da soli (l'ultima volta qui o la strada dallo studio); la pillola li conferma.
         Passo("km-ultimi", "I chilometri", "Wisper scrive da solo nella riga dei km quelli dell'ultima volta qui. Tocca la pillola per confermarli.", true, "rapportino"),
-        Passo("inserisci-articolo", "Le altre righe", "Un'indennità, un materiale, un servizio: Inserisci articolo lo prende da Prodotti e servizi, Nuova riga lo scrivi tu.", false, "rapportino"),
+        // 03/12/2026 (Andrea): niente più Inserisci articolo, tre righe sempre pronte, le spese sono righe. Il passo è sulla
+        // prima riga vuota (o su Nuova riga, se le righe sono già tre).
+        Passo("riga-vuota", "Le altre righe", "Un'indennità, un materiale, una spesa: scrivili in una riga. Col codice di un servizio la riga si riempie da sola.", false, "rapportino"),
         Passo("totale", "Il conto", "Il totale si aggiorna mentre scrivi.", false, "rapportino"),
         Passo("scontrino", "Gli scontrini", "Fotografa lo scontrino subito, o aggiungilo dopo.", false, "rapportino"),
         // 11/11/2026: una pagina sola, niente piu' Avanti e Aggiungi al rapportino. Il rapportino del giorno può avere più lavori.

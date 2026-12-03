@@ -174,11 +174,8 @@ class ModuloStato(
     /** La riga aperta nella sua schermata (sopra la pagina del rapportino), o null. */
     var rigaAperta by mutableStateOf<RigaAperta?>(null)
 
-    /** "Inserisci articolo": la scelta da Prodotti e servizi è aperta. */
-    var articoliAperti by mutableStateOf(false)
-
-    /** "Nuovo" da Inserisci articolo: la scheda di un servizio nuovo è aperta sopra la pagina. */
-    var servizioNuovo by mutableStateOf(false)
+    // 03/12/2026 (Andrea: "il tasto Inserisci Articolo non deve esistere"): niente più la scelta da Prodotti e servizi
+    // sotto le righe; il servizio si sceglie dentro la riga (la scelta, o il codice scritto: Righe.conCodice).
 
     /**
      * Le regole del cliente scelto (con la tariffa fissa i prezzi di ore, extra, viaggio e km sono imposti, §1.4). Le mette
@@ -211,16 +208,27 @@ class ModuloStato(
         rigaAperta = RigaAperta(nuova = true, riga = RigaLavoro(id = Righe.idNuovo(l), quantita = 1.0, unita = "Nr", attivita = attivitaBase))
     }
 
+    /**
+     * 03/12/2026: una delle righe vuote pronte (fino a tre, [Righe.vuoteDaMostrare]) toccata: si apre come una riga nuova,
+     * con tutti i campi vuoti (anche la quantità). Lasciata vuota non entra nel lavoro ([mettiRiga]).
+     */
+    fun apriRigaVuota(attivitaBase: String) {
+        val l = righe.orEmpty()
+        rigaAperta = RigaAperta(nuova = true, riga = RigaLavoro(id = Righe.idNuovo(l), quantita = null, unita = "Nr", attivita = attivitaBase))
+    }
+
     /** Una riga toccata: la sua schermata, coi campi com'erano. */
     fun apriRiga(id: String) {
         righe?.firstOrNull { it.id == id }?.let { rigaAperta = RigaAperta(nuova = false, riga = it) }
     }
 
-    /** La riga fatta o cambiata nella sua schermata: al suo posto, o in fondo se è nuova. */
+    /** La riga fatta o cambiata nella sua schermata: al suo posto, o in fondo se è nuova (se non è rimasta vuota). */
     fun mettiRiga(r: RigaLavoro) {
         val prima = righe.orEmpty()
         val l = prima.toMutableList()
         val i = l.indexOfFirst { it.id == r.id }
+        // Una riga vuota aperta e chiusa senza scriverci niente: il lavoro resta com'era.
+        if (i < 0 && Righe.vuota(r)) { rigaAperta = null; return }
         // La quantità dei km scritta a mano: Wisper non la riscrive più.
         if (i >= 0 && r.genere == Righe.KM && prima[i].quantita != r.quantita) kmAuto = null
         if (i >= 0) l[i] = r else l.add(r)
@@ -234,10 +242,9 @@ class ModuloStato(
         rigaAperta = null
     }
 
-    /** "Inserisci articolo": una riga nuova dal servizio scelto, in fondo. */
+    /** Una riga nuova già fatta (un servizio), in fondo. */
     fun inserisci(r: RigaLavoro) {
         cambiaRighe(righe.orEmpty() + r)
-        articoliAperti = false
     }
 
     /** Le ore della prima riga di ore a un tocco (4, 6, 8 h). */
@@ -418,9 +425,9 @@ class ModuloStato(
         }
         if (descrizione.isBlank()) e["descrizione"] = "Scrivi che lavoro hai fatto"
         // 1.8.0 (§1.1): con le righe i controlli sono riga per riga (quelle senza quantità non si salvano e non contano).
+        // Dal 03/12/2026 le spese sono righe: il campo non c'è più (quelle di un lavoro di prima restano com'erano).
         righe?.let { l ->
             erroreRighe(l, regole, chiediTariffa)?.let { e["righe"] = it }
-            if (spese.isNotBlank() && Numeri.leggi(spese) == null) e["spese"] = "Non è un numero"
             errori = e
             return e.isEmpty()
         }

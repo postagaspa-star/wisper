@@ -5,8 +5,10 @@
  * Una tabella con le colonne della foto: a sinistra il cestino e la maniglia per spostare la riga; Codice, Prodotto o
  * servizio (con la lente, che sceglie il servizio della riga, e la matita, che apre la riga intera in una finestra),
  * Q.tà, Um, Unitario, Sconto %, Tot. IE, Aliquota, Tot. IC, Attività (solo se lo studio ne ha più di una). Sotto:
- * Nuova riga, Inserisci articolo (da Prodotti e servizi, con la ricerca e "Nuovo"), e i totali Tot. IE e Tot. IC.
- * Chi non vede i soldi vede codice, nome, quantità e unità.
+ * Nuova riga e i totali Tot. IE e Tot. IC. Chi non vede i soldi vede codice, nome, quantità e unità.
+ *
+ * 03/12/2026 (Andrea: "ci devono già essere tre righe pronte"; "il tasto Inserisci Articolo non deve esistere"): sempre
+ * almeno tre righe, le vuote in fondo; il servizio si sceglie dalla riga, con la lente o scrivendo il suo codice.
  *
  * I conti sono quelli di regole-righe.js (gli stessi del server e del telefono, casi in server/prove/casi-righe.json).
  */
@@ -53,7 +55,6 @@
       const el = h('div', { class: 'righe-lavoro', 'data-zona': 'righe' }, zonaTab,
         h('div', { class: 'piede-righe' },
           h('button', { type: 'button', class: 'btn', 'data-azione': 'nuova-riga', onclick: () => nuovaRiga() }, icona('piu', 18, 2.6), 'Nuova riga'),
-          h('button', { type: 'button', class: 'btn', 'data-azione': 'inserisci-articolo', onclick: () => inserisciArticolo() }, icona('libro', 18, 2.2), 'Inserisci articolo'),
           h('span', { class: 'spazio' }),
           soldi ? h('span', { class: 'totali-righe' }, h('span', null, 'Tot. IE ', totIE), h('span', null, 'Tot. IC ', totIC)) : null),
         zonaSotto);
@@ -75,27 +76,28 @@
       function intestazione() {
         return h('thead', null, h('tr', null,
           h('th', { class: 'azioni', 'aria-label': 'Togli o sposta' }),
-          h('th', null, 'Codice'),
+          h('th', { class: 'c-codice' }, 'Codice'),
           h('th', { class: 'nome' }, 'Prodotto o servizio'),
-          h('th', { class: 'n' }, 'Q.tà'),
-          h('th', null, 'Um'),
-          soldi ? h('th', { class: 'n' }, 'Unitario €') : null,
-          soldi ? h('th', { class: 'n' }, 'Sconto %') : null,
-          soldi ? h('th', { class: 'n' }, 'Tot. IE €') : null,
-          soldi ? h('th', null, 'IVA') : null,
-          soldi ? h('th', { class: 'n' }, 'Tot. IC €') : null,
+          h('th', { class: 'n c-qta' }, 'Q.tà'),
+          h('th', { class: 'c-um' }, 'Um'),
+          soldi ? h('th', { class: 'n c-prezzo' }, 'Unitario €') : null,
+          soldi ? h('th', { class: 'n c-sconto' }, 'Sconto %') : null,
+          soldi ? h('th', { class: 'n c-ie' }, 'Tot. IE €') : null,
+          soldi ? h('th', { class: 'c-iva' }, 'IVA') : null,
+          soldi ? h('th', { class: 'n ic c-ic' }, 'Tot. IC €') : null,
           conAttivita ? h('th', { class: 'att' }, 'Attività') : null));
       }
 
       function ridisegna() {
+        righe = RR.conRighePronte(righe, base);
         righe.forEach(applicaImposto);
-        if (!righe.length) {
-          aggiungi(svuota(zonaTab), [h('p', { class: 'vuoto sinistra' }, 'Nessuna riga: aggiungine una, o un articolo da Prodotti e servizi.')]);
-        } else {
-          aggiungi(svuota(zonaTab), [h('table', { class: 'righe' + (soldi ? ' con-soldi' : '') }, intestazione(), h('tbody', null, righe.map(rigaTabella)))]);
-        }
+        aggiungi(svuota(zonaTab), [h('table', { class: 'righe' + (soldi ? ' con-soldi' : '') }, intestazione(), h('tbody', null, righe.map(rigaTabella)))]);
         aggiornaTotali();
       }
+
+      // I servizi attivi, per riconoscere il codice scritto in una riga.
+      let servizi = [];
+      if (W.Servizi && W.Servizi.attivi) Promise.resolve(W.Servizi.attivi()).then(l => { servizi = l || []; }).catch(() => { /* senza listino il codice resta scritto */ });
 
       function sbagliato(i, c) { return sbagliate.some(e => e.indice === i && e.campo === c); }
 
@@ -133,6 +135,14 @@
           if (v !== null && !isNaN(v)) x.value = x === prezzo && prezzoTesto(v) !== null ? prezzoTesto(v) : num(v);
         }));
         const codice = input(r, i, 'codice', { class: 'cod-riga', 'aria-label': 'Codice, riga ' + (i + 1) }, t => { r.codice = t; toccata(r, 'codice'); cambiato(); });
+        // Il codice di un servizio scritto nella riga la riempie (nome, unità, prezzo, IVA); la quantità resta.
+        const dalCodice = () => {
+          const sv = RR.servizioDalCodice(servizi, codice.value);
+          if (!sv || (righe[i] === r && String(sv.id) === String(r.idServizio))) return;
+          usaServizio(i, sv);
+        };
+        codice.addEventListener('change', dalCodice);
+        codice.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); dalCodice(); } });
         const nome = input(r, i, 'nome', { class: 'nome' + (sbagliato(i, 'nome') ? ' sbagliato' : ''), 'aria-label': 'Prodotto o servizio, riga ' + (i + 1) }, t => {
           const prima = RR.genereRiga(r);
           r.nome = t;
@@ -246,9 +256,9 @@
         return n;
       }
 
-      async function scegliServizio(i) {
-        const s = await finestraArticolo('Scegli il servizio della riga');
-        if (!s) return;
+      /** Il servizio scelto (lente, codice, "Nuovo") entra nella riga i; il cursore va alla quantità. */
+      function usaServizio(i, s) {
+        if (!righe[i]) return;
         righe[i] = daServizio(s, righe[i]);
         toccata(righe[i], 'servizio');
         ridisegna();
@@ -257,16 +267,12 @@
         if (q) q.focus();
       }
 
-      async function inserisciArticolo() {
-        const s = await finestraArticolo();
+      async function scegliServizio(i) {
+        const r = righe[i];
+        const s = await finestraArticolo('Scegli il servizio della riga', v => { const j = righe.indexOf(r); usaServizio(j >= 0 ? j : i, v); });
         if (!s) return;
-        const r = daServizio(s, RR.rigaVuota(righe, base));
-        righe.push(r);
-        toccata(r, 'servizio');
-        ridisegna();
-        cambiato();
-        const q = zonaTab.querySelector('tr[data-riga="' + (righe.length - 1) + '"] input[data-campo="quantita"]');
-        if (q) q.focus();
+        const j = righe.indexOf(r);
+        usaServizio(j >= 0 ? j : i, s);
       }
 
       /** La riga intera in una finestra (la matita): gli stessi campi, uno sotto l'altro. */
@@ -318,8 +324,11 @@
 
       // ------------------------------------------------------------- la finestra Prodotti e servizi
 
-      /** La scelta da Prodotti e servizi: la ricerca, un clic sceglie, "Nuovo" ne crea uno. Torna il servizio o null. */
-      async function finestraArticolo(titolo) {
+      /**
+       * La scelta da Prodotti e servizi: la ricerca, un clic sceglie, "Nuovo" ne crea uno (che poi va a nuovo(servizio)).
+       * Torna il servizio o null.
+       */
+      async function finestraArticolo(titolo, nuovo) {
         const tutti = RS.perIndennita(await W.Servizi.attivi());
         return new Promise(risolvi => {
           let detto = false;
@@ -337,30 +346,21 @@
           cercaIn.addEventListener('input', disegna);
           cercaIn.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); const p = lista.querySelector('button'); if (p) p.click(); } });
           disegna();
-          const nuovo = W.puo('preventivi', 2) ? h('button', { type: 'button', class: 'btn grande', 'data-azione': 'nuovo-servizio', onclick: () => {
+          const pulsanteNuovo = W.puo('preventivi', 2) ? h('button', { type: 'button', class: 'btn grande', 'data-azione': 'nuovo-servizio', onclick: () => {
             const dati = cercaIn.value.trim() ? { nome: cercaIn.value.trim() } : null;
             rispondi(null);
             chiudi();
-            W.Servizi.modulo(null, { dati, dopo: v => { if (v) avviso('Aggiunto: scegli la quantità'); if (v && o.nuovoServizio) o.nuovoServizio(v); } });
+            W.Servizi.modulo(null, { dati, dopo: v => { if (!v) return; servizi = servizi.concat([v]); avviso('Aggiunto: scegli la quantità'); if (nuovo) nuovo(v); } });
           } }, icona('piu', 18, 2.6), 'Nuovo') : null;
           chiudi = finestra({
             titolo: titolo || 'Prodotti e servizi', larghezza: 'finestra-articolo', fuoco: false,
             corpo: [h('label', { class: 'cerca' }, icona('cerca', 18), cercaIn), lista],
             allaChiusura: () => rispondi(null),
-            pulsanti: [nuovo, 'spazio', h('button', { type: 'button', class: 'btn giallo grande', onclick: () => chiudi() }, 'Chiudi')].filter(Boolean),
+            pulsanti: [pulsanteNuovo, 'spazio', h('button', { type: 'button', class: 'btn giallo grande', onclick: () => chiudi() }, 'Chiudi')].filter(Boolean),
           });
           setTimeout(() => cercaIn.focus(), 40);
         });
       }
-
-      // Un servizio nuovo creato da "Nuovo" entra come riga (inserisci articolo).
-      o.nuovoServizio = o.nuovoServizio || (s => {
-        const r = daServizio(s, RR.rigaVuota(righe, base));
-        righe.push(r);
-        toccata(r, 'servizio');
-        ridisegna();
-        cambiato();
-      });
 
       if (o.sotto) aggiungi(zonaSotto, [o.sotto]);
       ridisegna();
@@ -377,7 +377,8 @@
           r.quantita = q;
           ridisegna();
         },
-        aggiungi(r) { righe.push(r); ridisegna(); },
+        /** Una riga da Wisper (i km): al posto della prima riga vuota, se c'è. */
+        aggiungi(r) { const v = righe.findIndex(RR.eVuota); if (v >= 0) righe[v] = Object.assign({}, r, { id: righe[v].id }); else righe.push(r); ridisegna(); return righe[v >= 0 ? v : righe.length - 1]; },
         mostraErrori(lista) {
           sbagliate = lista || [];
           ridisegna();

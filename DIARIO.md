@@ -11,6 +11,7 @@ mai dati veri di clienti.
 
 | Data | Versione | In breve |
 |------|----------|----------|
+| 03/12/2026 | 1.8.1 | [Righe dettaglio con tre righe pronte, il conto di nuovo a destra, Fatture dentro Invoice, il menu riordinato](#v1-8-1) |
 | 02/12/2026 | 1.8.0, server 0.18.0 | [Invoice: le righe dei servizi nel rapportino, vendite e acquisti col riepilogo, le notifiche SdI, gli acquisti dalla PEC](#v1-8-0) |
 | 01/12/2026 | 1.7.0, server 0.17.0 | [Fiscalità: spese personali, pagamenti e tasse, la dichiarazione dei redditi anno per anno](#v1-7-0) |
 | 30/11/2026 | 1.6.0, server 0.16.0 | [Lo scadenziario di spese ed entrate coi documenti, la quietanza attesa, la raccolta per la dichiarazione](#v1-6-0) |
@@ -59,6 +60,65 @@ mai dati veri di clienti.
 | 26/09–14/10/2026 | 0.1 | [Un rapportino confermato non si perde più](#coda) |
 | 7–9/08/2026 | 0.1.0 | [Hackathon NGN Hacks: la versione a voce, senza mani](#v0-1-0) |
 | marzo–giugno 2026 | prima del repository | [Le prime versioni](#prima) |
+
+---
+
+<a id="v1-8-1"></a>
+## 3 dicembre 2026 · 1.8.1 · Righe dettaglio con tre righe pronte, il conto di nuovo a destra, Fatture dentro Invoice, il menu riordinato
+
+**Perché.** Andrea, vista la 1.8.0: "dentro ad Invoice ci deve essere anche la voce Fatture, che è quella che si apre
+di default appena clicchi su Invoice. Inoltre Invoice deve essere al terzo posto, mentre fiscalità al quarto, e le
+banche sopra le spese"; "I rapportini poi non gli hai capiti proprio: prima di tutto ci devono già essere tre righe
+pronte; non si devono chiamare "Righe" ma "Righe dettaglio"; il tasto Inserisci Articolo non deve esistere; devi
+rimuovere le "Altre Spese" sotto, le righe sono fatte a posta per comprendere anche questo tipo di spese; non ho capito
+poi perché il conto del rapportino l'hai spostato in basso a sinistra se doveva restare in una colonna a parte a
+destra". Alla domanda su da dove contare il terzo posto: "Casa non conta".
+
+**Cosa cambia.**
+
+- **Il menu** è Casa, Commesse, Progetti, **Invoice**, **Fiscalità**, Calendario, Rapportini, **Banche**, **Spese**,
+  Persone, Documenti, Modelli e il resto come prima, sul computer e sul telefono.
+- **Fatture** è la prima voce sotto Invoice: è la pagina che si apre toccando Invoice (Da fatturare, Fatture,
+  Ricevute, Scadenze di pagamento, Riepilogo), e mentre si è lì resta accesa.
+- **Righe dettaglio**: la sezione del rapportino si chiama così e ha sempre **almeno tre righe pronte**. Le righe che
+  il cliente usa di solito riempiono le prime, le altre restano vuote; una riga lasciata vuota non si salva e non dà
+  errori.
+- **Niente Inserisci articolo.** Il servizio si sceglie dalla riga stessa: con la lente (sul telefono, aprendo la riga,
+  "Da Prodotti e servizi"), oppure scrivendo nel Codice il codice di un servizio, e la riga si riempie da sola con
+  nome, unità, prezzo e IVA. "Nuovo", per creare un servizio che non c'è, sta nella stessa scelta e mette il servizio
+  nella riga.
+- **Niente Spese e Di cosa** in Altro: una spesa si scrive come una riga. I lavori di prima che hanno già delle spese
+  le tengono uguali e il conto le mostra ancora. Sul telefono in Altro restano le foto degli scontrini, col nome
+  "Scontrini".
+- **Il conto torna nella colonna a destra** sul computer, come nella 1.3.1, a ogni larghezza dello schermo: è la
+  tabella delle righe a stringersi (il nome del servizio prende lo spazio che resta; sugli schermi più piccoli spariscono
+  la colonna Attività e il Tot. IC della singola riga, mentre il Tot. IC del lavoro resta sotto la tabella e nel conto).
+  Sul telefono il conto resta in fondo alla pagina del lavoro.
+- **Diario**: controllando che ogni modifica fosse scritta qui, mancava la voce della pagina pubblica del progetto
+  rifatta il 19/11: l'ho aggiunta (vedi [19 novembre](#pagina-pubblica)).
+
+**Dove guardare.** Menu › Invoice › Fatture. Rapportini › Nuovo rapportino › Righe dettaglio.
+
+![Il menu del computer: Invoice terza voce, Fatture accesa, poi Fiscalità](docs/diario/2026-12-03-menu-invoice-fatture.png)
+![Il rapportino sul computer: Righe dettaglio con tre righe, il conto nella colonna a destra](docs/diario/2026-12-03-righe-dettaglio.png)
+![Su uno schermo largo (1920 pixel) c'è anche la colonna Attività](docs/diario/2026-12-03-righe-dettaglio-1920.png)
+![Lo stesso su uno schermo da 1280 pixel: le tre colonne restano](docs/diario/2026-12-03-righe-dettaglio-1280.png)
+![La lente di una riga vuota: Prodotti e servizi](docs/diario/2026-12-03-lente-riga.png)
+![Il rapportino sul computer in tema scuro](docs/diario/2026-12-03-righe-dettaglio-scuro.png)
+![Il menu del telefono: Fatture accesa sotto Invoice](docs/diario/2026-12-03-telefono-menu-fatture.png)
+![Il telefono: Righe dettaglio con le righe del cliente e una riga vuota](docs/diario/2026-12-03-telefono-righe-dettaglio.png)
+![Il telefono: un lavoro nuovo con tre righe pronte](docs/diario/2026-12-03-telefono-tre-righe.png)
+![Il telefono: Altro senza le spese, e il conto](docs/diario/2026-12-03-telefono-altro.png)
+![Il telefono: scritto SOP nel codice, la riga è il sopralluogo](docs/diario/2026-12-03-telefono-riga-dal-codice.png)
+
+**Provato.** Prove: computer 435, telefono 550, script 93, portale 22 (il server non cambia); i tredici giri cliccati
+del computer, con quello di Invoice che ora controlla l'ordine del menu, Fatture accesa, le tre righe pronte, il codice
+SOP scritto in una riga vuota, la lente e che le righe vuote non si salvino. L'editor guardato a 1920, 1440, 1366 e
+1280 pixel di larghezza. Il telefono sull'emulatore contro un server di prova: menu, Fatture, tre righe vuote, codice
+che riempie la riga, salvataggio (le righe vuote non partono), tema scuro. Non provati: un telefono vero, un lavoro di
+prima con delle spese aperto sull'emulatore (c'è la prova automatica), "Nuovo" servizio dalla riga del telefono.
+
+**Versione:** [v1.8.1](https://github.com/postagaspa-star/wisper/releases/tag/v1.8.1) (telefono codice 29, computer 1.8.1). Il server resta 0.18.0. Accordo: [docs/gestionale/invoice.md](docs/gestionale/invoice.md) §9.
 
 ---
 

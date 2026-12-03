@@ -168,7 +168,34 @@
     return { id: nuovoId(righe), idServizio: null, codice: '', nome: '', quantita: null, unita: 'Nr', prezzo: null, sconto: 0, aliquota: 22, attivita: testo(attivita) };
   }
 
-  /** La riga presa da un servizio di Prodotti e servizi (la lente o "Inserisci articolo"): quantità e sconto restano. */
+  /** Una riga ancora da scrivere: niente codice, niente nome, niente quantità. */
+  function eVuota(r) {
+    return !testo(r && r.codice) && !testo(r && r.nome) && (!r || r.quantita === null || r.quantita === undefined || r.quantita === '');
+  }
+
+  /**
+   * 03/12/2026 (Andrea: "ci devono già essere tre righe pronte"): l'editor mostra sempre almeno tre righe, con quelle
+   * vuote in fondo. Le vuote non si salvano (perSalvare tiene solo quelle con la quantità) e non danno errori.
+   */
+  const RIGHE_PRONTE = 3;
+  function conRighePronte(righe, attivita) {
+    const l = (righe || []).slice();
+    while (l.length < RIGHE_PRONTE) l.push(rigaVuota(l, attivita));
+    return l;
+  }
+
+  /**
+   * 03/12/2026 (Andrea: "il tasto Inserisci Articolo non deve esistere"): il servizio di una riga si sceglie dalla riga.
+   * Un codice scritto nella riga uguale a quello di un servizio attivo (senza badare a maiuscole e spazi) è quel servizio.
+   */
+  function servizioDalCodice(servizi, codice) {
+    const piano = c => testo(c).replace(/\s+/g, '').toUpperCase();
+    const c = piano(codice);
+    if (!c) return null;
+    return (servizi || []).find(s => s && s.attivo !== false && s.attivo !== 0 && piano(s.codice) === c) || null;
+  }
+
+  /** La riga presa da un servizio di Prodotti e servizi (la lente, o il codice scritto): quantità e sconto restano. */
   function daServizio(s, base) {
     const b = base || {};
     return Object.assign({}, b, {
@@ -316,7 +343,8 @@
 
   return {
     UNITA, ALIQUOTE, GENERI, DELLE_ORE, piatto, genereRiga, importoRiga, conIvaRiga, completa, colonne, prezzoImposto,
-    leggiNumero, scriviNumero, unitaServizio, nuovoId, rigaVuota, daServizio, daColonne, righeDelLavoro, proposte, rigaKm,
+    leggiNumero, scriviNumero, unitaServizio, nuovoId, rigaVuota, eVuota, RIGHE_PRONTE, conRighePronte, servizioDalCodice,
+    daServizio, daColonne, righeDelLavoro, proposte, rigaKm,
     conta, errori, perSalvare, conti, sposta, inBreve, attivitaDa,
   };
 }));

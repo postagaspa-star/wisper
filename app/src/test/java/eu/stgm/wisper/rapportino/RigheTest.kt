@@ -234,4 +234,79 @@ class RigheTest {
         assertTrue(Righe.attivitaDa(emptyMap()).isEmpty())
         assertTrue(Righe.attivitaDa(mapOf("ATTIVITA_ATECO" to "rotto")).isEmpty())
     }
+
+    // -------------------------------------------------- 03/12/2026: tre righe pronte, il servizio dal codice
+
+    @Test
+    fun `tre righe pronte, le righe del lavoro riempiono le prime`() {
+        assertEquals(3, Righe.RIGHE_PRONTE)
+        assertEquals(3, Righe.vuoteDaMostrare(null))
+        assertEquals(3, Righe.vuoteDaMostrare(emptyList()))
+        // Le righe proposte (senza quantità) contano: ore e km del cliente, poi una vuota.
+        assertEquals(1, Righe.vuoteDaMostrare(listOf(RigaLavoro(id = "r1", nome = "Ore di lavoro", unita = "Ore"), RigaLavoro(id = "r2", nome = "Rimborso chilometrico", unita = "Km"))))
+        assertEquals(2, Righe.vuoteDaMostrare(listOf(RigaLavoro(id = "r1", nome = "Ore di lavoro", unita = "Ore", quantita = 3.0))))
+        assertEquals(0, Righe.vuoteDaMostrare(List(4) { RigaLavoro(id = "r$it", nome = "Riga $it", quantita = 1.0) }))
+        // Una riga vuota: niente codice, nome e quantità (l'unità e l'attività di base non contano).
+        assertTrue(Righe.vuota(RigaLavoro(id = "r3", unita = "Nr", attivita = "71.12.10")))
+        assertFalse(Righe.vuota(RigaLavoro(id = "r3", codice = "ASS-H")))
+        assertFalse(Righe.vuota(RigaLavoro(id = "r3", nome = "Pedaggio")))
+        assertFalse(Righe.vuota(RigaLavoro(id = "r3", quantita = 1.0)))
+    }
+
+    private val listino = listOf(
+        VoceListino("8", "Assistenza tecnica oraria", codice = "ASS-H", unita = "Ore", prezzo = 45.0, aliquotaIva = 22.0),
+        VoceListino("9", "Indennità di trasferta giornaliera", codice = "IND 1", unita = "Giorni", prezzo = 46.48, aliquotaIva = 0.0),
+        VoceListino("10", "Servizio archiviato", codice = "OLD", prezzo = 10.0, attivo = false),
+        VoceListino("11", "Materiale di consumo", codice = "MAT", unita = "Pz", prezzo = null, aliquotaIva = 10.0),
+    )
+
+    @Test
+    fun `il codice scritto trova il servizio attivo, senza badare a maiuscole e spazi`() {
+        assertEquals("ASS-H", Righe.chiaveCodice(" ass-h "))
+        assertEquals("IND1", Righe.chiaveCodice("ind 1"))
+        assertEquals("8", Righe.servizioDelCodice("ass-h", listino)?.id)
+        assertEquals("8", Righe.servizioDelCodice("  ASS-H", listino)?.id)
+        assertEquals("9", Righe.servizioDelCodice("IND1", listino)?.id)
+        assertEquals("9", Righe.servizioDelCodice("in d 1", listino)?.id)
+        // Un servizio archiviato no; un codice a metà no; vuoto no.
+        assertNull(Righe.servizioDelCodice("OLD", listino))
+        assertNull(Righe.servizioDelCodice("ASS", listino))
+        assertNull(Righe.servizioDelCodice("  ", listino))
+        assertNull(Righe.servizioDelCodice("ASS-H", emptyList()))
+    }
+
+    @Test
+    fun `col codice di un servizio la riga prende il servizio e tiene la quantita`() {
+        val libera = Regole(euroKm = 0.5)
+        val r = RigaLavoro(id = "r3", quantita = 2.0, unita = "Nr", sconto = 5.0, attivita = "71.12.10")
+        val n = Righe.conCodice(r, "ass-h", listino, libera)
+        assertEquals("8", n.idServizio)
+        assertEquals("ASS-H", n.codice)
+        assertEquals("Assistenza tecnica oraria", n.nome)
+        assertEquals("Ore", n.unita)
+        assertEquals(45.0, n.prezzo!!, 0.0)
+        assertEquals(22.0, n.aliquota, 0.0)
+        assertEquals(2.0, n.quantita!!, 0.0)
+        assertEquals("r3", n.id)
+        assertEquals("71.12.10", n.attivita)
+        // Un servizio senza prezzo lascia il prezzo che la riga aveva.
+        val m = Righe.conCodice(r.copy(prezzo = 3.5), "mat", listino, libera)
+        assertEquals("Materiale di consumo", m.nome)
+        assertEquals(3.5, m.prezzo!!, 0.0)
+        assertEquals("Pz", m.unita)
+        assertEquals(10.0, m.aliquota, 0.0)
+        // Un codice che non è di un servizio cambia solo il codice, come scritto.
+        val a = Righe.conCodice(r.copy(nome = "Pedaggio", prezzo = 4.2), "PED", listino, libera)
+        assertEquals("PED", a.codice)
+        assertEquals("Pedaggio", a.nome)
+        assertEquals("", a.idServizio)
+        // Lo stesso servizio che la riga ha già: niente si riscrive (un prezzo cambiato a mano resta).
+        val gia = n.copy(prezzo = 40.0)
+        val b = Righe.conCodice(gia, "Ass-H", listino, libera)
+        assertEquals(40.0, b.prezzo!!, 0.0)
+        assertEquals("Ass-H", b.codice)
+        // Con la tariffa fissa (Elettrodinamica) il prezzo delle ore resta imposto.
+        val fissa = Regole(tariffaFissa = 30.0, pagaViaggio = false, kmRimborsati = true, euroKm = 0.76, maggExtra = 25.0)
+        assertEquals(30.0, Righe.conCodice(r, "ASS-H", listino, fissa).prezzo!!, 0.0)
+    }
 }

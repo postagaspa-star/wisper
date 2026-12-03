@@ -173,4 +173,64 @@ class RigheEditorTest {
         m.proponiRighe(Righe.proposte(rossi, libera, 50.0, ""))
         assertEquals(3.0, m.rigaOre!!.quantita!!, 0.0)
     }
+
+    // -------------------------------------------------- 03/12/2026: tre righe pronte, niente Inserisci articolo né Spese
+
+    @Test
+    fun `una riga vuota pronta si apre coi campi vuoti, e lasciata vuota non entra nel lavoro`() {
+        val (g, m) = nuovo()
+        // Un lavoro nuovo senza cliente: tre righe vuote.
+        assertEquals(3, Righe.vuoteDaMostrare(m.righe))
+        m.cliente = rossi.nome; m.idCliente = rossi.id
+        m.proponiRighe(Righe.proposte(rossi, libera, 42.0, "71.12.10"))
+        // Le due righe solite del cliente, poi una vuota.
+        assertEquals(1, Righe.vuoteDaMostrare(m.righe))
+        m.apriRigaVuota("71.12.10")
+        val a = m.rigaAperta!!
+        assertTrue(a.nuova)
+        assertEquals("r3", a.riga.id)
+        assertNull(a.riga.quantita)
+        assertEquals("", a.riga.nome)
+        assertEquals("71.12.10", a.riga.attivita)
+        // Chiusa senza scriverci niente: il lavoro resta com'era, e le righe proposte restano di Wisper.
+        m.mettiRiga(a.riga)
+        assertNull(m.rigaAperta)
+        assertEquals(listOf("r1", "r2"), m.righe!!.map { it.id })
+        assertTrue(m.righeAuto)
+        // Scritto il codice di un servizio e la quantità: la riga entra, e le righe sono tre.
+        val indennita = VoceListino("9", "Indennità di trasferta giornaliera", codice = "IND1", unita = "Giorni", prezzo = 46.48, aliquotaIva = 0.0)
+        m.apriRigaVuota("71.12.10")
+        m.mettiRiga(Righe.conCodice(m.rigaAperta!!.riga, "ind1", listOf(indennita), libera).copy(quantita = 1.0))
+        assertEquals("Indennità di trasferta giornaliera", m.righe!!.last().nome)
+        assertEquals(0, Righe.vuoteDaMostrare(m.righe))
+        // Le righe proposte lasciate senza quantità non danno errori e non si salvano.
+        m.descrizione = "Collaudo quadro"
+        assertTrue(m.valida(libera))
+        g.sincronizza(m)
+        g.togliRigheVuote()
+        assertEquals(listOf("IND1"), g.lavori.single().righe!!.map { it.codice })
+    }
+
+    @Test
+    fun `le spese di un lavoro di prima restano com'erano, senza il campo e senza errori`() {
+        val vecchio = Rapportino(
+            "W-9", giorno, idCliente = "C2", cliente = "Rossi Impianti Srl", oreLavoro = 3.0, tariffa = 42.0, descrizione = "Verifica",
+            spese = 24.5, noteSpese = "Raccordi",
+        )
+        val g = GiornataStato(Giornata("G-9", "", giorno, "Manuel", listOf(vecchio)), nuova = false)
+        g.preparaPagina(scrive = true)
+        val m = g.aperto!!
+        g.conRighe(m, Righe.daCampi(m.rapportino(), libera, conPrezzi = true))
+        assertTrue(m.valida(libera))
+        // Cambiata una riga, le spese ripartono uguali e restano nel conto.
+        m.oreSullaRiga(m.rigaOre!!.id, 4.0)
+        val r = m.rapportino()
+        assertEquals(24.5, r.spese, 0.0)
+        assertEquals("Raccordi", r.noteSpese)
+        assertEquals(24.5, r.perIlFoglio().getDouble("spese"), 0.0)
+        assertEquals(168.0 + 24.5, Calcolo.calcola(r, libera).totale, 0.0)
+        // Un lavoro nuovo non ha spese: si scrivono come righe.
+        val (_, n) = nuovo()
+        assertEquals(0.0, n.rapportino().spese, 0.0)
+    }
 }

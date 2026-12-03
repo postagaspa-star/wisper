@@ -48,9 +48,9 @@ for (const k of casi.mancano) {
   test('documenti che mancano: ' + (k.atteso || 'niente'), () => assert.equal(F.fraseMancano(k.mancano), k.atteso));
 }
 
-test('il menu: Fiscalità subito dopo Banche, per chi vede Banche e i soldi; non è un permesso', () => {
+test('il menu: Fiscalità subito dopo Invoice (03/12/2026), per chi vede Banche e i soldi; non è un permesso', () => {
   const tutti = R.vociMenu(R.permessiTutti(), false).map(v => v.modulo);
-  assert.equal(tutti[tutti.indexOf('banche') + 1], 'fiscalita');
+  assert.equal(tutti[tutti.indexOf('fatturazione') + 1], 'fiscalita');
   assert.ok(!('fiscalita' in R.permessiTutti()), 'non è una riga dei permessi');
   assert.ok(!R.RIGHE_PERMESSI.some(r => r.modulo === 'fiscalita'));
   const vede = p => R.vociMenu(p, false).some(v => v.modulo === 'fiscalita');
