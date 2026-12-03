@@ -118,7 +118,8 @@ SOP scritto in una riga vuota, la lente e che le righe vuote non si salvino. L'e
 che riempie la riga, salvataggio (le righe vuote non partono), tema scuro. Non provati: un telefono vero, un lavoro di
 prima con delle spese aperto sull'emulatore (c'è la prova automatica), "Nuovo" servizio dalla riga del telefono.
 
-**Versione:** [v1.8.1](https://github.com/postagaspa-star/wisper/releases/tag/v1.8.1) (telefono codice 29, computer 1.8.1). Il server resta 0.18.0. Accordo: [docs/gestionale/invoice.md](docs/gestionale/invoice.md) §9.
+**Versione:** [v1.8.1](https://github.com/postagaspa-star/wisper/releases/tag/v1.8.1) (telefono codice 29, computer 1.8.1),
+pubblicata alle 16:35; il NAS la annuncia alle app dalle 16:40. Il server resta 0.18.0. Accordo: [docs/gestionale/invoice.md](docs/gestionale/invoice.md) §9.
 
 ---
 
