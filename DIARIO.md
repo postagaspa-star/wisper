@@ -128,7 +128,7 @@ due clienti, l'app chiusa e riaperta a metà, due "Scrivi un rapportino" nello s
 salvataggio che non lascia copie. Non provati: un telefono vero.
 
 **Versione:** [v1.8.2](https://github.com/postagaspa-star/wisper/releases/tag/v1.8.2) (telefono codice 30, computer 1.8.2),
-{{ORARI}}. Il server resta 0.18.0. Accordo: [docs/gestionale/rapportino-lavori.md](docs/gestionale/rapportino-lavori.md) §9.
+pubblicata alle 13:03; il NAS la annuncia alle app dalle 13:10. Il server resta 0.18.0. Accordo: [docs/gestionale/rapportino-lavori.md](docs/gestionale/rapportino-lavori.md) §9.
 
 ---
 
