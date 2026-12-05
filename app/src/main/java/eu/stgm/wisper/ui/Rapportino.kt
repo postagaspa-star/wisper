@@ -284,13 +284,24 @@ internal fun ColumnScope.LavoroNellaPagina(
         PassoRiepilogo(stato, vista, conto, regole, dati, solaLettura = true, commesseAccese = commesseAccese)
     } else {
         // ---------------------------------------------------------- Per chi
-        TitoloGruppo("Per chi")
-        if (stato.perChiAperto) {
-            PassoPerChi(stato, dati, viste, ana, regole, progettiAttivi, commesseAccese, prima = if (stato.nuovo) prima else null,
+        // 04/12/2026 (rapportino-lavori.md §9): col cliente in cima al rapportino ([GiornataStato.unCliente]) qui si
+        // sceglie il cliente del rapportino finche' manca (o dopo Cambia), poi solo commessa e progetto del lavoro. In un
+        // rapportino di prima con piu' clienti tutto come prima: ogni lavoro sceglie il suo.
+        val inCima = giornata.unCliente
+        val sceltaAperta = giornata.sceltaCliente || (stato.perChiAperto && !(inCima && !commesseAccese))
+        if (sceltaAperta || !inCima || righePerChi(stato, commesseAccese)) {
+            TitoloGruppo("Per chi", Modifier.vaiAllaScelta(giornata.mostraCliente))
+        }
+        if (sceltaAperta) {
+            PassoPerChi(stato, giornata, dati, viste, ana, regole, progettiAttivi, commesseAccese, prima = if (stato.nuovo) prima else null,
                 onScelto = { visita?.azione(it); stato.chiudiPerChi() })
-            if (stato.perChiAnnullabile) PulsanteTesto("Lascia com'era", { stato.annullaPerChi() }, Modifier.fillMaxWidth(), colore = c.testo)
-        } else {
-            PerChiScelto(stato, regole, commesseAccese)
+            if (giornata.sceltaCliente && giornata.clientePrima != null) {
+                PulsanteTesto("Lascia com'era", { giornata.lasciaCliente() }, Modifier.fillMaxWidth(), colore = c.testo)
+            } else if (stato.perChiAnnullabile) {
+                PulsanteTesto("Lascia com'era", { stato.annullaPerChi() }, Modifier.fillMaxWidth(), colore = c.testo)
+            }
+        } else if (!inCima || righePerChi(stato, commesseAccese)) {
+            PerChiScelto(stato, regole, commesseAccese, clienteInCima = inCima)
         }
 
         if (stato.righe != null) {
@@ -379,8 +390,37 @@ internal fun ColumnScope.LavoroNellaPagina(
 
 /** Il titolo di un gruppo di campi della pagina (come le sezioni dell'editor del computer). */
 @Composable
-private fun TitoloGruppo(testo: String) {
-    Text(testo, style = Testi.titoloScheda, color = W.colori.testo, modifier = Modifier.padding(top = 14.dp))
+private fun TitoloGruppo(testo: String, modifier: Modifier = Modifier) {
+    Text(testo, style = Testi.titoloScheda, color = W.colori.testo, modifier = modifier.padding(top = 14.dp))
+}
+
+/**
+ * 04/12/2026 (§9): dopo "Cambia" sul cliente in cima al rapportino la pagina scorre fino alla scelta, nel Per chi del
+ * lavoro scelto ([volta] cresce a ogni Cambia; aprendo un altro lavoro non scorre niente).
+ */
+@OptIn(ExperimentalFoundationApi::class)
+private fun Modifier.vaiAllaScelta(volta: Int): Modifier = composed {
+    val richiesta = remember { BringIntoViewRequester() }
+    val inizio = remember { volta }
+    val sotto = with(LocalDensity.current) { 320.dp.toPx() }
+    LaunchedEffect(volta) {
+        if (volta != inizio) {
+            delay(120)
+            richiesta.bringIntoView(Rect(0f, 0f, 1f, sotto))
+        }
+    }
+    this.bringIntoViewRequester(richiesta)
+}
+
+/**
+ * Col cliente in cima al rapportino (§9) il Per chi del lavoro, chiuso, ha qualcosa da dire? La commessa (con la funzione
+ * Commesse accesa, o se c'e'), il progetto, un errore. Senza niente (Commesse spenta, nessun progetto) non si vede.
+ */
+private fun righePerChi(stato: ModuloStato, commesseAccese: Boolean): Boolean {
+    val r = stato.rapportino()
+    val conCommessa = r.idCommessa.isNotBlank() || r.codiceProposto.isNotBlank()
+    return commesseAccese || conCommessa || r.conProgetto || (stato.progettiAttivi && stato.progettoRichiesto) ||
+        "cliente" in stato.errori || "progetto" in stato.errori
 }
 
 /**
@@ -388,18 +428,30 @@ private fun TitoloGruppo(testo: String) {
  * codice (26ST047), come la conosce lo studio.
  */
 @Composable
-private fun PerChiScelto(stato: ModuloStato, regole: eu.stgm.wisper.rapportino.Regole, commesseAccese: Boolean) {
+private fun PerChiScelto(
+    stato: ModuloStato,
+    regole: eu.stgm.wisper.rapportino.Regole,
+    commesseAccese: Boolean,
+    /** 04/12/2026 (§9): il cliente sta in cima al rapportino; qui solo commessa e progetto. */
+    clienteInCima: Boolean = false,
+) {
     val c = W.colori
     val r = stato.rapportino()
     Scheda(verticale = 4.dp, spazio = 0.dp) {
-        RigaRiepilogo(
-            r.cliente.ifBlank { "Manca il cliente" },
-            if (stato.idCliente.isBlank()) "Cliente nuovo · tariffa libera" else if (regole.tariffaFissa != null) "Tariffa fissa" else "Tariffa libera",
-            false,
-        ) { stato.apriPerChi(commessa = false, progetto = false) }
+        // Una riga sottile fra due righe, non sopra la prima.
+        var sopra = false
+        if (!clienteInCima) {
+            RigaRiepilogo(
+                r.cliente.ifBlank { "Manca il cliente" },
+                if (stato.idCliente.isBlank()) "Cliente nuovo · tariffa libera" else if (regole.tariffaFissa != null) "Tariffa fissa" else "Tariffa libera",
+                false,
+            ) { stato.apriPerChi(commessa = false, progetto = false) }
+            sopra = true
+        }
         val conCommessa = r.idCommessa.isNotBlank() || r.codiceProposto.isNotBlank()
         if (commesseAccese || conCommessa) {
-            Box(Modifier.fillMaxWidth().height(1.dp).background(c.riga))
+            if (sopra) Box(Modifier.fillMaxWidth().height(1.dp).background(c.riga))
+            sopra = true
             RigaRiepilogo(
                 listOf(r.idCommessa.ifBlank { r.codiceProposto }, r.commessa).filter { it.isNotBlank() }.joinToString(" · ").ifBlank { "Senza commessa" },
                 if (r.idCommessa.isBlank() && r.codiceProposto.isNotBlank()) "Commessa nuova" else "Commessa",
@@ -409,12 +461,16 @@ private fun PerChiScelto(stato: ModuloStato, regole: eu.stgm.wisper.rapportino.R
         // I progetti (progetti.md §4.6-7): dal 06/11/2026 obbligatorio solo per Elettrodinamica; per gli altri "Nessun
         // progetto", e senza commessa niente riga.
         if (r.conProgetto || (stato.progettiAttivi && (stato.progettoRichiesto || conCommessa))) {
-            Box(Modifier.fillMaxWidth().height(1.dp).background(c.riga))
+            if (sopra) Box(Modifier.fillMaxWidth().height(1.dp).background(c.riga))
             RigaRiepilogo(
                 r.etichettaProgetto.ifBlank { if (stato.progettoRichiesto) "Manca il progetto" else "Senza progetto" },
                 r.progettoIntestatoA.takeIf { it.isNotBlank() }?.let { "Intestato a $it" } ?: "Progetto",
                 !stato.progettiAttivi,
-            ) { if (conCommessa || stato.progettoRichiesto) stato.apriPerChi(commessa = true, progetto = true) else stato.apriPerChi(commessa = false, progetto = false) }
+            ) {
+                // Col cliente in cima non c'e' una scelta del cliente nel lavoro: si riparte dalla commessa.
+                if (conCommessa || stato.progettoRichiesto) stato.apriPerChi(commessa = true, progetto = true)
+                else stato.apriPerChi(commessa = clienteInCima, progetto = false)
+            }
         }
     }
     (stato.errori["cliente"] ?: stato.errori["progetto"])?.let { Text(it, style = Testi.secondario, color = c.rossoTesto) }
@@ -717,6 +773,8 @@ internal fun Modifier.portaInVista(id: String): Modifier = composed {
 @Composable
 private fun ColumnScope.PassoPerChi(
     stato: ModuloStato,
+    /** Il rapportino: col cliente in cima ([GiornataStato.unCliente]) il cliente scelto qui e' il suo (§9). */
+    giornata: GiornataStato,
     dati: Dati,
     viste: List<Vista>,
     ana: eu.stgm.wisper.rapportino.Anagrafiche,
@@ -728,7 +786,11 @@ private fun ColumnScope.PassoPerChi(
     onScelto: (String) -> Unit,
 ) {
     val c = W.colori
+    val visita = LocalVisita.current
     val altri = viste.filterNot { it.rapportino.idLocale == stato.base.idLocale }.map { it.rapportino }
+    // Per l'ultimo progetto (§9): anche i lavori di questo rapportino, com'e' adesso (prima di quelli gia' salvati).
+    val lavori = (giornata.lavori.filter { it.idLocale != stato.base.idLocale } + altri).distinctBy { it.idLocale }
+    val inCima = giornata.unCliente
 
     /** Scelto il cliente: si sceglie la commessa; con Commesse spenta si va avanti senza. */
     fun dopoCliente(azione: String) {
@@ -736,6 +798,25 @@ private fun ColumnScope.PassoPerChi(
         stato.togliProgetto()
         stato.errori = stato.errori - "cliente"
         if (commesseAccese) stato.sceltaCommessa = true else onScelto(azione)
+    }
+
+    /**
+     * 04/12/2026 (rapportino-lavori.md §9): col cliente in cima il cliente scelto qui e' quello del rapportino e vale per
+     * tutti i lavori ([GiornataStato.scegliCliente]); dopo Cambia, con piu' di un lavoro, prima lo chiede. Poi [dopo] (per
+     * un recente: la sua commessa e il suo progetto, in questo lavoro). In un rapportino di prima con piu' clienti il
+     * cliente e' solo di questo lavoro, come prima.
+     */
+    var daConfermare by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
+    fun prendiCliente(nome: String, id: String, dopo: () -> Unit) {
+        if (!inCima) { stato.cliente = nome; stato.idCliente = id; dopo(); return }
+        val fai = { giornata.scegliCliente(nome, id, commesseAccese); stato.ricerca = ""; dopo() }
+        val n = giornata.daConfermare(nome, id)
+        if (n > 1) daConfermare = "I $n lavori passano a ${nome.trim()}: commessa e progetto si scelgono di nuovo." to fai else fai()
+    }
+
+    /** Dopo il cliente del rapportino scelto dalla ricerca: il lavoro e' gia' sulla commessa (o, con Commesse spenta, a posto). */
+    fun dopoClienteInCima(azione: String) {
+        if (commesseAccese) visita?.azione(azione) else onScelto(azione)
     }
 
     /**
@@ -756,28 +837,34 @@ private fun ColumnScope.PassoPerChi(
         stato.sceltaProgetto = true
     }
 
+    /** rapportino-lavori.md §5.2: dal secondo lavoro, lo stesso cliente con la stessa commessa e lo stesso progetto. */
+    @Composable
+    fun ComePrima(p: eu.stgm.wisper.rapportino.Rapportino) {
+        SchedaScelta(
+            nome = p.cliente,
+            titolo = "Come il lavoro prima",
+            sotto = p.cliente,
+            piccolo = listOf(p.idCommessa.ifBlank { p.codiceProposto }.ifBlank { p.commessa }, p.etichettaProgetto).filter { it.isNotBlank() }.joinToString(" · "),
+            modifier = Modifier.bersaglio("come-prima"),
+        ) {
+            stato.cliente = p.cliente; stato.idCliente = p.idCliente
+            stato.commessa = p.commessa; stato.idCommessa = p.idCommessa; stato.codiceProposto = p.codiceProposto
+            stato.idProgetto = p.idProgetto; stato.progetto = p.progetto; stato.progettoDescrizione = p.progettoDescrizione
+            stato.progettoIntestatoA = p.progettoIntestatoA; stato.progettoNuovo = p.progettoNuovo
+            p.tariffa?.let { stato.tariffa = Numeri.scrivi(it); stato.tariffaToccata = true }
+            stato.errori = stato.errori - "cliente" - "progetto"
+            onScelto("come-prima")
+        }
+    }
+
     // Il titolo "Per chi" e' della pagina; la data e' del rapportino (si cambia li'), non del lavoro.
 
-    if (!stato.sceltaCommessa || !commesseAccese) {
+    // Col cliente in cima il lavoro sceglie il cliente solo quando e' quello del rapportino (finche' manca, o dopo Cambia).
+    val passoCliente = if (inCima) giornata.sceltaCliente else !stato.sceltaCommessa || !commesseAccese
+    if (passoCliente) {
         // rapportino-lavori.md §5.2: dal secondo lavoro, in cima, lo stesso cliente con la stessa commessa e lo stesso
-        // progetto; ore, km e lavoro nuovi.
-        if (prima != null && prima.cliente.isNotBlank() && !stato.sceltaCommessa) {
-            SchedaScelta(
-                nome = prima.cliente,
-                titolo = "Come il lavoro prima",
-                sotto = prima.cliente,
-                piccolo = listOf(prima.idCommessa.ifBlank { prima.codiceProposto }.ifBlank { prima.commessa }, prima.etichettaProgetto).filter { it.isNotBlank() }.joinToString(" · "),
-                modifier = Modifier.bersaglio("come-prima"),
-            ) {
-                stato.cliente = prima.cliente; stato.idCliente = prima.idCliente
-                stato.commessa = prima.commessa; stato.idCommessa = prima.idCommessa; stato.codiceProposto = prima.codiceProposto
-                stato.idProgetto = prima.idProgetto; stato.progetto = prima.progetto; stato.progettoDescrizione = prima.progettoDescrizione
-                stato.progettoIntestatoA = prima.progettoIntestatoA; stato.progettoNuovo = prima.progettoNuovo
-                prima.tariffa?.let { stato.tariffa = Numeri.scrivi(it); stato.tariffaToccata = true }
-                stato.errori = stato.errori - "cliente" - "progetto"
-                onScelto("come-prima")
-            }
-        }
+        // progetto; ore, km e lavoro nuovi. Col cliente in cima "Come il lavoro prima" sta con le commesse.
+        if (!inCima && prima != null && prima.cliente.isNotBlank() && !stato.sceltaCommessa) ComePrima(prima)
         val recenti = Riepiloghi.recenti(viste.filterNot { it.rapportino.idLocale == stato.base.idLocale }, ana, conProgetti = progettiAttivi, soloClienti = !commesseAccese)
         if (recenti.isNotEmpty()) Etichetta("Recenti", Modifier.padding(top = 4.dp))
         recenti.forEachIndexed { i, rc ->
@@ -789,15 +876,18 @@ private fun ColumnScope.PassoPerChi(
                 piccolo = if (pr != null) listOf(rc.idCommessa, rc.commessa).filter { it.isNotBlank() }.joinToString(" · ") else rc.idCommessa,
                 modifier = Modifier.bersaglio("recente-$i"),
             ) {
-                stato.cliente = rc.cliente; stato.idCliente = rc.idCliente
-                if (!commesseAccese) { dopoCliente("recente-$i"); return@SchedaScelta }
-                stato.commessa = rc.commessa; stato.idCommessa = rc.idCommessa; stato.codiceProposto = ""
-                stato.errori = stato.errori - "cliente"
-                when {
-                    pr != null -> { stato.scegliProgetto(pr); onScelto("recente-$i") }
-                    // Un recente senza progetto di un cliente che non lo vuole: si riprende com'era, senza progetto.
-                    progettiAttivi && !RegoleProgetti.progettoObbligatorio(rc.cliente) -> onScelto("recente-$i")
-                    else -> dopoCommessa("recente-$i")
+                // Un recente sceglie il cliente (del rapportino, col cliente in cima) e la commessa e il progetto di
+                // questo lavoro.
+                prendiCliente(rc.cliente, rc.idCliente) {
+                    if (!commesseAccese) { dopoCliente("recente-$i"); return@prendiCliente }
+                    stato.commessa = rc.commessa; stato.idCommessa = rc.idCommessa; stato.codiceProposto = ""
+                    stato.errori = stato.errori - "cliente"
+                    when {
+                        pr != null -> { stato.scegliProgetto(pr); onScelto("recente-$i") }
+                        // Un recente senza progetto di un cliente che non lo vuole: si riprende com'era, senza progetto.
+                        progettiAttivi && !RegoleProgetti.progettoObbligatorio(rc.cliente) -> onScelto("recente-$i")
+                        else -> dopoCommessa("recente-$i")
+                    }
                 }
             }
         }
@@ -812,23 +902,26 @@ private fun ColumnScope.PassoPerChi(
             }.sortedBy { it.nome.lowercase() }.take(6)
             trovati.forEach { cl ->
                 SchedaScelta(nome = cl.nome, titolo = cl.nome, sotto = if (cl.tariffaFissa != null) "Tariffa fissa" else "", piccolo = "", compatta = true) {
-                    stato.cliente = cl.nome; stato.idCliente = cl.id
-                    dopoCliente("cliente")
+                    if (inCima) prendiCliente(cl.nome, cl.id) { dopoClienteInCima("cliente") }
+                    else prendiCliente(cl.nome, cl.id) { dopoCliente("cliente") }
                 }
             }
             // Fase 6 (§8.4): l'esterno scrive solo sulle commesse dei suoi incarichi (cliente o commessa nuovi no).
             if (!dati.sessione.value.esterno && trovati.none { it.nome.equals(testo, ignoreCase = true) }) {
                 // Un cliente nuovo ha la tariffa libera: Elettrodinamica, l'unica fissa, c'è già.
                 PulsanteBordo("Cliente nuovo «$testo»", {
-                    stato.cliente = testo; stato.idCliente = ""
-                    dopoCliente("cliente")
+                    if (inCima) prendiCliente(testo, "") { dopoClienteInCima("cliente") }
+                    else prendiCliente(testo, "") { dopoCliente("cliente") }
                 }, Modifier.fillMaxWidth(), icona = Icone.piu, tratteggiato = true)
             }
         }
     } else if (stato.sceltaProgetto) {
-        SceltaProgetto(stato, dati, ana, altri, onIndietro = { stato.sceltaProgetto = false }, onScelto = { onScelto("progetto") })
+        SceltaProgetto(stato, dati, ana, altri, lavori, onIndietro = { stato.sceltaProgetto = false }, onScelto = { onScelto("progetto") })
     } else {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
+        if (inCima) {
+            // Col cliente in cima al rapportino (§9) qui solo commessa e progetto; "Come il lavoro prima" resta, per loro.
+            if (prima != null && prima.cliente.isNotBlank()) ComePrima(prima)
+        } else Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
             Iniziali(stato.cliente, dimensione = 44.dp)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
@@ -863,6 +956,17 @@ private fun ColumnScope.PassoPerChi(
             }, Modifier.fillMaxWidth(), icona = Icone.piu)
         }
     }
+
+    // §9: un altro cliente per tutto il rapportino, con piu' di un lavoro, si conferma.
+    daConfermare?.let { (testo, fai) ->
+        FoglioConferma(
+            titolo = "Cambio il cliente del rapportino?",
+            testo = testo,
+            azione = "Cambia il cliente",
+            onConferma = { daConfermare = null; fai() },
+            onAnnulla = { daConfermare = null },
+        )
+    }
 }
 
 /** La data del rapportino con "Cambia" (06/11/2026: e' del rapportino, vale per i suoi lavori da inviare). */
@@ -894,6 +998,27 @@ internal fun RigaData(data: LocalDate, abilitato: Boolean, onCambia: (LocalDate)
             },
             dismissButton = { TextButton(onClick = { aperto = false }) { Text("Annulla", color = W.colori.testo) } },
         ) { DatePicker(state = s) }
+    }
+}
+
+/**
+ * 04/12/2026 (rapportino-lavori.md §9, Manuel: "vorrei selezionare il cliente una sola volta, all'inizio"): il cliente
+ * del rapportino, sotto la data e fatto come lei: le iniziali, il nome e [azione] ("Cambia", o "Lascia com'era" mentre se
+ * ne sceglie un altro). Senza azione (un lavoro fatturato, chi legge soltanto) non si tocca.
+ */
+@Composable
+internal fun RigaCliente(nome: String, azione: String?, onAzione: () -> Unit) {
+    val c = W.colori
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(RoundedCornerShape(16.dp)).background(c.foglio)
+            .border(1.5.dp, c.bordoCampo, RoundedCornerShape(16.dp)).clickable(enabled = azione != null, onClick = onAzione)
+            .padding(horizontal = 16.dp, vertical = 8.dp).bersaglio("cliente-rapportino"),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Iniziali(nome, dimensione = 32.dp)
+        Spacer(Modifier.width(10.dp))
+        Text(nome, style = Testi.pulsanteSecondario, color = c.testo, modifier = Modifier.weight(1f))
+        if (azione != null) Text(azione, style = Testi.pulsanteSecondario, color = c.collegamento, modifier = Modifier.padding(start = 10.dp))
     }
 }
 
@@ -1092,6 +1217,12 @@ private const val PASSO_PROGETTO = 11
  * Il campo Progetto del rapportino (progetti.md §4.6): i progetti aperti della commessa scelta (anche quelli nati sul
  * telefono e ancora in coda) e, per chi puo' crearli, **Nuovo progetto** dentro il rapportino stesso: codice gia'
  * proposto (cambiabile), intestato a, descrizione. Il progetto nuovo parte col rapportino, anche senza rete.
+ *
+ * 04/12/2026 (rapportino-lavori.md §9): con la barra vuota si vedono solo l'ultimo progetto della commessa e quello gia'
+ * scelto ([RegoleProgetti.inVista]); gli altri si trovano scrivendo nella barra.
+ *
+ * @param lavori i lavori che il telefono conosce (anche quelli di questo rapportino non ancora salvati): dicono qual e'
+ *        l'ultimo progetto usato.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -1100,12 +1231,18 @@ private fun ColumnScope.SceltaProgetto(
     dati: Dati,
     ana: eu.stgm.wisper.rapportino.Anagrafiche,
     altri: List<eu.stgm.wisper.rapportino.Rapportino>,
+    lavori: List<eu.stgm.wisper.rapportino.Rapportino>,
     onIndietro: () -> Unit,
     onScelto: () -> Unit,
 ) {
     val c = W.colori
     val commessa = stato.idCommessa.ifBlank { stato.codiceProposto }
     val aperti = RegoleProgetti.apertiDi(ana, altri, commessa)
+    // Il progetto gia' scelto nel lavoro, anche se nel frattempo e' stato chiuso: resta in vista (in fondo).
+    val tutti = RegoleProgetti.tutti(ana, altri)
+    val idScelto = stato.idProgetto.ifBlank { stato.progettoNuovo?.idLocale.orEmpty() }
+    val sceltoChiuso = tutti.firstOrNull { !it.aperto && idScelto.isNotBlank() && RegoleProgetti.chiave(it) == idScelto && it.idCommessa.equals(commessa, ignoreCase = true) }
+    val elenco = aperti + listOfNotNull(sceltoChiuso)
     val puoCrearlo = LocalPermessi.current.modifica(eu.stgm.wisper.rapportino.Moduli.PROGETTI)
     val idCliente = stato.idCliente.ifBlank { ana.commessa(commessa)?.idCliente.orEmpty() }
 
@@ -1143,13 +1280,19 @@ private fun ColumnScope.SceltaProgetto(
     // per le commesse"): i progetti, "Senza progetto" (dov'e' "Senza commessa"), la barra che cerca fra i progetti della
     // commessa e sotto "Nuovo progetto".
     var cerca by remember(commessa) { mutableStateOf("") }
-    val trovati = RegoleProgetti.cerca(aperti, cerca)
+    // 04/12/2026 (Manuel: "Nella schermata iniziale mostrerei solo l'ultimo progetto, così la lista non occupa tutta la
+    // schermata. Per trovare gli altri uso la ricerca testuale"): barra vuota = l'ultimo e quello scelto; scrivendo, tutti
+    // quelli che c'entrano. Nell'ordine di sempre.
+    val inVista = remember(tutti, commessa, idScelto, cerca, lavori) {
+        RegoleProgetti.inVista(tutti, commessa, idScelto, cerca, lavori).map(RegoleProgetti::chiave).toSet()
+    }
+    val trovati = elenco.filter { RegoleProgetti.chiave(it) in inVista }
     trovati.forEach { p ->
-        val i = aperti.indexOf(p)
+        val i = elenco.indexOf(p)
         SchedaScelta(
             nome = p.codice, titolo = p.etichetta,
             sotto = p.intestatoA.takeIf { it.isNotBlank() }?.let { "Intestato a $it" } ?: "",
-            piccolo = if (p.inAttesa) "Nuovo, parte col rapportino" else "", compatta = true, icona = Icone.progetti,
+            piccolo = if (p.inAttesa) "Nuovo, parte col rapportino" else if (!p.aperto) "Chiuso" else "", compatta = true, icona = Icone.progetti,
             modifier = Modifier.bersaglio("progetto-$i"),
         ) {
             stato.scegliProgetto(p)
@@ -1159,7 +1302,7 @@ private fun ColumnScope.SceltaProgetto(
     if (aperti.isEmpty() && !puoCrearlo && stato.progettoRichiesto) {
         Text("Questa commessa non ha progetti aperti. Chiedi all'ufficio di aprirne uno.", style = Testi.testo, color = c.testo2)
     }
-    if (aperti.isNotEmpty() && trovati.isEmpty()) Text("Nessun progetto con questo testo.", style = Testi.testo, color = c.testo2)
+    if (elenco.isNotEmpty() && trovati.isEmpty()) Text("Nessun progetto con questo testo.", style = Testi.testo, color = c.testo2)
     // Per i clienti che non lo vogliono (06/11/2026) il progetto si puo' lasciare.
     if (!stato.progettoRichiesto) {
         PulsanteBordo("Senza progetto", { stato.togliProgetto(); onScelto() }, Modifier.fillMaxWidth().bersaglio("progetto-nessuno"))

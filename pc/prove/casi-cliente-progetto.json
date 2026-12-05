@@ -1,0 +1,53 @@
+{
+  "descrizione": "Il cliente del rapportino e l'ultimo progetto (04/12/2026, docs/gestionale/rapportino-lavori.md §9). clientiDelRapportino: i clienti dei lavori di un rapportino, senza doppi, nell'ordine in cui compaiono (un lavoro senza cliente non conta); uno o nessuno = il cliente sta in cima, più di uno = un rapportino di prima. ultimoProgetto: fra i progetti aperti della commessa, il più recente fra il giorno in cui è nato, ultimoRapportino e i lavori (non annullati) dell'app; a parità di giorno quello creato dopo, poi l'id più alto. progettiInVista: barra vuota = l'ultimo e quello scelto; con un testo tutti quelli che c'entrano (codice, descrizione, Intestato a; solo lettere e cifre, minuscole). Si confrontano gli id, non l'ordine (ogni app tiene il suo). Computer: pc/ui/regole-lavori.js, pc/ui/regole-progetti.js (pc/prove/cliente-progetto.test.js). Telefono: Giornate.clientiDelRapportino, RegoleProgetti.ultimo e inVista.",
+  "clientiDelRapportino": [
+    { "nome": "nessun lavoro: nessun cliente", "lavori": [], "clienti": [] },
+    { "nome": "un lavoro appena aggiunto, senza cliente, non conta", "lavori": [{ "idCliente": "", "cliente": "" }], "clienti": [] },
+    {
+      "nome": "tre lavori dello stesso cliente: uno",
+      "lavori": [{ "idCliente": "C001", "cliente": "Rossi Impianti" }, { "idCliente": "C001", "cliente": "Rossi Impianti" }, { "idCliente": "C001", "cliente": "Rossi Impianti" }],
+      "clienti": [{ "idCliente": "C001", "cliente": "Rossi Impianti" }]
+    },
+    {
+      "nome": "un cliente nuovo scritto a mano in due lavori, con maiuscole e spazi diversi: uno, col nome del primo",
+      "lavori": [{ "idCliente": "", "cliente": "Bianchi Srl" }, { "idCliente": "", "cliente": "bianchi  srl" }],
+      "clienti": [{ "idCliente": "", "cliente": "Bianchi Srl" }]
+    },
+    {
+      "nome": "un rapportino di prima con due clienti: due, nell'ordine in cui compaiono",
+      "lavori": [{ "idCliente": "C002", "cliente": "Verdi Costruzioni" }, { "idCliente": "C001", "cliente": "Rossi Impianti" }, { "idCliente": "C002", "cliente": "Verdi Costruzioni" }],
+      "clienti": [{ "idCliente": "C002", "cliente": "Verdi Costruzioni" }, { "idCliente": "C001", "cliente": "Rossi Impianti" }]
+    },
+    {
+      "nome": "un lavoro senza cliente in mezzo a lavori dello stesso cliente: uno",
+      "lavori": [{ "idCliente": "C001", "cliente": "Rossi Impianti" }, { "idCliente": "", "cliente": "" }, { "idCliente": "C001", "cliente": "Rossi Impianti" }],
+      "clienti": [{ "idCliente": "C001", "cliente": "Rossi Impianti" }]
+    }
+  ],
+  "progetti": [
+    { "id": 1, "idCommessa": "26ST010", "codice": "ED-001", "descrizione": "Quadro QE1", "intestatoA": "", "stato": "APERTO", "creato": "2026-10-01T09:00:00", "ultimoRapportino": "2026-11-20" },
+    { "id": 2, "idCommessa": "26ST010", "codice": "ED-002", "descrizione": "Impianto luci", "intestatoA": "Verdi Costruzioni", "stato": "APERTO", "creato": "2026-10-15T10:30:00", "ultimoRapportino": "" },
+    { "id": 3, "idCommessa": "26ST010", "codice": "ED-003", "descrizione": "Quadro QE3", "intestatoA": "Bianchi Srl", "stato": "APERTO", "creato": "2026-11-25T08:15:00", "ultimoRapportino": "" },
+    { "id": 4, "idCommessa": "26ST010", "codice": "ED-004", "descrizione": "Cabina vecchia", "intestatoA": "", "stato": "CHIUSO", "creato": "2026-12-01T11:00:00", "ultimoRapportino": "2026-12-02" },
+    { "id": 5, "idCommessa": "26ST011", "codice": "MB-001", "descrizione": "Magazzino", "intestatoA": "", "stato": "APERTO", "creato": "2026-12-02T16:00:00", "ultimoRapportino": "" }
+  ],
+  "ultimoProgetto": [
+    { "nome": "il più recente fra usato e aperto: ED-003, nato il 25/11, batte ED-001, usato il 20/11; il chiuso e quello di un'altra commessa non contano", "idCommessa": "26ST010", "lavori": [], "ultimo": 3 },
+    { "nome": "un lavoro del 03/12 su ED-001 che il server non ha ancora riletto lo rende l'ultimo", "idCommessa": "26ST010", "lavori": [{ "idProgetto": 1, "data": "2026-12-03", "stato": "BOZZA" }], "ultimo": 1 },
+    { "nome": "un lavoro annullato non conta", "idCommessa": "26ST010", "lavori": [{ "idProgetto": 2, "data": "2026-12-04", "stato": "ANNULLATO" }], "ultimo": 3 },
+    { "nome": "a parità di giorno vince quello creato dopo: ED-002 usato il 25/11 e ED-003 nato il 25/11", "idCommessa": "26ST010", "lavori": [{ "idProgetto": 2, "data": "2026-11-25", "stato": "INVIATO" }], "ultimo": 3 },
+    { "nome": "una commessa con un progetto solo, chiuso: nessuno", "idCommessa": "26ST099", "lavori": [], "ultimo": null, "progettiInPiu": [{ "id": 9, "idCommessa": "26ST099", "codice": "ZZ-001", "descrizione": "Finito", "intestatoA": "", "stato": "CHIUSO", "creato": "2026-11-01T09:00:00", "ultimoRapportino": "2026-11-02" }] },
+    { "nome": "una commessa senza progetti: nessuno", "idCommessa": "26ST012", "lavori": [], "ultimo": null }
+  ],
+  "progettiInVista": [
+    { "nome": "barra vuota, niente scelto: solo l'ultimo", "idCommessa": "26ST010", "idScelto": null, "testo": "", "lavori": [], "inVista": [3] },
+    { "nome": "barra vuota, scelto un altro: quello scelto e l'ultimo", "idCommessa": "26ST010", "idScelto": 1, "testo": "", "lavori": [], "inVista": [1, 3] },
+    { "nome": "barra vuota, scelto proprio l'ultimo: uno solo", "idCommessa": "26ST010", "idScelto": 3, "testo": "", "lavori": [], "inVista": [3] },
+    { "nome": "un testo trova tutti quelli che c'entrano, anche i non ultimi (il chiuso no)", "idCommessa": "26ST010", "idScelto": null, "testo": "ed-00", "lavori": [], "inVista": [1, 2, 3] },
+    { "nome": "il testo cerca anche in Intestato a, senza maiuscole", "idCommessa": "26ST010", "idScelto": null, "testo": "VERDI", "lavori": [], "inVista": [2] },
+    { "nome": "il testo cerca anche nella descrizione, senza spazi", "idCommessa": "26ST010", "idScelto": null, "testo": "quadroqe", "lavori": [], "inVista": [1, 3] },
+    { "nome": "un testo che non trova niente: nessuno", "idCommessa": "26ST010", "idScelto": null, "testo": "zzz", "lavori": [], "inVista": [] },
+    { "nome": "il progetto scelto, anche chiuso, resta in vista con l'ultimo", "idCommessa": "26ST010", "idScelto": 4, "testo": "", "lavori": [], "inVista": [3, 4] },
+    { "nome": "dopo un lavoro di oggi su ED-002 l'ultimo è lui", "idCommessa": "26ST010", "idScelto": null, "testo": "", "lavori": [{ "idProgetto": 2, "data": "2026-12-04", "stato": "BOZZA" }], "inVista": [2] }
+  ]
+}

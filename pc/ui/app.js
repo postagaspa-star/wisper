@@ -2502,9 +2502,11 @@
     const c0 = p.copiaDa || null;
     // 21/11/2026: la tariffa può essere zero; "scritta" vuol dire che c'è, anche zero.
     const tariffaScritta = t => t !== null && t !== undefined && t !== '';
+    // 04/12/2026 (rapportino-lavori.md §9): nel rapportino con un cliente solo il lavoro nuovo nasce col cliente del rapportino.
+    const clienteRap = ctx.unCliente && !esistente && !c0 && ctx.cliente().scelto ? ctx.cliente() : null;
     const r = esistente ? Object.assign({}, esistente) : {
       idLocale: 'U-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8),
-      idCliente: c0 ? c0.idCliente || '' : p.idCliente || '', cliente: c0 ? c0.cliente || '' : '',
+      idCliente: c0 ? c0.idCliente || '' : clienteRap ? clienteRap.idCliente : p.idCliente || '', cliente: c0 ? c0.cliente || '' : clienteRap ? clienteRap.cliente : '',
       idCommessa: c0 ? c0.idCommessa || '' : p.idCommessa || '', commessa: c0 && c0.idCommessa ? c0.commessa || '' : '',
       oreLavoro: 0, oreExtra: 0, oreViaggio: 0, km: '', spese: '',
       tariffa: c0 && tariffaScritta(c0.tariffa) ? c0.tariffa : null, descrizione: '', luogo: c0 ? c0.luogo || '' : p.luogo || '', ticket: '', noteSpese: '', noteInterne: '',
@@ -2643,19 +2645,32 @@
     function disegnaPerChi() {
       svuota(zonaPerChi);
       disegnaPerChi0();
+      nascondiPerChiVuoto();
       // 12/11/2026: col progetto (o la commessa) cambia anche il posto, e i km proposti con lui.
       disegnaKm();
       ctx.cambiato();
     }
 
+    /**
+     * 04/12/2026 (rapportino-lavori.md §9, Manuel: "vorrei selezionare il cliente una sola volta, all'inizio"): nel
+     * rapportino con un cliente solo la scelta del cliente è del rapportino (ctx.scegliCliente la porta in tutti i lavori)
+     * e si vede finché manca o mentre lo si cambia; nel rapportino di prima con più clienti è del lavoro, come prima.
+     */
+    const sceltaClienteAperta = () => (ctx.unCliente ? !ctx.cliente().scelto || ctx.cambiando() : !m.sceltaFatta);
+    async function prendiCliente(c, nome) {
+      if (ctx.unCliente) return ctx.scegliCliente(c, nome);
+      scegliCliente(c, nome);
+      return true;
+    }
+
     function disegnaPerChi0() {
-      if (!m.sceltaFatta) {
+      if (sceltaClienteAperta()) {
         const rec = recenti(4);
         if (rec.length) {
           aggiungi(zonaPerChi, [h('div', { class: 'griglia-scelte' }, rec.map(x => h('button', {
-            type: 'button', class: 'scelta-card', title: [x.cliente, conCommesse ? x.commessa : ''].filter(Boolean).join(' · '), onclick: () => {
+            type: 'button', class: 'scelta-card', title: [x.cliente, conCommesse ? x.commessa : ''].filter(Boolean).join(' · '), onclick: async () => {
               const c = cliente(x.idCliente);
-              scegliCliente(c, x.cliente);
+              if (!(await prendiCliente(c, x.cliente))) return;
               m.idCommessa = conCommesse ? x.idCommessa : ''; m.commessa = conCommesse ? x.commessa : ''; m.commessaFatta = true;
               progettoDaCommessa();
               proponiRighe(); disegnaPerChi(); aggiornaConto();
@@ -2667,17 +2682,18 @@
         if (testo) {
           const trovati = clientiAttivi().filter(c => C.normalizza([c.nome].concat(c.alias || []).join(' ')).indexOf(C.normalizza(testo)) >= 0)
             .sort((a, b) => a.nome.localeCompare(b.nome, 'it')).slice(0, 6);
-          trovati.forEach(c => aggiungi(zonaPerChi, [h('button', { type: 'button', class: 'scelta-card', title: c.nome, onclick: () => scegliCliente(c) },
+          trovati.forEach(c => aggiungi(zonaPerChi, [h('button', { type: 'button', class: 'scelta-card', title: c.nome, onclick: () => prendiCliente(c) },
             iniziali(c.nome, true), h('span', { class: 'testi' }, h('b', null, c.nome), h('span', null, sottoCliente(c))))]));
           if (!trovati.some(c => C.normalizza(c.nome) === C.normalizza(testo))) {
             // Un cliente nuovo ha la tariffa libera: Elettrodinamica, l'unica fissa, c'è già.
-            aggiungi(zonaPerChi, [h('button', { type: 'button', class: 'pillola tratteggiata', style: { alignSelf: 'flex-start' }, onclick: () => scegliCliente(null, testo) }, '+ Cliente nuovo «' + testo + '»')]);
+            aggiungi(zonaPerChi, [h('button', { type: 'button', class: 'pillola tratteggiata', style: { alignSelf: 'flex-start' }, onclick: () => prendiCliente(null, testo) }, '+ Cliente nuovo «' + testo + '»')]);
           }
         }
         if (errori.cliente) aggiungi(zonaPerChi, [h('div', { class: 'campo' }, h('div', { class: 'errore' }, errori.cliente))]);
         return;
       }
-      aggiungi(zonaPerChi, [h('div', { class: 'scelta-card scelta' }, iniziali(m.cliente, true),
+      // Il cliente del rapportino sta in cima alla colonna dei lavori: qui solo commessa e progetto.
+      if (!ctx.unCliente) aggiungi(zonaPerChi, [h('div', { class: 'scelta-card scelta' }, iniziali(m.cliente, true),
         h('span', { class: 'testi' }, h('b', null, m.cliente), h('span', null, m.idCliente ? sottoCliente(clienteScelto()) : 'Cliente nuovo · tariffa libera')),
         h('button', { type: 'button', class: 'btn collegamento', onclick: () => { m.sceltaFatta = false; disegnaPerChi(); setTimeout(() => v.ricerca.focus(), 20); } }, 'Cambia'))]);
       // Commesse spenta (progetti.md §5): il lavoro non chiede la commessa (né il progetto).
@@ -2720,10 +2736,14 @@
       const nienteTrovato = h('p', { class: 'vuoto sinistra' }, 'Nessun progetto con questo testo.');
       nienteTrovato.hidden = true;
       // La barra nasconde le pillole che non c'entrano, senza ridisegnare (il cursore resta dov'è); quella scelta si vede sempre.
+      // 04/12/2026 (rapportino-lavori.md §9, Manuel: "mostrerei solo l'ultimo progetto [...] Per trovare gli altri uso la
+      // ricerca testuale"): con la barra vuota solo l'ultimo progetto e quello scelto (RP.inVista).
       const filtra = () => {
-        const t = C.normalizza(v.cercaProgetto.value.trim());
+        const testo = v.cercaProgetto.value.trim();
+        const t = C.normalizza(testo);
+        const visti = new Set(RP.inVista(S.ana.progetti || [], m.idCommessa, m.idProgetto, testo, S.rapportini).map(x => String(x.id)));
         let viste = 0;
-        pillole.forEach(p => { const si = !t || String(m.idProgetto) === String(p.x.id) || testoProgetto(p.x).indexOf(t) >= 0; p.el.hidden = !si; if (si) viste++; });
+        pillole.forEach(p => { const si = String(m.idProgetto) === String(p.x.id) || visti.has(String(p.x.id)); p.el.hidden = !si; if (si) viste++; });
         nienteTrovato.hidden = !(t && pillole.length && !viste);
       };
       v.cercaProgetto.oninput = filtra;
@@ -3007,7 +3027,11 @@
     v.ricerca.addEventListener('input', () => { m.nuovoCliente = false; const pos = v.ricerca.selectionStart; disegnaPerChi(); v.ricerca.focus(); try { v.ricerca.setSelectionRange(pos, pos); } catch (e) { /* tipo search */ } });
     v.descrizione.addEventListener('input', () => { if (errori.descrizione) { delete errori.descrizione; disegnaDescrizione(); v.descrizione.focus(); } ctx.cambiato(); });
 
+    // Con le commesse spente e il cliente in cima al rapportino, Per chi non ha niente da chiedere: non si vede.
+    const sezionePerChi = h('section', { 'data-sezione': 'per-chi' }, h('h3', null, 'Per chi'), zonaPerChi);
+    const nascondiPerChiVuoto = () => { sezionePerChi.hidden = !zonaPerChi.childNodes.length; };
     disegnaPerChi0();
+    nascondiPerChiVuoto();
     // Un lavoro nuovo che nasce già col cliente (dal progetto, dal ticket, da "Nuovo rapportino" di una commessa) parte
     // dalle sue righe.
     if (!esistente && !righeToccate && m.idCliente) proponiRighe();
@@ -3018,7 +3042,7 @@
     const conto = soldi() ? h('div', { class: 'riassunto-lavoro' }, h('h3', null, 'Il conto'), zonaConto) : null;
     const el = h('div', { class: 'modulo modulo-lavoro' },
       r.numeroTicket || r.idTicket ? h('div', { class: 'pillole-testa' }, h('span', { class: 'pill p-grigio' }, icona('chiaveInglese', 14, 2.2), 'Ticket ' + (r.numeroTicket || ''))) : null,
-      h('section', null, h('h3', null, 'Per chi'), zonaPerChi),
+      sezionePerChi,
       h('section', { 'data-sezione': 'lavoro-svolto' }, h('h3', null, 'Lavoro svolto'), campoDescrizione),
       h('section', { 'data-sezione': 'righe', class: 'sezione-righe' }, h('h3', null, 'Righe dettaglio'), tabRighe.el, zonaErroreRighe),
       h('section', null, h('h3', null, 'Altro'), zonaAltro));
@@ -3042,8 +3066,18 @@
       },
       haErrori: () => Object.keys(errori).length > 0,
       dataCambiata() { if (conStrumenti && strumentiAperti) disegnaStrumenti(); },
-      fuoco() { if (!m.sceltaFatta) setTimeout(() => v.ricerca.focus(), 40); },
-    };    function disegnaPerChi0Pulito() { svuota(zonaPerChi); disegnaPerChi0(); }
+      fuoco() { if (sceltaClienteAperta()) setTimeout(() => v.ricerca.focus(), 40); },
+      /** Il cliente del rapportino è cambiato (o è stato scelto): lo prende anche questo lavoro, con commessa e progetto da rifare. */
+      clienteCambiato(c, nome) {
+        const id = c ? c.id : '';
+        const n = c ? c.nome : nome;
+        if (m.sceltaFatta && String(m.idCliente || '') === String(id) && C.normalizza(m.cliente) === C.normalizza(n)) { delete errori.cliente; disegnaPerChi(); return; }
+        v.ricerca.value = '';
+        scegliCliente(c, n);
+      },
+      /** Si apre o si chiude la scelta del cliente del rapportino (Cambia, Lascia com'era). */
+      ridisegnaPerChi() { v.ricerca.value = ''; disegnaPerChi(); },
+    };    function disegnaPerChi0Pulito() { svuota(zonaPerChi); disegnaPerChi0(); nascondiPerChiVuoto(); }
   }
 
   /**
@@ -3093,6 +3127,7 @@
       if (i < 0) return;
       forme[i] = RL.fermo(nuovo) ? formaFerma(nuovo, ctx) : formaLavoro(nuovo, null, ctx);
       disegnaData();
+      disegnaCliente();
       scegli(i);
       disegnaRiassunto();
       // Dietro la finestra l'elenco e il pannello mostrano già lo stato nuovo.
@@ -3100,6 +3135,65 @@
       avviso('Non più fatturato: ora si può cambiare');
       forme[i].fuoco();
     };
+    /*
+     * 04/12/2026 (rapportino-lavori.md §9, Manuel: "vorrei selezionare il cliente una sola volta, all'inizio. Poi devo
+     * poter aggiungere uno o più lavori per quel cliente senza riselezionarlo a ogni voce"): il cliente è del rapportino,
+     * in cima alla colonna dei lavori con Cambia; i lavori chiedono solo commessa e progetto. Un rapportino di prima con
+     * lavori di clienti diversi resta com'è (scelta di Andrea): ogni lavoro col suo cliente, niente cliente in cima.
+     */
+    const clientiPrima = RL.clientiDelRapportino(g0 ? g0.lavori : []);
+    const unCliente = clientiPrima.length <= 1;
+    const daPredefiniti = !g0 && p.idCliente ? cliente(p.idCliente) : null;
+    const R = clientiPrima[0] ? { idCliente: clientiPrima[0].idCliente, cliente: (clientiPrima[0].idCliente && (cliente(clientiPrima[0].idCliente) || {}).nome) || clientiPrima[0].cliente, scelto: true }
+      : daPredefiniti ? { idCliente: daPredefiniti.id, cliente: daPredefiniti.nome, scelto: true }
+      : { idCliente: '', cliente: '', scelto: false };
+    // Mentre si sceglie un altro cliente con Cambia: quello di prima (Lascia com'era lo rimette).
+    let primaDelCambio = null;
+    const zonaCliente = h('div', { class: 'cliente-rap', 'data-zona': 'cliente-rapportino' });
+    ctx.unCliente = unCliente;
+    ctx.cliente = () => R;
+    ctx.cambiando = () => !!primaDelCambio;
+    /** Scelto il cliente (la prima volta o dopo Cambia): vale per tutti i lavori che si possono cambiare. false se annullato. */
+    ctx.scegliCliente = async (c, nome) => {
+      const nuovo = { idCliente: c ? c.id : '', cliente: c ? c.nome : String(nome || '').trim() };
+      const uguale = x => x && String(x.idCliente || '') === nuovo.idCliente && C.normalizza(x.cliente) === C.normalizza(nuovo.cliente);
+      if (primaDelCambio && uguale(primaDelCambio)) { lasciaComEra(); return true; }
+      const cambiabili = forme.filter(f => !f.fermo);
+      if (primaDelCambio && cambiabili.length > 1 && !(await conferma('Cambio il cliente del rapportino?',
+        'I ' + cambiabili.length + ' lavori passano a ' + nuovo.cliente + ': commessa e progetto si scelgono di nuovo.', 'Cambia il cliente'))) return false;
+      Object.assign(R, nuovo, { scelto: true });
+      primaDelCambio = null;
+      cambiabili.forEach(f => f.clienteCambiato(c, nuovo.cliente));
+      disegnaCliente();
+      if (pronto) { disegnaElenco(); disegnaRiassunto(); }
+      return true;
+    };
+    function cambiaCliente() {
+      primaDelCambio = { idCliente: R.idCliente, cliente: R.cliente };
+      disegnaCliente();
+      forme.forEach(f => { if (!f.fermo) f.ridisegnaPerChi(); });
+      zonaLavoro.scrollTop = 0;
+      forme[scelto].fuoco();
+    }
+    function lasciaComEra() {
+      primaDelCambio = null;
+      disegnaCliente();
+      forme.forEach(f => { if (!f.fermo) f.ridisegnaPerChi(); });
+    }
+    function disegnaCliente() {
+      zonaCliente.hidden = !unCliente;
+      if (!unCliente) { svuota(zonaCliente); return; }
+      const c = R.idCliente ? cliente(R.idCliente) : null;
+      const tariffa = c && c.tariffaFissa !== null && c.tariffaFissa !== undefined ? 'Tariffa fissa ' + C.numero(c.tariffaFissa) + ' €/h' : 'Tariffa libera';
+      const azione = !R.scelto || forme.some(f => f.fermo) ? null
+        : primaDelCambio ? h('button', { type: 'button', class: 'btn collegamento', 'data-azione': 'lascia-cliente', onclick: lasciaComEra }, 'Lascia com\'era')
+          : h('button', { type: 'button', class: 'btn collegamento', 'data-azione': 'cambia-cliente', onclick: cambiaCliente }, 'Cambia');
+      aggiungi(svuota(zonaCliente), [h('div', { class: 'testa-cliente' }, h('span', { class: 'etichetta' }, 'Cliente'), azione),
+        R.scelto ? h('div', { class: 'cliente-scelto' + (primaDelCambio ? ' in-cambio' : '') },
+          h('span', { class: 'testi' }, h('b', null, R.cliente), h('span', null, R.idCliente ? tariffa : 'Cliente nuovo · tariffa libera')))
+          : h('p', { class: 'manca-cliente' }, 'Scegli il cliente')]);
+    }
+
     if (g0) g0.lavori.forEach(l => forme.push(RL.fermo(l) ? formaFerma(l, ctx) : formaLavoro(l, null, ctx)));
     else forme.push(formaLavoro(null, p, ctx));
     if (g0) {
@@ -3124,12 +3218,15 @@
       const err = f.haErrori();
       const prog = f.fermo ? progettoDi(x) : x.nomeProgetto;
       const comm = x.idCommessa ? x.idCommessa + (x.commessa ? ' · ' + x.commessa : '') : x.commessa ? (x.codiceProposto ? x.codiceProposto + ' · ' : '') + x.commessa + ' (nuova)' : f.fermo || x.commessaFatta ? 'Senza commessa' : '';
-      const sotto = [comm, prog].filter(Boolean).join(' · ');
+      // 04/12/2026: col cliente in cima al rapportino la scheda del lavoro ha per titolo la commessa.
+      const conCommesse = funzioneAccesa('commesse');
+      const titolo = !unCliente ? x.cliente || 'Scegli il cliente' : !R.scelto ? 'Scegli il cliente' : conCommesse ? comm || 'Senza commessa' : R.cliente;
+      const sotto = unCliente ? prog : [comm, prog].filter(Boolean).join(' · ');
       return h('button', { type: 'button', class: 'card-lavoro' + (i === scelto ? ' scelta' : '') + (err ? ' sbagliata' : ''), 'aria-pressed': i === scelto ? 'true' : 'false',
         'data-lavoro': String(i + 1), onclick: () => scegli(i) },
       h('span', { class: 'num-lav' }, String(i + 1)),
       h('span', { class: 'testi' },
-        h('b', null, x.cliente || 'Scegli il cliente'),
+        h('b', null, titolo),
         sotto ? h('span', null, sotto) : null,
         h('span', { class: 'una-riga', title: x.descrizione || '' }, x.descrizione || 'Cosa hai fatto?'),
         h('span', { class: 'numeri' }, h('span', null, C.ore(C.num(x.oreLavoro) + C.num(x.oreExtra) + C.num(x.oreViaggio)) + ' · ' + C.numero(x.km) + ' km'),
@@ -3260,11 +3357,12 @@
     }
 
     disegnaData();
+    disegnaCliente();
     disegnaElenco();
     disegnaRiassunto();
     mostraLavoro();
     pronto = true;
-    const corpoF = h('div', { class: 'editor-rap' }, h('div', { class: 'col-elenco' }, elenco), zonaLavoro, colDestra);
+    const corpoF = h('div', { class: 'editor-rap' }, h('div', { class: 'col-elenco' }, zonaCliente, elenco), zonaLavoro, colDestra);
     // 11/11/2026 (Andrea): "Aggiungi un lavoro" un po' più in vista dei pulsanti normali, subito a sinistra di Salva
     // rapportino e a destra di Annulla (poco dopo: "di fianco (sinistra) al tasto per chiudere il rapportino").
     const chiudi = finestra({

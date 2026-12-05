@@ -329,7 +329,7 @@ async function main() {
     await valuta(`(() => { const s = document.querySelector('#principale .filtri select'); s.value = ${JSON.stringify(new Date().toISOString().slice(0, 7))}; s.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
     await aspetta(600);
 
-    // ------------------------------------------------------------- il rapportino: 3 lavori di 2 clienti
+    // ------------------------------------------------------------- 1.8.2: il cliente una volta sola, in cima al rapportino
     await clicca('Nuovo rapportino', '#principale', 1000);
     let testo = await testoFinestra();
     assert.match(testo, /Nuovo rapportino/);
@@ -337,16 +337,25 @@ async function main() {
     assert.match(testo, /Aggiungi un lavoro/);
     assert.match(testo, /Salva rapportino/);
     assert.equal(await valuta("document.querySelectorAll('.velo .finestra .btn.giallo').length"), 1, 'un solo pulsante giallo');
-    // Lavoro 1: Rossi, commessa 26ST002, 4 ore.
+    const inCima = () => valuta("(document.querySelector('.velo .finestra .cliente-rap') || {}).innerText || ''");
+    const clienteInCima = () => valuta("(document.querySelector('.velo .finestra .cliente-rap .cliente-scelto b') || {}).textContent || ''");
+    const cercaClienteInVista = () => valuta("[...document.querySelectorAll('.velo .finestra .zona-lavoro input[aria-label=\"Cerca il cliente\"]')].some(i => i.offsetParent !== null)");
+    const schedeElenco = () => valuta("[...document.querySelectorAll('.velo .finestra .card-lavoro')].map(c => c.innerText.replace(/\\s+/g, ' ').trim())");
+    assert.match(await inCima(), /Scegli il cliente/, 'in cima: Scegli il cliente');
+    assert.ok(await cercaClienteInVista(), 'il lavoro 1 parte dalla scelta del cliente');
+    // Lavoro 1: il cliente si sceglie qui, una volta sola; Rossi, commessa 26ST002, 4 ore.
     await scegliCliente('Rossi Impianti Srl');
+    assert.equal(await clienteInCima(), 'Rossi Impianti Srl', 'il cliente va in cima al rapportino');
+    assert.match(await inCima(), /Cambia/, 'col Cambia accanto');
     await pillola('26ST002');
     await ore(4);
     await scrivi('Lavoro svolto', 'Cablaggio del quadro generale e prova delle partenze.');
     await tariffa('45');
-    // Lavoro 2: il cliente col nome lungo, senza commessa, 6 ore, senza dire cosa (l'errore).
+    // Lavoro 2: il cliente non si sceglie più, si parte dalle commesse di Rossi; senza dire cosa (l'errore).
     await clicca('Aggiungi un lavoro', finestra, 600);
     assert.match(await testoFinestra(), /Lavoro 2 di 2/);
-    await scegliCliente(LUNGO);
+    assert.ok(!(await cercaClienteInVista()), 'nel lavoro 2 il cliente non si sceglie di nuovo');
+    assert.equal(await clienteInCima(), 'Rossi Impianti Srl');
     await pillola('Senza commessa');
     await ore(6);
     await tariffa('40');
@@ -357,17 +366,17 @@ async function main() {
     assert.equal(await valuta("document.querySelector('.velo .finestra .card-lavoro.scelta').dataset.lavoro"), '2', 'si apre il lavoro sbagliato');
     assert.ok(await valuta("document.querySelector('.velo .finestra .card-lavoro[data-lavoro=\"2\"]').classList.contains('sbagliata')"), 'la scheda del lavoro 2 è segnata');
     assert.match(await testoFinestra(), /Scrivi che lavoro hai fatto/, 'l\'errore sotto il campo');
-    assert.equal((await server('rapportini')).rapportini.filter(r => r.cliente === LUNGO && VECCHI.indexOf(r.idGiornata) < 0).length, 0, 'niente salvato');
+    assert.equal((await server('rapportini')).rapportini.filter(r => /Cablaggio del quadro generale/.test(r.descrizione || '')).length, 0, 'niente salvato');
     await foto('errore');
-    passo('Salva rapportino con il lavoro 2 incompleto: "Lavoro 2: scrivi che lavoro hai fatto", si apre il lavoro 2');
+    passo('Cliente in cima: si sceglie nel lavoro 1, il lavoro 2 parte dalle commesse di Rossi; Salva col lavoro 2 incompleto: "Lavoro 2: scrivi che lavoro hai fatto", si apre il lavoro 2');
     await scrivi('Lavoro svolto', 'Sopralluogo per il nuovo impianto di aspirazione e misure del capannone.');
-    // Lavoro 3: copia del lavoro 1 (stesso cliente, commessa e tariffa), poi l'altra commessa di Rossi.
+    // Lavoro 3: copia del lavoro 1 (stessa commessa e tariffa), poi l'altra commessa di Rossi.
     await valuta("document.querySelector('.velo .finestra .card-lavoro[data-lavoro=\"1\"]').click(); true");
     await aspetta(400);
     await clicca('Copia il lavoro scelto', finestra, 700);
     testo = await testoFinestra();
     assert.match(testo, /Lavoro 3 di 3/);
-    assert.equal(await valuta("document.querySelector('.velo .finestra .zona-lavoro .scelta-card.scelta b').textContent"), 'Rossi Impianti Srl', 'copiato il cliente');
+    assert.equal(await clienteInCima(), 'Rossi Impianti Srl', 'la copia resta di Rossi');
     await pillola('26ST003');
     // La copia ha le righe del lavoro 1 senza quantità: si scrivono le ore di questo.
     await ore(8);
@@ -376,6 +385,27 @@ async function main() {
     testo = await testoFinestra();
     assert.match(testo, /3 lavori · 18 h/);
     assert.match(testo, /Totale del giorno/);
+    // Cambia: si riapre la scelta del cliente; un altro cliente con 3 lavori chiede conferma (Annulla non cambia
+    // niente); "Lascia com'era" torna a Rossi con le commesse di prima.
+    await valuta("document.querySelector('.velo .finestra [data-azione=\"cambia-cliente\"]').click(); true");
+    await aspetta(500);
+    assert.match(await inCima(), /Lascia com'era/, 'durante il cambio: Lascia com\'era');
+    assert.ok(await cercaClienteInVista(), 'Cambia riapre la scelta del cliente');
+    await scegliCliente(LUNGO);
+    testo = await testoFinestra();
+    assert.match(testo, /Cambio il cliente del rapportino\?/);
+    assert.ok(testo.indexOf('I 3 lavori passano a ' + LUNGO + ': commessa e progetto si scelgono di nuovo.') >= 0, 'la conferma dice cosa succede: ' + testo);
+    await sta('la conferma del cambio di cliente');
+    await foto('cambia-cliente');
+    await clicca('Annulla', finestra, 500);
+    assert.equal(await clienteInCima(), 'Rossi Impianti Srl', 'Annulla: il cliente resta Rossi');
+    await valuta("document.querySelector('.velo .finestra [data-azione=\"lascia-cliente\"]').click(); true");
+    await aspetta(500);
+    assert.match(await inCima(), /Cambia/, 'di nuovo Cambia');
+    assert.ok(!(await cercaClienteInVista()), 'la scelta del cliente si richiude');
+    const carte = await schedeElenco();
+    assert.ok(/26ST002/.test(carte[0]) && /Senza commessa/.test(carte[1]) && /26ST003/.test(carte[2]), 'le commesse sono quelle di prima: ' + carte.join(' | '));
+    passo('Cambia il cliente: la conferma "Cambio il cliente del rapportino?" (I 3 lavori passano a…), Annulla e Lascia com\'era lasciano Rossi e le commesse');
     await togliAvvisi();
     await sta('il rapportino con 3 lavori');
     await foto('editor');
@@ -383,14 +413,41 @@ async function main() {
     await clicca('Salva rapportino', finestra, 1800);
     assert.match(await testoAvvisi(), /Salvato: RAP\/\d{4}\/\d{4} · 3 lavori/);
     const tutti = (await server('rapportini')).rapportini;
-    const mio = tutti.find(r => r.cliente === LUNGO && VECCHI.indexOf(r.idGiornata) < 0);
-    assert.ok(mio, 'il lavoro del cliente lungo è sul server');
+    const mio = tutti.find(r => r.descrizione === 'Sopralluogo per il nuovo impianto di aspirazione e misure del capannone.' && VECCHI.indexOf(r.idGiornata) < 0);
+    assert.ok(mio, 'il lavoro 2 è sul server');
     const ID = mio.idGiornata;
-    const suoi = tutti.filter(r => r.idGiornata === ID).sort((a, b) => a.posizione - b.posizione);
+    let suoi = tutti.filter(r => r.idGiornata === ID).sort((a, b) => a.posizione - b.posizione);
     assert.deepEqual(suoi.map(r => [r.posizione, r.cliente, r.idCommessa || '', r.stato]),
-      [[1, 'Rossi Impianti Srl', '26ST002', 'BOZZA'], [2, LUNGO, '', 'BOZZA'], [3, 'Rossi Impianti Srl', '26ST003', 'BOZZA']], 'tre lavori in ordine');
+      [[1, 'Rossi Impianti Srl', '26ST002', 'BOZZA'], [2, 'Rossi Impianti Srl', '', 'BOZZA'], [3, 'Rossi Impianti Srl', '26ST003', 'BOZZA']], 'tre lavori di Rossi, in ordine');
     assert.ok(suoi.every(r => r.numero === ID), 'il numero del rapportino su ogni lavoro');
-    passo('Salva rapportino: ' + ID + ' con 3 lavori di 2 clienti (Rossi 26ST002 e 26ST003, ' + LUNGO + ')');
+    passo('Salva rapportino: ' + ID + ' con 3 lavori di Rossi (26ST002, senza commessa, 26ST003), il cliente scelto una volta');
+
+    // ------------------------------------------------------------- un rapportino di prima con due clienti: resta com'è
+    // Prima della 1.8.2 un rapportino poteva avere lavori di clienti diversi, e restano come sono (scelta di Andrea).
+    // L'editor non lo fa più: si porta il lavoro 2 a un altro cliente dal server, come i dati di prima. Il resto del giro
+    // (invio diviso per destinatario, PDF per cliente) usa questo rapportino.
+    const g2 = await server('salvaRapportino', { rapportino: { id: ID, data: suoi[0].data, tecnico: suoi[0].tecnico,
+      lavori: suoi.map((r, i) => i === 1 ? Object.assign({}, r, { idCliente: cli.soggetto.id, cliente: LUNGO }) : r) } });
+    assert.ok(g2.ok, 'il rapportino coi due clienti: ' + JSON.stringify(g2).slice(0, 300));
+    suoi = (await server('rapportini')).rapportini.filter(r => r.idGiornata === ID).sort((a, b) => a.posizione - b.posizione);
+    assert.deepEqual(suoi.map(r => [r.posizione, r.cliente, r.idCommessa || '', r.stato]),
+      [[1, 'Rossi Impianti Srl', '26ST002', 'BOZZA'], [2, LUNGO, '', 'BOZZA'], [3, 'Rossi Impianti Srl', '26ST003', 'BOZZA']], 'tre lavori di due clienti');
+    // La pagina rilegge i dati come fa da sola ogni minuto (WisperVivo.giro), col pannello chiuso.
+    await valuta("document.querySelector('.pannello') && document.querySelector('.pannello [aria-label=\"Chiudi\"]').click(); true");
+    await aspetta(400);
+    await valuta('WisperVivo.giro().then(() => true)');
+    await aspetta(800);
+    await valuta(`document.querySelector('.tab .r.rap[data-giornata="${ID}"]').click(); true`);
+    await aspetta(700);
+    await clicca('Modifica', '.pannello', 1000);
+    assert.ok(!(await valuta("!!document.querySelector('.velo .finestra .cliente-rap .cliente-scelto')")), 'con due clienti niente cliente in cima');
+    assert.deepEqual((await schedeElenco()).map(s => s.indexOf(LUNGO) >= 0 ? LUNGO : s.indexOf('Rossi Impianti Srl') >= 0 ? 'Rossi' : s),
+      ['Rossi', LUNGO, 'Rossi'], 'ogni lavoro col suo cliente, come prima');
+    await valuta("document.querySelector('.velo .finestra .card-lavoro[data-lavoro=\"2\"]').click(); true");
+    await aspetta(400);
+    assert.equal(await valuta("(document.querySelector('.velo .finestra .zona-lavoro .scelta-card.scelta b') || {}).textContent"), LUNGO, 'il cliente del lavoro 2 nel suo Per chi');
+    await clicca('Annulla', finestra, 600);
+    passo('Un rapportino di prima con due clienti (' + ID + ' portato a Rossi e ' + LUNGO + ' dal server) si apre come prima: ogni lavoro col suo cliente');
 
     // ------------------------------------------------------------- l'elenco raggruppato, Da inviare, la scelta
     await valuta("document.querySelector('.pannello') && document.querySelector('.pannello [aria-label=\"Chiudi\"]').click(); true");
@@ -603,8 +660,9 @@ async function main() {
     assert.match(testo, /Verifica delle protezioni del quadro/);
     await clicca('Aggiungi un lavoro', finestra, 600);
     assert.match(await testoFinestra(), /Lavoro 2 di 2/);
-    await scegliCliente('Rossi Impianti Srl');
-    await pillola('26ST002');
+    // 1.8.2: il lavoro in più è dello stesso cliente, senza sceglierlo di nuovo.
+    assert.equal(await clienteInCima(), LUNGO, 'il cliente del rapportino in cima');
+    await pillola('Senza commessa');
     await ore(4);
     await scrivi('Lavoro svolto', 'Prova delle protezioni differenziali.');
     await tariffa('45');
@@ -613,9 +671,9 @@ async function main() {
     assert.match(await testoAvvisi(), new RegExp('Salvato: ' + V1.replace(/\//g, '\\/') + ' · 2 lavori'));
     let delV1 = (await server('rapportini')).rapportini.filter(r => r.idGiornata === V1).sort((a, b) => a.posizione - b.posizione);
     assert.deepEqual(delV1.map(r => [r.posizione, r.cliente, r.stato, String(r.data).slice(0, 10)]),
-      [[1, LUNGO, 'BOZZA', giorniFa(10)], [2, 'Rossi Impianti Srl', 'BOZZA', giorniFa(10)]], 'il lavoro in più, con la data del rapportino');
+      [[1, LUNGO, 'BOZZA', giorniFa(10)], [2, LUNGO, 'BOZZA', giorniFa(10)]], 'il lavoro in più, con la data del rapportino');
     const aggiunto = delV1[1].id;
-    passo('Modifica di ' + V1 + ' (Da inviare): un lavoro in più per Rossi, salvato con la data del rapportino (' + aggiunto + ')');
+    passo('Modifica di ' + V1 + ' (Da inviare): un lavoro in più per lo stesso cliente (senza sceglierlo), salvato con la data del rapportino (' + aggiunto + ')');
     // Di nuovo Modifica: si toglie il lavoro 2 (l'avviso ha Annulla), si salva: il server lo segna ANNULLATO.
     await clicca('Modifica', '.pannello', 1000);
     await valuta("document.querySelector('.velo .finestra .card-lavoro[data-lavoro=\"2\"]').click(); true");

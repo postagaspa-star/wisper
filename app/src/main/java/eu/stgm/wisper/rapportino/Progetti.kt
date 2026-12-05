@@ -352,6 +352,58 @@ object RegoleProgetti {
         else progetti.filter { Anagrafiche.normalizza(listOf(it.codice, it.descrizione, it.intestatoA).joinToString(" ")).contains(t) }
     }
 
+    /** Come si riconosce un progetto: l'id del server, o l'idLocale finche' e' in attesa sul telefono (id vuoto). */
+    fun chiave(p: Progetto): String = p.id.ifBlank { p.idLocale }
+
+    /** Il progetto di un lavoro: l'id del server, o l'idLocale del progetto nato nel lavoro e ancora in coda. */
+    fun chiaveDi(l: Rapportino): String = l.idProgetto.ifBlank { l.progettoNuovo?.idLocale.orEmpty() }
+
+    /**
+     * Il giorno a cui un progetto e' stato usato o aperto l'ultima volta (AAAA-MM-GG): il piu' recente fra il giorno in cui
+     * e' nato, l'ultimo rapportino che il server conosce (ultimoRapportino) e i lavori che il telefono ha gia' (anche
+     * quelli appena salvati e non ancora riletti). I lavori annullati non contano. Come `giornoDelProgetto` del computer.
+     */
+    fun giornoDelProgetto(p: Progetto, lavori: List<Rapportino>): String {
+        var g = p.creato.take(10)
+        val u = p.ultimoRapportino.take(10)
+        if (u > g) g = u
+        val k = chiave(p)
+        if (k.isNotBlank()) lavori.forEach { l ->
+            if (l.stato == Stato.ANNULLATO || chiaveDi(l) != k) return@forEach
+            val d = l.data.toString()
+            if (d > g) g = d
+        }
+        return g
+    }
+
+    /**
+     * 04/12/2026 (rapportino-lavori.md §9, Manuel: "Nella schermata iniziale mostrerei solo l'ultimo progetto, così la
+     * lista non occupa tutta la schermata. Per trovare gli altri uso la ricerca testuale"): l'ultimo progetto aperto della
+     * commessa, il piu' recente fra usato e aperto ([giornoDelProgetto]); a parita' di giorno quello creato dopo, poi l'id
+     * piu' alto (uno ancora in attesa sul telefono e' il piu' nuovo). Null se la commessa non ne ha di aperti. Gli stessi
+     * casi del computer (pc/prove/casi-cliente-progetto.json, regole-progetti.js).
+     */
+    fun ultimo(progetti: List<Progetto>, idCommessa: String, lavori: List<Rapportino>): Progetto? {
+        if (idCommessa.isBlank()) return null
+        return progetti.filter { it.aperto && it.idCommessa.equals(idCommessa, ignoreCase = true) }
+            .maxWithOrNull(compareBy<Progetto> { giornoDelProgetto(it, lavori) }.thenBy { it.creato }.thenBy { it.id.toLongOrNull() ?: Long.MAX_VALUE })
+    }
+
+    /**
+     * I progetti in vista nella scelta del rapportino (§9): fra quelli aperti della commessa e quello gia' scelto (anche
+     * chiuso), con la barra vuota l'[ultimo] e quello scelto (se e' un altro); con un testo tutti quelli che c'entrano
+     * ([cerca]: codice, descrizione, Intestato a). [idScelto] come [chiave]. L'ordine e' quello di [progetti].
+     */
+    fun inVista(progetti: List<Progetto>, idCommessa: String, idScelto: String?, testo: String, lavori: List<Rapportino>): List<Progetto> {
+        if (idCommessa.isBlank()) return emptyList()
+        val scelto = idScelto.orEmpty()
+        fun eScelto(p: Progetto) = scelto.isNotBlank() && chiave(p) == scelto
+        val tutti = progetti.filter { it.idCommessa.equals(idCommessa, ignoreCase = true) && (it.aperto || eScelto(it)) }
+        if (Anagrafiche.normalizza(testo).isNotEmpty()) return cerca(tutti, testo)
+        val u = ultimo(progetti, idCommessa, lavori)?.let(::chiave)?.takeIf { it.isNotBlank() }
+        return tutti.filter { chiave(it) == u || eScelto(it) }
+    }
+
     /** Il codice che il telefono propone per un progetto nuovo della commessa (vuoto se Wisper non ha ancora imparato la forma). */
     fun codiceProposto(ana: Anagrafiche, rapportini: List<Rapportino>, idCommessa: String, idCliente: String, oggi: LocalDate = LocalDate.now()): String =
         CodiciProgetto.proponi(tutti(ana, rapportini).map { it.perCodice() }, idCommessa, idCliente, oggi.year).codice

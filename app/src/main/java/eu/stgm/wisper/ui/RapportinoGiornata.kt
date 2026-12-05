@@ -113,6 +113,8 @@ fun SchermataGiornata(
     val storico by dati.storico.collectAsStateWithLifecycle()
     val sessione by dati.sessione.collectAsStateWithLifecycle()
     val progettiAttivi = RegoleProgetti.attivi(sessione)
+    // Commesse spenta: un lavoro col cliente del rapportino non ha niente da chiedere in Per chi.
+    val commesseAccese = eu.stgm.wisper.rapportino.Moduli.COMMESSE !in sessione.interfaccia.funzioniSpente
     val perId = remember(viste, storico) { (storico.associateBy { it.rapportino.idLocale } + viste.associateBy { it.rapportino.idLocale }) }
     val scope = rememberCoroutineScope()
     val scorri = rememberScrollState()
@@ -162,22 +164,27 @@ fun SchermataGiornata(
     fun uscita() {
         if (stato.cambiata && !dati.esempio) chiediUscita = true else esci()
     }
-    // Indietro dentro la scelta di cliente, commessa o progetto torna com'era (o un passo indietro); se no esce.
+    // Indietro dentro la scelta di cliente, commessa o progetto torna com'era (o un passo indietro); se no esce. Col
+    // cliente in cima al rapportino (§9) la commessa e' il primo passo del lavoro: da li' Indietro esce.
     BackHandler {
         val m = stato.aperto
         when {
+            stato.clientePrima != null -> stato.lasciaCliente()
             m == null || !m.perChiAperto -> uscita()
             m.perChiAnnullabile -> m.annullaPerChi()
             m.sceltaProgetto -> m.sceltaProgetto = false
-            m.sceltaCommessa -> m.sceltaCommessa = false
+            m.sceltaCommessa && stato.cliente == null -> m.sceltaCommessa = false
             else -> uscita()
         }
     }
 
-    /** Un lavoro nuovo: in fondo alla fila, scelto, con la scelta del cliente aperta; la pagina torna in cima. */
+    /**
+     * Un lavoro nuovo: in fondo alla fila, scelto; la pagina torna in cima. Col cliente del rapportino (§9) nasce per lui e
+     * chiede commessa e progetto, se no con la scelta del cliente aperta.
+     */
     fun aggiungi() {
         visita?.azione("aggiungi")
-        stato.aggiungiLavoro()
+        stato.aggiungiLavoro(commesseAccese)
         scope.launch { scorri.animateScrollTo(0) }
     }
 
@@ -264,6 +271,17 @@ fun SchermataGiornata(
                     // La data vale per tutti i lavori: con un lavoro fatturato non si cambia piu' (resterebbe divisa). Con uno
                     // inviato si': cambia anche per lui, e torna da inviare.
                     RigaData(stato.data, abilitato = scrive && !tuttiBloccati) { stato.data = it }
+                    // 04/12/2026 (rapportino-lavori.md §9): il cliente e' del rapportino e sta qui, sotto la data, con Cambia
+                    // (che riapre la scelta nel Per chi del lavoro scelto). Con un lavoro fatturato non si cambia piu'.
+                    stato.cliente?.let { cl ->
+                        val nome = ana.cliente(cl.idCliente, if (cl.idCliente.isBlank()) cl.cliente else "")?.nome ?: cl.cliente
+                        val azione = when {
+                            !scrive || !stato.clienteCambiabile -> null
+                            stato.clientePrima != null -> "Lascia com'era"
+                            else -> "Cambia"
+                        }
+                        RigaCliente(nome, azione) { if (stato.clientePrima != null) stato.lasciaCliente() else stato.cambiaCliente() }
+                    }
                     if (lavori.isNotEmpty()) {
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(stato.riassunto, style = Testi.secondarioGrande.copy(fontWeight = FontWeight.Bold), color = c.testo)

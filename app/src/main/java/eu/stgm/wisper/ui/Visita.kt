@@ -98,7 +98,8 @@ class Visita {
         Passo("totale", "Il conto", "Il totale si aggiorna mentre scrivi.", false, "rapportino"),
         Passo("scontrino", "Gli scontrini", "Fotografa lo scontrino subito, o aggiungilo dopo.", false, "rapportino"),
         // 11/11/2026: una pagina sola, niente piu' Avanti e Aggiungi al rapportino. Il rapportino del giorno può avere più lavori.
-        Passo("aggiungi", "Più lavori in un giorno", "Hai lavorato anche per un altro cliente? Aggiungi un lavoro: va nella fila in alto, con le sue righe.", false, "rapportino"),
+        // 04/12/2026 (rapportino-lavori.md §9): il cliente è del rapportino; per un altro cliente si fa un altro rapportino.
+        Passo("aggiungi", "Più lavori in un giorno", "Un altro lavoro per lo stesso cliente? Aggiungi un lavoro: va nella fila in alto, già col cliente e con le sue righe.", false, "rapportino"),
         Passo("salva-rapportino", "Salva il rapportino", "In basso ore, km e totale del giorno. Il pulsante giallo salva tutto.", false, "rapportino"),
         Passo("giorno", "Il tuo giorno", "In cima ai Rapportini vedi subito se quello di oggi è scritto.", false, "rapportini"),
         Passo("manca", "I giorni che mancano", "Un giorno senza rapportino si vede subito: toccalo per scriverlo.", false, "rapportini"),

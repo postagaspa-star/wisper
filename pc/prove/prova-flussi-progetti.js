@@ -282,7 +282,13 @@ async function main() {
     await unGiallo('Scheda progetto');
     await clicca('Nuovo rapportino', '#principale', 900);
     let pill = await pilloleProgetto();
-    assert.deepEqual(pill, ['ED-001 · Quadro QE1', 'ED-002 · Linea nastri', 'ED-003 · Quadro QE2 *'], 'il progetto già scelto, fra gli aperti della commessa: ' + pill.join(' | '));
+    // 1.8.2 (Manuel): con la barra vuota si vedono solo l'ultimo progetto e quello scelto (qui sono lo stesso, ED-003);
+    // gli altri si trovano scrivendo nella barra.
+    assert.deepEqual(pill, ['ED-003 · Quadro QE2 *'], "barra vuota: solo l'ultimo progetto, già scelto: " + pill.join(' | '));
+    await cercaProgetto('quadro');
+    assert.deepEqual(await pilloleProgetto(), ['ED-001 · Quadro QE1', 'ED-003 · Quadro QE2 *'], 'la barra trova gli altri (codice, descrizione, Intestato a)');
+    await cercaProgetto('');
+    assert.deepEqual(await pilloleProgetto(), ['ED-003 · Quadro QE2 *'], "barra vuota di nuovo: solo l'ultimo");
     testo = await testoFinestra();
     assert.ok(!/Senza commessa/.test(testo), 'coi progetti accesi niente "Senza commessa"');
     assert.equal(await valuta(scriviInRiga('ore', 'quantita', 4)), true, 'le ore nella riga delle ore'); await aspetta(300);
@@ -309,7 +315,8 @@ async function main() {
     await clicca('Elettrodinamica', '.finestra', 500);
     await clicca('26ST001 · ', '.finestra', 500);
     pill = await pilloleProgetto();
-    assert.ok(pill.length === 3 && pill.every(t => !t.endsWith('*')), 'tre aperti, nessuno scelto: ' + pill.join(' | '));
+    // L'ultimo progetto è ED-003 (il rapportino di oggi e creato per ultimo), nessuno scelto.
+    assert.deepEqual(pill, ['ED-003 · Quadro QE2'], "barra vuota: solo l'ultimo progetto, nessuno scelto: " + pill.join(' | '));
     // 21/11/2026: come la commessa: i progetti, la barra che cerca fra loro e sotto "Nuovo progetto" (per Elettrodinamica
     // niente "Senza progetto").
     assert.deepEqual(await ordineProgetto(), ['pillole', 'cerca', 'Nuovo progetto'], 'progetti, barra, Nuovo progetto');
@@ -319,13 +326,18 @@ async function main() {
     assert.deepEqual(await pilloleProgetto(), [], 'niente trovato');
     assert.match(await testoFinestra(), /Nessun progetto con questo testo/);
     await cercaProgetto('');
-    assert.equal((await pilloleProgetto()).length, 3, 'barra vuota: tutti');
+    assert.deepEqual(await pilloleProgetto(), ['ED-003 · Quadro QE2'], "barra vuota: di nuovo solo l'ultimo");
     assert.equal(await valuta(scriviInRiga('ore', 'quantita', 4)), true, 'le ore nella riga delle ore'); await aspetta(300);
     await scrivi('Lavoro svolto', 'Prove del quadro QE1');
     await clicca('Salva', '.finestra', 900);
     assert.match(await testoFinestra(), /Scegli il progetto/, 'senza progetto non si salva');
     assert.equal(await valuta("!!document.querySelector('.finestra')"), true, 'il modulo resta aperto');
+    await cercaProgetto('QE1');
+    assert.deepEqual(await pilloleProgetto(), ['ED-001 · Quadro QE1'], 'ED-001 si trova con la barra');
     await clicca('ED-001 · Quadro QE1', '.finestra', 300);
+    // Scelto il progetto la barra si svuota: restano l'ultimo (ED-003) e quello scelto.
+    assert.deepEqual(await pilloleProgetto(), ['ED-001 · Quadro QE1 *', 'ED-003 · Quadro QE2'], 'scelto ED-001, la barra vuota');
+    assert.equal(await valuta("[...document.querySelectorAll('.finestra')].pop().querySelector('[data-campo=cerca-progetto] input').value"), '', 'la barra si è svuotata');
     await clicca('Salva', '.finestra', 2200);
     rap = (await server('rapportini')).rapportini.find(r => r.descrizione === 'Prove del quadro QE1');
     assert.equal(String(rap && rap.idProgetto), String(p1.id), 'salvato con ED-001 dopo averlo scelto');

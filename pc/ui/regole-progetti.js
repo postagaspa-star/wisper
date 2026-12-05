@@ -91,6 +91,50 @@
     return aperti.length === 1 ? aperti[0] : null;
   }
 
+  /** Per la barra dei progetti del rapportino: solo lettere e cifre, minuscole (come C.normalizza e il telefono). */
+  const piatto = s => String(s === null || s === undefined ? '' : s).toLowerCase().replace(/[^a-z0-9]/g, '');
+
+  /**
+   * Il giorno a cui un progetto è stato usato o aperto l'ultima volta (AAAA-MM-GG): il più recente fra il giorno in cui
+   * è nato, l'ultimo rapportino che il server conosce (ultimoRapportino) e i lavori che l'app ha già (anche quelli
+   * appena salvati e non ancora riletti). I lavori annullati non contano.
+   */
+  function giornoDelProgetto(p, lavori) {
+    let g = String(p.creato || '').slice(0, 10);
+    const u = String(p.ultimoRapportino || '').slice(0, 10);
+    if (u > g) g = u;
+    (lavori || []).forEach(l => {
+      if (!l || !stessoId(l.idProgetto, p.id) || String(l.stato || '').toUpperCase() === 'ANNULLATO') return;
+      const d = String(l.data || '').slice(0, 10);
+      if (d > g) g = d;
+    });
+    return g;
+  }
+
+  /**
+   * 04/12/2026 (Manuel: "Nella schermata iniziale mostrerei solo l'ultimo progetto, così la lista non occupa tutta la
+   * schermata. Per trovare gli altri uso la ricerca testuale"): l'ultimo progetto aperto della commessa, il più recente
+   * fra usato e aperto (giornoDelProgetto); a parità di giorno quello creato dopo. null se la commessa non ne ha.
+   */
+  function ultimo(progetti, idCommessa, lavori) {
+    const aperti = perRapportino(progetti, idCommessa, null);
+    if (!aperti.length) return null;
+    return aperti.map(p => ({ p, g: giornoDelProgetto(p, lavori) }))
+      .sort((a, b) => (a.g !== b.g ? (a.g < b.g ? 1 : -1) : recentiPrima(a.p, b.p)))[0].p;
+  }
+
+  /**
+   * I progetti in vista nella scelta del rapportino: con la barra vuota l'ultimo e quello già scelto (se è un altro);
+   * con un testo tutti quelli che c'entrano (codice, descrizione, Intestato a). L'ordine è quello di perRapportino.
+   */
+  function inVista(progetti, idCommessa, idScelto, testo, lavori) {
+    const tutti = perRapportino(progetti, idCommessa, idScelto);
+    const t = piatto(testo);
+    if (t) return tutti.filter(p => piatto([p.codice, p.descrizione, p.intestatoA].filter(Boolean).join(' ')).indexOf(t) >= 0);
+    const u = ultimo(progetti, idCommessa, lavori);
+    return tutti.filter(p => (u && stessoId(p.id, u.id)) || stessoId(p.id, idScelto));
+  }
+
   /** I nomi già scritti in "Intestato a" per i progetti di un cliente: i più recenti prima, senza doppi (maiuscole uguali). */
   function intestatiDelCliente(progetti, idCliente, quanti) {
     if (!idCliente) return [];
@@ -154,7 +198,8 @@
     return p ? String(p.dove).trim() : '';
   }
 
-  const Regole = { etichetta, delRapportino, intestatoDelRapportino, conta, filtra, perRapportino, sceltoDaSolo, intestatiDelCliente, mancaProgetto, progettoObbligatorio, accesa, parolaStato, doveDiIntestato };
+  const Regole = { etichetta, delRapportino, intestatoDelRapportino, conta, filtra, perRapportino, sceltoDaSolo, intestatiDelCliente, mancaProgetto, progettoObbligatorio, accesa, parolaStato, doveDiIntestato,
+    giornoDelProgetto, ultimo, inVista };
 
   if (typeof module !== 'undefined' && module.exports) module.exports = Regole;
   else radice.WisperRegoleProgetti = Regole;

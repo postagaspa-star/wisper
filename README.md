@@ -252,6 +252,19 @@ width, as in 1.3.1; the lines table narrows instead. In the side menu **Invoice*
 Progetti, followed by Fiscalità, and Banche sits above Spese; the first entry under Invoice is **Fatture**, the invoicing
 page that a click on Invoice opens.
 
+Version 1.8.2 (5 December) brings two requests from Manuel. **A report is for one client**: the client is chosen once,
+at the start, and then sits at the top of the report (at the top of the jobs column on the computer, under the date on
+the phone) with **Cambia**; every job added afterwards is for that client and only asks for the job code and the
+project. Changing the client applies to every job that can still be changed (with a confirmation when there is more
+than one job, since their job codes and projects belonged to the other client). A day with work for two clients makes
+two reports: on the phone "Nuovo rapportino" now always starts a new report, as on the computer, while "Aggiungi un
+lavoro" under today's report adds to it. Reports written before 1.8.2 with jobs for different clients stay exactly as they were, numbers included,
+and open the old way. **The project choice shows only the latest project**: with the search bar empty you see the
+project used or opened most recently for that job code (plus the one already chosen), so the list no longer fills the
+screen; typing in the bar shows every project that matches. Also fixed on the phone: after saving a report with
+suggested lines left without a quantity, the phone kept a draft copy and reopened the report on the next start. Server
+unchanged. Rules shared by computer and phone: `pc/prove/casi-cliente-progetto.json`.
+
 Phase 1 (October 2026) replaces the Google Sheet with a small server on
 the home NAS (`server/`: Node.js 24 with its built-in SQLite, no npm dependencies, in
 Docker). It speaks the same protocol as the sheet script, so the phone and the office

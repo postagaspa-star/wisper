@@ -139,6 +139,28 @@ object Giornate {
 
     fun quantiClienti(lavori: List<Rapportino>): Int = lavori.map(::chiaveCliente).filter { it.isNotBlank() }.distinct().size
 
+    /** Un cliente dei lavori di un rapportino: il codice (vuoto per un cliente nuovo, scritto a mano) e il nome. */
+    data class ClienteDelRapportino(val idCliente: String, val cliente: String) {
+        /** Come [chiaveCliente]: il codice, o il nome finche' il codice non c'e'. */
+        val chiave: String get() = idCliente.ifBlank { Anagrafiche.normalizza(cliente) }
+    }
+
+    /**
+     * 04/12/2026 (rapportino-lavori.md §9, Manuel: "vorrei selezionare il cliente una sola volta, all'inizio [...] Se
+     * nella stessa giornata lavoro per clienti diversi, creo un rapportino separato per ciascuno"): i clienti dei lavori di
+     * un rapportino, senza doppi, nell'ordine in cui compaiono; un lavoro ancora senza cliente non conta. Uno o nessuno: il
+     * rapportino ha il cliente in cima e i lavori non lo chiedono. Piu' di uno: un rapportino di prima, che resta com'e'
+     * (ogni lavoro col suo cliente). Gli stessi casi del computer (pc/prove/casi-cliente-progetto.json, regole-lavori.js).
+     */
+    fun clientiDelRapportino(lavori: List<Rapportino>): List<ClienteDelRapportino> {
+        val visti = LinkedHashMap<String, ClienteDelRapportino>()
+        lavori.forEach { l ->
+            val k = chiaveCliente(l)
+            if (k.isNotBlank() && k !in visti) visti[k] = ClienteDelRapportino(l.idCliente, l.cliente.trim())
+        }
+        return visti.values.toList()
+    }
+
     /** "1 lavoro", "3 lavori". */
     fun lavori(n: Int): String = if (n == 1) "1 lavoro" else "$n lavori"
 

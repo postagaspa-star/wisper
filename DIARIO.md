@@ -11,6 +11,7 @@ mai dati veri di clienti.
 
 | Data | Versione | In breve |
 |------|----------|----------|
+| 05/12/2026 | 1.8.2 | [Il cliente si sceglie una volta per rapportino; fra i progetti solo l'ultimo, gli altri con la ricerca](#v1-8-2) |
 | 03/12/2026 | 1.8.1 | [Righe dettaglio con tre righe pronte, il conto di nuovo a destra, Fatture dentro Invoice, il menu riordinato](#v1-8-1) |
 | 02/12/2026 | 1.8.0, server 0.18.0 | [Invoice: le righe dei servizi nel rapportino, vendite e acquisti col riepilogo, le notifiche SdI, gli acquisti dalla PEC](#v1-8-0) |
 | 01/12/2026 | 1.7.0, server 0.17.0 | [Fiscalità: spese personali, pagamenti e tasse, la dichiarazione dei redditi anno per anno](#v1-7-0) |
@@ -60,6 +61,74 @@ mai dati veri di clienti.
 | 26/09–14/10/2026 | 0.1 | [Un rapportino confermato non si perde più](#coda) |
 | 7–9/08/2026 | 0.1.0 | [Hackathon NGN Hacks: la versione a voce, senza mani](#v0-1-0) |
 | marzo–giugno 2026 | prima del repository | [Le prime versioni](#prima) |
+
+---
+
+<a id="v1-8-2"></a>
+## 5 dicembre 2026 · 1.8.2 · Il cliente si sceglie una volta per rapportino; fra i progetti solo l'ultimo, gli altri con la ricerca
+
+**Perché.** Manuel, con un messaggio ad Andrea: "quando creo un rapportino, vorrei selezionare il cliente una sola
+volta, all'inizio. Poi devo poter aggiungere uno o più lavori per quel cliente senza riselezionarlo a ogni voce. Se
+nella stessa giornata lavoro per clienti diversi, creo un rapportino separato per ciascuno"; e per i progetti "puoi
+aggiungere una barra di ricerca come quella delle commesse? Nella schermata iniziale mostrerei solo l'ultimo progetto,
+così la lista non occupa tutta la schermata. Per trovare gli altri uso la ricerca testuale". Alle due domande Andrea
+ha risposto che si parla della scelta del progetto dentro il rapportino (la pagina Progetti del menu ha già la sua
+barra) e che i rapportini già scritti con lavori di clienti diversi restano come sono.
+
+**Cosa cambia.**
+
+- **Il cliente è del rapportino.** Si sceglie una volta, nel primo lavoro, come prima (i recenti, "Scrivi il nome",
+  "Cliente nuovo"). Da lì sta in cima al rapportino: sul computer in testa alla colonna dei lavori, sul telefono sotto
+  la data. Ogni lavoro aggiunto, o copiato, è per quel cliente: il suo "Per chi" chiede solo commessa e progetto, e le
+  righe solite del cliente sono già pronte.
+- **Cambia** accanto al cliente riapre la scelta, con **Lascia com'era** per tornare indietro. Con più di un lavoro
+  prima chiede "Cambio il cliente del rapportino?" ("I 3 lavori passano a…: commessa e progetto si scelgono di
+  nuovo"), perché commessa e progetto erano dell'altro cliente. Con un lavoro già fatturato il cliente non si cambia,
+  come la data.
+- **Un altro cliente nello stesso giorno** è un altro rapportino, come chiede Manuel. Sul telefono "Nuovo rapportino"
+  e "Scrivi un rapportino" della Casa riaprivano il rapportino del giorno: ora ne aprono sempre uno nuovo, come sul
+  computer. "Aggiungi un lavoro" sotto il rapportino di oggi aggiunge a quello; con più rapportini nello stesso giorno
+  ognuno ha per titolo il suo cliente ("Rapportino per Rossi Impianti Srl") e si tocca quello giusto. Partendo da una
+  commessa o da un progetto il lavoro va nel rapportino del giorno dello stesso cliente, se c'è.
+- **I rapportini di prima con lavori di clienti diversi** restano come sono: aprendoli ogni lavoro ha il suo cliente,
+  come fino alla 1.8.1, e l'invio continua a dividerli per destinatario.
+- **Fra i progetti solo l'ultimo.** Nella scelta del progetto del lavoro, con la barra "Cerca un progetto" vuota si
+  vedono solo l'ultimo progetto della commessa (quello usato o creato più di recente) e quello già scelto. Scrivendo
+  nella barra compaiono tutti quelli che c'entrano (codice, descrizione, Intestato a); scelto un progetto la barra si
+  svuota. Così sul telefono la barra resta in vista anche con tanti progetti.
+- **Corretto sul telefono** (c'era dalla 1.8.0): dopo aver salvato un rapportino con delle righe proposte lasciate
+  senza quantità, il telefono lo credeva ancora cambiato e ne teneva una copia; alla riapertura dell'app tornava aperto
+  e chiudendolo chiedeva "Uscire senza salvare?". Ora dopo il salvataggio non resta niente.
+- Il server non cambia (resta 0.18.0).
+
+**Dove guardare.** Rapportini › Nuovo rapportino: il cliente in cima, poi Aggiungi un lavoro. La scelta del progetto
+di una commessa con più progetti.
+
+![Il computer: il cliente in cima al rapportino, il lavoro 2 parte dalle commesse](docs/diario/2026-12-05-cliente-in-cima.png)
+![Il computer: Cambia con due lavori chiede conferma](docs/diario/2026-12-05-cambia-cliente.png)
+![Il computer: fra i quattro progetti della commessa si vede solo l'ultimo](docs/diario/2026-12-05-ultimo-progetto.png)
+![Il computer: scrivendo "quadro" compaiono gli altri](docs/diario/2026-12-05-ultimo-progetto-cerca.png)
+![Il computer in tema scuro](docs/diario/2026-12-05-cliente-in-cima-scuro.png)
+![Il telefono: un rapportino nuovo parte dalla scelta del cliente](docs/diario/2026-12-05-telefono-scegli-cliente.png)
+![Il telefono: il cliente sotto la data, tre lavori per Rossi](docs/diario/2026-12-05-telefono-cliente-in-cima.png)
+![Il telefono: Cambia con tre lavori chiede conferma](docs/diario/2026-12-05-telefono-cambia-cliente.png)
+![Il telefono: fra i progetti della commessa solo l'ultimo](docs/diario/2026-12-05-telefono-ultimo-progetto.png)
+![Il telefono: scrivendo "verdi" compaiono i progetti intestati a Verdi Costruzioni](docs/diario/2026-12-05-telefono-cerca-progetto.png)
+![Il telefono: più rapportini nello stesso giorno, ognuno col suo cliente nel titolo](docs/diario/2026-12-05-telefono-rapportini-di-oggi.png)
+![Il telefono in tema scuro](docs/diario/2026-12-05-telefono-cliente-scuro.png)
+
+**Provato.** Prove: server 766 (una nuova: un cliente nuovo scritto in tre lavori dello stesso rapportino diventa un
+cliente solo), computer 438, telefono 562, script 93, portale 22. Casi condivisi fra computer e telefono in
+`pc/prove/casi-cliente-progetto.json` (i clienti di un rapportino, l'ultimo progetto, quelli in vista con e senza
+testo). I tredici giri cliccati del computer: quello dei rapportini fa il rapportino col cliente in cima (il lavoro 2
+non chiede il cliente, Cambia con la conferma, Annulla e Lascia com'era) e apre un rapportino di prima con due
+clienti; quello dei progetti vuole solo l'ultimo con la barra vuota e trova gli altri scrivendo. Il telefono
+sull'emulatore contro un server di prova: tre lavori senza riscegliere il cliente, Cambia, un rapportino di prima con
+due clienti, l'app chiusa e riaperta a metà, due "Scrivi un rapportino" nello stesso giorno per due clienti, il
+salvataggio che non lascia copie. Non provati: un telefono vero.
+
+**Versione:** [v1.8.2](https://github.com/postagaspa-star/wisper/releases/tag/v1.8.2) (telefono codice 30, computer 1.8.2),
+{{ORARI}}. Il server resta 0.18.0. Accordo: [docs/gestionale/rapportino-lavori.md](docs/gestionale/rapportino-lavori.md) §9.
 
 ---
 

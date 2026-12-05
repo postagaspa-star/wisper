@@ -1,10 +1,12 @@
 package eu.stgm.wisper.ui
 
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import eu.stgm.wisper.rapportino.Anagrafiche
 import eu.stgm.wisper.rapportino.Giornata
 import eu.stgm.wisper.rapportino.Giornate
 import eu.stgm.wisper.rapportino.Rapportino
@@ -20,10 +22,16 @@ import java.time.LocalDate
  * [base] sono i lavori com'erano all'apertura: servono a sapere se e' cambiato qualcosa (e a non chiedere "Uscire senza
  * salvare?" per niente). Le foto fatte nei lavori aspettano in [fotoNuove] (per idLocale del lavoro) e partono dopo il
  * rapportino.
+ *
+ * Dal 04/12/2026 (rapportino-lavori.md §9) il cliente e' del rapportino ([cliente], in cima con Cambia): si sceglie una
+ * volta e vale per tutti i lavori. [unCliente] e' falso per un rapportino di prima con lavori di clienti diversi, che
+ * resta com'era (ogni lavoro col suo cliente).
  */
 class GiornataStato(
     giornata: Giornata,
     val nuova: Boolean,
+    /** All'apertura i lavori avevano al piu' un cliente ([Giornate.clientiDelRapportino]): il cliente sta in cima. */
+    val unCliente: Boolean = Giornate.clientiDelRapportino(giornata.lavori).size <= 1,
 ) {
     val idLocale: String = giornata.idLocale
     var id by mutableStateOf(giornata.id)
@@ -51,15 +59,27 @@ class GiornataStato(
     val cambiata: Boolean
         get() {
             val veri = lavori.filterNot(::vuoto)
-            return (nuova && veri.isNotEmpty() && base.isEmpty()) || data != dataBase || fotoNuove.values.any { it.isNotEmpty() } ||
+            // Un rapportino nuovo col cliente gia' scelto ha qualcosa da salvare (come quando il cliente era del lavoro).
+            return (nuova && base.isEmpty() && (veri.isNotEmpty() || cliente != null)) || data != dataBase || fotoNuove.values.any { it.isNotEmpty() } ||
                 veri.size != base.size || veri.zip(base).any { (a, b) -> a.idLocale != b.idLocale || a.soloCompilato() != b.soloCompilato() }
         }
 
-    /** Un lavoro aggiunto qui e lasciato com'era: niente cliente, ore, km, lavoro, spese, note, scontrini. */
-    fun vuoto(l: Rapportino): Boolean = base.none { it.idLocale == l.idLocale } && fotoNuove[l.idLocale].isNullOrEmpty() &&
-        l.cliente.isBlank() && l.descrizione.isBlank() && l.oreLavoro + l.oreExtra + l.oreViaggio == 0.0 && l.km == 0.0 &&
-        l.spese == 0.0 && l.noteSpese.isBlank() && l.luogo.isBlank() && l.noteInterne.isBlank() && l.idTicket.isBlank() && l.foto.isEmpty() &&
-        l.indennita.isNullOrEmpty() && l.righe.orEmpty().none { it.conQuantita }
+    /**
+     * Un lavoro aggiunto qui e lasciato com'era: niente cliente (o solo quello del rapportino, con cui nasce), commessa,
+     * progetto, ore, km, lavoro, spese, note, scontrini. Dal 04/12/2026 (§9) un lavoro aggiunto nasce col cliente, quindi
+     * con le righe proposte e a volte coi km scritti da Wisper: finche' nessuno li tocca non contano.
+     */
+    fun vuoto(l: Rapportino): Boolean {
+        if (base.any { it.idLocale == l.idLocale } || !fotoNuove[l.idLocale].isNullOrEmpty()) return false
+        val m = moduli[l.idLocale]
+        val kmDaSoli = m != null && m.kmAuto != null && (l.righe == null || m.righeAuto)
+        val conQuantita = l.righe.orEmpty().filter { it.conQuantita }
+        return (l.cliente.isBlank() || Giornate.chiaveCliente(l) == cliente?.chiave) &&
+            l.idCommessa.isBlank() && l.commessa.isBlank() && l.codiceProposto.isBlank() && !l.conProgetto && l.descrizione.isBlank() &&
+            l.oreLavoro + l.oreExtra + l.oreViaggio == 0.0 && (l.km == 0.0 || kmDaSoli) &&
+            l.spese == 0.0 && l.noteSpese.isBlank() && l.luogo.isBlank() && l.noteInterne.isBlank() && l.idTicket.isBlank() && l.foto.isEmpty() &&
+            l.indennita.isNullOrEmpty() && conQuantita.all { kmDaSoli && it.genere == eu.stgm.wisper.rapportino.Righe.KM }
+    }
 
     /**
      * 1.8.0 (invoice.md §1.6): un lavoro di prima senza righe (una copia sul telefono della 1.7.0) le prende dai suoi
@@ -99,10 +119,15 @@ class GiornataStato(
         aperto = moduloDi(l)
     }
 
-    /** "Aggiungi un lavoro": in fondo alla fila, scelto, con la scelta del cliente aperta. */
-    fun aggiungiLavoro(): ModuloStato {
-        val r = lavoroNuovo()
+    /**
+     * "Aggiungi un lavoro": in fondo alla fila, scelto. Col cliente del rapportino (§9) nasce gia' per lui e chiede solo
+     * commessa e progetto ([commesse]: la funzione Commesse e' accesa); senza, con la scelta del cliente aperta.
+     */
+    fun aggiungiLavoro(commesse: Boolean = true): ModuloStato {
+        val c = cliente
+        val r = lavoroNuovo().let { if (c != null) it.copy(cliente = c.cliente, idCliente = c.idCliente) else it }
         val m = ModuloStato(r, nuovo = true)
+        if (c != null) { m.perChiAperto = commesse; m.sceltaCommessa = true }
         moduli[r.idLocale] = m
         lavori.add(r)
         aperto = m
@@ -117,6 +142,10 @@ class GiornataStato(
         val a = aperto
         if (a != null) {
             moduli[a.base.idLocale] = a
+            // §9: un lavoro che arriva senza cliente in un rapportino che ce l'ha nasce col cliente del rapportino.
+            cliente?.let { c ->
+                if (scrive && a.nuovo && a.cliente.isBlank()) { a.cliente = c.cliente; a.idCliente = c.idCliente; a.perChiAperto = true; a.sceltaCommessa = true }
+            }
             if (lavori.none { it.idLocale == a.base.idLocale }) {
                 if (scrive && !a.base.bloccato) lavori.add(a.rapportino().copy(data = data, idLocaleGiornata = idLocale, idGiornata = id))
                 else aperto = null
@@ -127,6 +156,75 @@ class GiornataStato(
         when {
             primo != null -> scegli(primo)
             scrive -> aggiungiLavoro()
+        }
+    }
+
+    // ---- 04/12/2026 (rapportino-lavori.md §9, Manuel: "vorrei selezionare il cliente una sola volta, all'inizio"): il
+    // cliente del rapportino
+
+    /**
+     * Il cliente del rapportino: quello dei lavori (tutti per lui). Null finche' non si sceglie, e nei rapportini di prima
+     * con lavori di clienti diversi ([unCliente] falso), dove ogni lavoro ha il suo.
+     */
+    val cliente: Giornate.ClienteDelRapportino? get() = if (unCliente) Giornate.clientiDelRapportino(lavori).firstOrNull() else null
+
+    /** Mentre si sceglie un altro cliente con Cambia: quello di prima ("Lascia com'era" lo tiene). */
+    var clientePrima by mutableStateOf<Giornate.ClienteDelRapportino?>(null)
+        private set
+
+    /** La scelta del cliente del rapportino e' aperta (nel Per chi del lavoro scelto): finche' manca, e dopo Cambia. */
+    val sceltaCliente: Boolean get() = unCliente && (cliente == null || clientePrima != null)
+
+    /** Il cliente si cambia se c'e' e nessun lavoro e' fatturato o dentro una fattura (come la data). */
+    val clienteCambiabile: Boolean get() = cliente != null && lavori.none { it.bloccato }
+
+    /** Cresce a ogni Cambia del cliente: la pagina scorre fino alla scelta. */
+    var mostraCliente by mutableIntStateOf(0)
+        private set
+
+    /** "Cambia" sul cliente del rapportino: si riapre la scelta. */
+    fun cambiaCliente() {
+        if (!clienteCambiabile) return
+        clientePrima = cliente
+        mostraCliente++
+    }
+
+    /** "Lascia com'era": il cliente resta quello di prima. */
+    fun lasciaCliente() {
+        clientePrima = null
+    }
+
+    /**
+     * Quanti lavori passano al cliente scelto, se va chiesto prima: con Cambia, un cliente diverso e piu' di un lavoro
+     * ("Cambio il cliente del rapportino?"). 0 = niente da chiedere.
+     */
+    fun daConfermare(nome: String, idCliente: String): Int {
+        val prima = clientePrima ?: return 0
+        if (prima.chiave == Giornate.ClienteDelRapportino(idCliente, nome).chiave) return 0
+        val n = lavori.count { !it.bloccato }
+        return if (n > 1) n else 0
+    }
+
+    /**
+     * Il cliente scelto (la prima volta o dopo Cambia): vale per tutti i lavori che si possono cambiare. Quelli che
+     * avevano un altro cliente (o nessuno) lo prendono e scelgono di nuovo commessa e progetto, che erano dell'altro
+     * cliente ([commesse]: la funzione Commesse e' accesa, se no il cliente basta); le righe scritte restano. Lo stesso
+     * cliente di prima non cambia niente.
+     */
+    fun scegliCliente(nome: String, idCliente: String, commesse: Boolean) {
+        val nuovo = Giornate.ClienteDelRapportino(idCliente, nome.trim())
+        clientePrima = null
+        lavori.toList().forEach { l ->
+            if (l.bloccato) return@forEach
+            val m = moduloDi(l)
+            if (m.cliente.isNotBlank() && m.idCliente.ifBlank { Anagrafiche.normalizza(m.cliente) } == nuovo.chiave) return@forEach
+            m.cliente = nuovo.cliente; m.idCliente = nuovo.idCliente
+            m.commessa = ""; m.idCommessa = ""; m.codiceProposto = ""
+            m.togliProgetto()
+            m.errori = m.errori - "cliente" - "progetto"
+            m.chiudiPerChi()
+            if (commesse) { m.perChiAperto = true; m.sceltaCommessa = true }
+            sincronizza(m)
         }
     }
 
@@ -150,7 +248,16 @@ class GiornataStato(
     fun togliRigheVuote() {
         lavori.toList().forEachIndexed { i, l ->
             val r = l.righe ?: return@forEachIndexed
-            if (r.any { !it.conQuantita }) lavori[i] = l.copy(righe = r.filter { it.conQuantita })
+            if (r.none { !it.conQuantita }) return@forEachIndexed
+            lavori[i] = l.copy(righe = r.filter { it.conQuantita })
+            // 05/12/2026: anche nel modulo del lavoro. Se no, dopo il salvataggio il modulo rimetteva nel lavoro le righe
+            // proposte senza quantità (e, senza la riga delle ore, rifaceva la tariffa dal suo campo): il rapportino
+            // sembrava cambiato, la sua copia restava su disco e alla riapertura dell'app tornava aperto con "Uscire
+            // senza salvare?" (c'era dalla 1.8.0). Il lavoro salvato resta quello di prima.
+            moduli[l.idLocale]?.let { m ->
+                m.righe = m.righe?.filter { it.conQuantita }
+                m.tariffa = eu.stgm.wisper.rapportino.Numeri.scrivi(l.tariffa)
+            }
         }
     }
 
@@ -206,6 +313,7 @@ class GiornataStato(
     fun aJson(): JSONObject = JSONObject()
         .put("giornata", giornata().aJson())
         .put("nuova", nuova)
+        .put("unCliente", unCliente)
         .put("base", JSONArray().apply { base.forEach { put(it.aJson()) } })
         .put("dataBase", dataBase.toString())
         .put("fotoNuove", JSONObject().apply { fotoNuove.forEach { (k, v) -> put(k, JSONArray(v.map { it.path })) } })
@@ -223,9 +331,12 @@ class GiornataStato(
                 }
             }
             val g = Giornata.daJson(o.getJSONObject("giornata"))
-            return GiornataStato(g, o.optBoolean("nuova")).also { s ->
-                val base = o.optJSONArray("base")
-                s.base = (0 until (base?.length() ?: 0)).mapNotNull { base!!.optJSONObject(it)?.let { j -> Rapportino.daJson(j) } }
+            val baseJson = o.optJSONArray("base")
+            val base = (0 until (baseJson?.length() ?: 0)).mapNotNull { baseJson!!.optJSONObject(it)?.let { j -> Rapportino.daJson(j) } }
+            // Una copia scritta prima della 1.8.2 non sa se il cliente e' del rapportino: lo dicono i lavori com'erano.
+            val unCliente = if (o.has("unCliente")) o.optBoolean("unCliente") else Giornate.clientiDelRapportino(base.ifEmpty { g.lavori }).size <= 1
+            return GiornataStato(g, o.optBoolean("nuova"), unCliente).also { s ->
+                s.base = base
                 s.dataBase = runCatching { LocalDate.parse(o.optString("dataBase")) }.getOrDefault(g.data)
                 o.optJSONObject("fotoNuove")?.let { f ->
                     f.keys().forEach { k ->

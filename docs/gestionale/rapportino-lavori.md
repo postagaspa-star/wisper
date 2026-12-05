@@ -202,3 +202,64 @@ i giri `prova-flussi-lavori.js` (avviso, Annulla, Salva lo stesso, tariffa zero,
 `prova-flussi-progetti.js` (ordine dei pezzi, la barra che cerca, la descrizione dalla barra, Senza progetto per
 ultimo), `GiornateTest` e `ProgettiTest` sul telefono. Schermate: `rapportino-progetto`, `rapportino-progetto-cerca`,
 `rapportino-senza-progetto`, `rapportino-senza-ore` in `pc/prove/schermate.js`.
+
+## 9. Cambiamenti del 04/12/2026 (1.8.2): un cliente per rapportino, l'ultimo progetto
+
+Manuel, per messaggio ad Andrea: "1. Rapportini: quando creo un rapportino, vorrei selezionare il cliente una sola
+volta, all'inizio. Poi devo poter aggiungere uno o più lavori per quel cliente senza riselezionarlo a ogni voce. Se
+nella stessa giornata lavoro per clienti diversi, creo un rapportino separato per ciascuno. 2. Progetti: puoi
+aggiungere una barra di ricerca come quella delle commesse? Nella schermata iniziale mostrerei solo l'ultimo progetto,
+così la lista non occupa tutta la schermata. Per trovare gli altri uso la ricerca testuale."
+
+Alle due domande Andrea ha risposto: il punto 2 è la **scelta del progetto nel rapportino** (la pagina Progetti del
+menu ha già la barra in cima e resta com'è); i rapportini già scritti con lavori di clienti diversi **restano come
+sono**.
+
+1. **Il cliente è del rapportino.** Si sceglie una volta, all'inizio, con la scelta di oggi (i recenti, la barra "Scrivi
+   il nome", "Cliente nuovo «…»"); poi sta in cima al rapportino con **Cambia**, e ogni lavoro (il primo, quelli
+   aggiunti con "Aggiungi un lavoro", quelli copiati) è per quel cliente: nel lavoro "Per chi" chiede solo commessa e
+   progetto, come oggi dopo il cliente (le pillole o le schede delle commesse, "Senza commessa", la commessa nuova;
+   poi il progetto). Un recente (cliente con la sua commessa e il suo progetto) sceglie il cliente del rapportino e la
+   commessa e il progetto del lavoro dove lo si tocca. Un lavoro aggiunto parte subito con le righe solite del cliente.
+   - **Cambia** riapre la scelta del cliente, con **Lascia com'era**. Un cliente diverso vale per tutti i lavori che si
+     possono cambiare: la commessa e il progetto di prima erano dell'altro cliente, quindi si scelgono di nuovo; le
+     righe scritte restano. Con più di un lavoro prima lo chiede: "Cambio il cliente del rapportino?" / "I 3 lavori
+     passano a Bianchi Srl: commessa e progetto si scelgono di nuovo." / **Cambia il cliente**.
+   - Con un lavoro fatturato o dentro una fattura il cliente non si cambia più (come la data): niente Cambia.
+   - Un rapportino nuovo nello stesso giorno per un altro cliente si fa come oggi (Nuovo rapportino): niente unione
+     automatica (scelta di Andrea del 07/11, "Due separati vanno bene").
+   - **Rapportini di prima con più clienti** (`RL.clientiDelRapportino` / `Giornate.clientiDelRapportino` con più di un
+     cliente): restano come sono, numeri compresi; aprendoli ogni lavoro ha il suo cliente nel suo "Per chi", come fino
+     alla 1.8.1 (anche un lavoro aggiunto lì lo sceglie da sé). Il cliente in cima c'è solo quando i lavori ne hanno uno.
+   - **Server**: invariato. Accetta ancora i lavori di clienti diversi nello stesso rapportino (quelli di prima e le app
+     1.8.1 finché non si aggiornano): la regola è delle app. Un cliente nuovo scritto in più lavori dello stesso
+     rapportino diventa un cliente solo (il secondo lavoro trova per nome quello creato dal primo: prova in
+     `server/prove/rapportino-lavori.test.js`).
+   - **Computer** (`moduloRapportino` e `formaLavoro` in `pc/ui/app.js`): il cliente in cima alla colonna dei lavori
+     (`.cliente-rap`: "Cliente", nome, tariffa fissa o libera, Cambia; "Scegli il cliente" finché manca; niente
+     iniziali: la colonna è stretta e il nome andava a capo a metà parola); la scelta resta dov'era, nella sezione Per
+     chi del lavoro scelto. Le schede dei lavori a sinistra hanno per titolo la commessa (il cliente è sopra). Nel
+     rapportino di prima con più clienti niente `.cliente-rap` e tutto come prima.
+   - **Telefono** (`ui/RapportinoGiornata.kt`, `GiornataStato.kt`, `ModuloStato.kt`, `ui/Rapportino.kt`): sotto la riga
+     della data una riga uguale per il cliente (iniziali, nome, Cambia); finché manca, nella pagina c'è la scelta del
+     cliente (Recenti, "Altro cliente"). "Come il lavoro prima" resta, per commessa e progetto. Sul telefono fino alla
+     1.8.1 "Nuovo rapportino" riapriva il rapportino del giorno (uno al giorno, 06/11): ora **"Nuovo rapportino"** dei
+     Rapportini e **"Scrivi un rapportino"** della Casa aprono sempre un rapportino nuovo, come sul computer;
+     **"Aggiungi un lavoro"** sotto il rapportino di oggi aggiunge a quello (c'è solo quando oggi hai un rapportino:
+     con più rapportini si tocca quello giusto). Partendo da una commessa, un progetto, un ticket o "Come ieri" il
+     cliente è già deciso: il lavoro va nel rapportino del giorno dello stesso cliente, se c'è, altrimenti in uno nuovo
+     (`giornataDel` in `MainActivity.kt`).
+2. **Nella scelta del progetto solo l'ultimo, gli altri con la barra.** Con la barra "Cerca un progetto" vuota si vedono
+   solo l'ultimo progetto aperto della commessa e quello già scelto nel lavoro (se è un altro); scrivendo compaiono
+   tutti quelli che c'entrano (codice, descrizione, Intestato a), come la barra di oggi; scelto un progetto la barra
+   si svuota e restano l'ultimo e quello scelto. L'ordine resta: l'ultimo progetto (o i due), **Senza progetto** (dove
+   non è obbligatorio), la barra, **Nuovo progetto**. Così la barra resta in vista anche sul telefono. L'**ultimo** è
+   il più recente fra il giorno in cui il progetto è nato, l'ultimo rapportino che lo usa (`ultimoRapportino` del
+   server: per un collaboratore i suoi) e i lavori che l'app ha già (anche appena salvati); a parità di giorno quello creato dopo. Un progetto chiuso non è mai l'ultimo (resta in vista
+   solo se è quello scelto). Con un solo progetto aperto la scelta da sola di oggi (Elettrodinamica) non cambia.
+   Regola: `RP.ultimo` e `RP.inVista` in `pc/ui/regole-progetti.js` = `RegoleProgetti.ultimo` e `inVista` sul telefono.
+
+Casi condivisi: `pc/prove/casi-cliente-progetto.json` (`pc/prove/cliente-progetto.test.js` e `ClienteProgettoTest` sul
+telefono). Decisioni prese costruendo: commessa e progetto restano per lavoro (Manuel ha nominato solo il cliente); un
+lavoro aggiunto non copia la commessa del lavoro prima (c'è "Copia il lavoro scelto" sul computer e "Come il lavoro
+prima" sul telefono, come oggi); cambiare cliente lo chiede solo con più di un lavoro.

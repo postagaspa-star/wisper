@@ -170,7 +170,9 @@ fun IlTuoGiorno(
             }
         } else {
             // Il rapportino di oggi (di solito uno: il tuo; chi vede tutto vede anche quelli dei colleghi) coi suoi lavori.
-            Giornate.raggruppa(diOggi) { it.rapportino }.forEach { g ->
+            val gruppiOggi = Giornate.raggruppa(diOggi) { it.rapportino }
+            val mieiOggi = gruppiOggi.count { it.tecnico.isBlank() || dati.tecnico.isBlank() || it.tecnico == dati.tecnico }
+            gruppiOggi.forEach { g ->
                 val lavori = g.voci.map { it.rapportino }
                 Row(
                     Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(RoundedCornerShape(16.dp)).clickable { onApri(lavori.first().idLocale) }
@@ -183,7 +185,16 @@ fun IlTuoGiorno(
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         val diAltri = g.tecnico.isNotBlank() && dati.tecnico.isNotBlank() && g.tecnico != dati.tecnico
-                        Text(if (diAltri) "Rapportino di ${g.tecnico}" else "Il rapportino di oggi", style = Testi.titoloSezione, color = c.testo)
+                        // 05/12/2026 (§9): con più rapportini oggi (un cliente ciascuno) il titolo dice per chi.
+                        val perCliente = Giornate.clientiDelRapportino(lavori).singleOrNull()?.cliente?.takeIf { mieiOggi > 1 && it.isNotBlank() }
+                        Text(
+                            when {
+                                diAltri -> "Rapportino di ${g.tecnico}"
+                                perCliente != null -> "Rapportino per $perCliente"
+                                else -> "Il rapportino di oggi"
+                            },
+                            style = Testi.titoloSezione, color = c.testo,
+                        )
                         RigaAPezzi(
                             listOf(
                                 Giornate.lavori(lavori.size), Giornate.perClienti(Giornate.quantiClienti(lavori)), Numeri.ore(lavori.sumOf { it.oreTotali }),
@@ -216,7 +227,9 @@ fun IlTuoGiorno(
                     }
                 }
             }
-            PulsanteBordo("Aggiungi un lavoro", { onNuovo(oggi) }, Modifier.fillMaxWidth(), icona = Icone.piu)
+            // 05/12/2026 (rapportino-lavori.md §9): un rapportino per cliente. "Aggiungi un lavoro" va nel tuo rapportino di
+            // oggi quando ce n'è uno solo; con più rapportini (un cliente ciascuno) si tocca quello giusto e si aggiunge lì.
+            if (mieiOggi <= 1) PulsanteBordo("Aggiungi un lavoro", { onNuovo(oggi) }, Modifier.fillMaxWidth(), icona = Icone.piu)
         }
     }
 

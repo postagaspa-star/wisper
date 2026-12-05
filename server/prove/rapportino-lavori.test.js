@@ -76,6 +76,18 @@ test('forma nuova: un rapportino con due lavori di due clienti, numeri RAP/AAAA/
   assert.deepEqual(sopra.lavori.map(l => l.id), [sopra.id + '-1']);
 });
 
+test('04/12/2026 (§9): un cliente nuovo scritto in tre lavori dello stesso rapportino diventa un cliente solo', async () => {
+  const prima = w.db.riga('SELECT COUNT(*) n FROM soggetti').n;
+  const nuovo = { cliente: 'Officina Esempio Nuova', descrizione: 'Primo sopralluogo', oreLavoro: 1, tariffa: 40 };
+  const r = ok(await salva(rapportino([nuovo, Object.assign({}, nuovo, { descrizione: 'Misure' }), Object.assign({}, nuovo, { descrizione: 'Preventivo a voce' })]))).rapportino;
+  assert.equal(r.lavori.length, 3);
+  const ids = new Set(r.lavori.map(l => l.idCliente));
+  assert.equal(ids.size, 1, 'un idCliente solo: ' + [...ids].join(', '));
+  assert.ok([...ids][0], 'il cliente nuovo ha il suo id');
+  assert.equal(w.db.riga('SELECT COUNT(*) n FROM soggetti').n, prima + 1, 'un soggetto in più, non tre');
+  assert.deepEqual(r.lavori.map(l => l.cliente), ['Officina Esempio Nuova', 'Officina Esempio Nuova', 'Officina Esempio Nuova']);
+});
+
 test('rifiuti della forma nuova: almeno un lavoro, i lavori col loro identificativo, l\'errore dice quale lavoro', async () => {
   assert.equal((await salva({ idLocale: 'vuoto-1', data: '2026-10-20', lavori: [] })).errore, 'Aggiungi almeno un lavoro');
   assert.equal((await salva({ data: '2026-10-20', lavori: [ROSSI] })).errore, 'Manca l\'identificativo del rapportino');

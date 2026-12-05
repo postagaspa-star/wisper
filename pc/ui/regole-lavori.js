@@ -132,6 +132,23 @@
     return Array.from(mappa.values());
   }
 
+  /**
+   * 04/12/2026 (Manuel: "vorrei selezionare il cliente una sola volta, all'inizio [...] Se nella stessa giornata lavoro
+   * per clienti diversi, creo un rapportino separato per ciascuno"): i clienti dei lavori di un rapportino, senza doppi,
+   * nell'ordine in cui compaiono ([{ idCliente, cliente }]); un lavoro ancora senza cliente non conta. Uno o nessuno: il
+   * rapportino ha il cliente in cima e i lavori non lo chiedono. Più di uno: un rapportino di prima, che resta com'è (ogni
+   * lavoro col suo cliente). Casi in pc/prove/casi-cliente-progetto.json, gli stessi del telefono.
+   */
+  function clientiDelRapportino(lavori) {
+    const visti = new Map();
+    (lavori || []).forEach(l => {
+      if (!l || (!l.idCliente && !normalizza(l.cliente))) return;
+      const k = chiaveCliente(l);
+      if (!visti.has(k)) visti.set(k, { idCliente: String(l.idCliente || ''), cliente: String(l.cliente || '').trim() });
+    });
+    return Array.from(visti.values());
+  }
+
   /** I lavori sono tutti di un rapportino solo? Il suo numero, altrimenti ''. */
   function unRapportino(lavori) {
     const g = Array.from(new Set((lavori || []).map(giornataDi)));
@@ -160,7 +177,7 @@
 
   const Regole = {
     statoVisto, parolaStato, daInviare, daFatturare, fermo, senzaOre, fraseSenzaOre, nuoviSenzaOre, tornatiDaInviare, giornataDi, chiaveCliente, raggruppa, contaClienti, nLavori, nClienti,
-    lavoriEClienti, riassuntoStati, perDestinatario, unRapportino, oggettoInvio, casellaRapportino,
+    lavoriEClienti, riassuntoStati, perDestinatario, unRapportino, oggettoInvio, casellaRapportino, clientiDelRapportino,
   };
   radice.WisperRegoleLavori = Regole;
   if (typeof module !== 'undefined' && module.exports) module.exports = Regole;

@@ -100,7 +100,7 @@ internal object RicordoCasa {
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun SchermataCasa(dati: Dati, nav: Navigatore, onNuovo: (LocalDate) -> Unit) {
+fun SchermataCasa(dati: Dati, nav: Navigatore) {
     val c = W.colori
     val perm = LocalPermessi.current
     val visita = LocalVisita.current
@@ -122,7 +122,7 @@ fun SchermataCasa(dati: Dati, nav: Navigatore, onNuovo: (LocalDate) -> Unit) {
     }
     fun fai(a: AzioneCasa) {
         when (a.chiave) {
-            "rapportino" -> { visita?.azione("scrivi"); onNuovo(LocalDate.now()) }
+            "rapportino" -> { visita?.azione("scrivi"); nav.nuovoRapportino() }
             "spesa" -> nav.vai("spesa-veloce")
             "commessa" -> nav.vai("commessa-nuova")
             "cliente" -> nav.vai("cliente-nuovo")

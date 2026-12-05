@@ -456,20 +456,41 @@ private fun Wisper(archivio: Archivio, attivita: ComponentActivity) {
         /**
          * Il rapportino della giornata [giorno] (06/11/2026: uno al giorno, coi suoi lavori): quello che c'e' gia' (scritto
          * da chi e' entrato), o uno nuovo.
+         *
+         * Dal 04/12/2026 (rapportino-lavori.md §9, Manuel: "Se nella stessa giornata lavoro per clienti diversi, creo un
+         * rapportino separato per ciascuno") il cliente e' del rapportino: un lavoro che nasce gia' per un [cliente] (da una
+         * commessa, da un progetto, da un ticket, "Come ieri") va nel rapportino del giorno solo se e' del suo stesso
+         * cliente (o se e' uno di prima con piu' clienti che lo contiene), altrimenti in un rapportino nuovo: mai un
+         * rapportino con due clienti. Senza un cliente gia' deciso si riapre quello del giorno, come prima, e il lavoro
+         * nuovo nasce col suo cliente.
          */
-        fun giornataDel(giorno: LocalDate): GiornataStato {
+        fun giornataDel(giorno: LocalDate, cliente: Giornate.ClienteDelRapportino? = null): GiornataStato {
             val miei = (dati.storico.value + dati.viste.value).distinctBy { it.rapportino.idLocale }.map { it.rapportino }
                 .filter { it.data == giorno && it.stato != Stato.ANNULLATO && (it.tecnico.isBlank() || it.tecnico == dati.tecnico) }
-            val gruppo = Giornate.raggruppa(miei) { it }.firstOrNull()
+            val gruppo = Giornate.raggruppa(miei) { it }.firstOrNull { g ->
+                val clienti = Giornate.clientiDelRapportino(g.voci)
+                cliente == null || clienti.isEmpty() || clienti.any { it.chiave == cliente.chiave }
+            }
             return if (gruppo != null) GiornataStato(Giornate.giornataDi(gruppo), nuova = false)
             else GiornataStato(Giornata.nuova(dati.tecnico, giorno), nuova = true)
         }
 
-        fun nuovo(giorno: LocalDate, idCliente: String? = null, idCommessa: String? = null) {
+        /** Il cliente di un lavoro che sta per nascere, per [giornataDel] (null se non ce l'ha ancora). */
+        fun clienteDi(idCliente: String?, nome: String?): Giornate.ClienteDelRapportino? =
+            Giornate.ClienteDelRapportino(idCliente.orEmpty(), nome.orEmpty().trim()).takeIf { it.chiave.isNotBlank() }
+
+        /**
+         * Un lavoro nuovo del [giorno]. Con [aParte] e senza un cliente gia' deciso ("Nuovo rapportino" dei Rapportini,
+         * "Scrivi un rapportino" della Casa) e' sempre un rapportino nuovo, dove si sceglie il cliente, come sul computer
+         * (05/12/2026, Manuel: "Se nella stessa giornata lavoro per clienti diversi, creo un rapportino separato per
+         * ciascuno"); senza [aParte] ("Aggiungi un lavoro" sotto il rapportino di oggi) va in quello del giorno.
+         */
+        fun nuovo(giorno: LocalDate, idCliente: String? = null, idCommessa: String? = null, aParte: Boolean = false) {
             val anag = dati.anagrafiche.value
             val com = idCommessa?.let { id -> anag.commesse.firstOrNull { it.id == id } }
             val cli = (idCliente ?: com?.idCliente)?.let { id -> anag.clienti.firstOrNull { it.id == id } }
-            val g = giornataDel(giorno)
+            val g = if (aParte && cli == null) GiornataStato(Giornata.nuova(dati.tecnico, giorno), nuova = true)
+                else giornataDel(giorno, cli?.let { clienteDi(it.id, it.nome) })
             var r = g.lavoroNuovo()
             if (cli != null) r = r.copy(idCliente = cli.id, cliente = cli.nome)
             if (com != null) r = r.copy(idCommessa = com.id, commessa = com.descrizione)
@@ -490,7 +511,8 @@ private fun Wisper(archivio: Archivio, attivita: ComponentActivity) {
             val anag = dati.anagrafiche.value
             val p = eu.stgm.wisper.rapportino.RegoleProgetti.tutti(anag, dati.viste.value.map { it.rapportino })
                 .firstOrNull { it.id == idProgetto || (it.idLocale.isNotBlank() && it.idLocale == idProgetto) } ?: return
-            val g = giornataDel(LocalDate.now())
+            val r0 = eu.stgm.wisper.ui.rapportinoDelProgetto(Rapportino.nuovo(dati.tecnico), anag, p)
+            val g = giornataDel(LocalDate.now(), clienteDi(r0.idCliente, r0.cliente))
             val r = eu.stgm.wisper.ui.rapportinoDelProgetto(g.lavoroNuovo(), anag, p)
             g.aperto = ModuloStato(r, nuovo = true, passoIniziale = 2)
             modulo = g
@@ -522,10 +544,10 @@ private fun Wisper(archivio: Archivio, attivita: ComponentActivity) {
                 pagina = "sezioni"
             },
             onApriRapportino = { id, lavoro -> apri(id, lavoro) },
-            onNuovoRapportino = { g, cli, com -> nuovo(g, cli, com) },
+            onNuovoRapportino = { g, cli, com -> nuovo(g, cli, com, aParte = true) },
             onFirmaPreventivo = { id -> pagina = "firma-preventivo:$id" },
             onRapportinoDaTicket = { r ->
-                val g = giornataDel(r.data)
+                val g = giornataDel(r.data, clienteDi(r.idCliente, r.cliente))
                 g.aperto = ModuloStato(r.copy(idLocaleGiornata = g.idLocale, idGiornata = g.id), nuovo = true, passoIniziale = 2)
                 modulo = g
                 pagina = "rapportino"
@@ -739,7 +761,7 @@ private fun Wisper(archivio: Archivio, attivita: ComponentActivity) {
                                                     onNuovo = { g -> nuovo(g) },
                                                     onComeIeri = { r ->
                                                         // Il lavoro di ieri entra nel rapportino di oggi: si guarda e si salva.
-                                                        val g = giornataDel(LocalDate.now())
+                                                        val g = giornataDel(LocalDate.now(), clienteDi(r.idCliente, r.cliente))
                                                         g.lavori.add(Riepiloghi.comeIeri(r).copy(idLocaleGiornata = g.idLocale, idGiornata = g.id, data = g.data))
                                                         modulo = g
                                                         pagina = "rapportino"
@@ -864,7 +886,7 @@ private fun PaginaSezione(
     }
     when {
         rotta == null -> when (sezione) {
-            Sezione.DASHBOARD -> eu.stgm.wisper.ui.SchermataCasa(dati, nav, onNuovo)
+            Sezione.DASHBOARD -> eu.stgm.wisper.ui.SchermataCasa(dati, nav)
             Sezione.CLIENTI -> SchermataClienti(dati, nav)
             Sezione.COMMESSE -> SchermataCommesse(dati, nav)
             Sezione.PROGETTI -> eu.stgm.wisper.ui.SchermataProgetti(dati, nav)
