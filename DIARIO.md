@@ -129,7 +129,7 @@ Vendite, Impostazioni fatture, Pagamenti / tasse | F24, Dichiarazione dei reddit
 Banche, le pagine Work in Progress, Indietro torna alla Dashboard, tema scuro. Non provati: un telefono vero.
 
 **Versione:** [v1.9.0](https://github.com/postagaspa-star/wisper/releases/tag/v1.9.0) (telefono codice 32, computer 1.9.0),
-@@ORARI@@ Il server resta 0.18.0. Accordo: [docs/gestionale/menu.md](docs/gestionale/menu.md).
+pubblicata alle 21:18; il NAS la annuncia alle app dalle 21:20. Il server resta 0.18.0. Accordo: [docs/gestionale/menu.md](docs/gestionale/menu.md).
 
 ---
 
