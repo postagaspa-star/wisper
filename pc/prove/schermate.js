@@ -100,6 +100,11 @@ const PAGINE = [
   // 02/12/2026 (invoice.md §2-§6): Invoice col sottomenu, Vendite con le notifiche SdI e i codici, Acquisti (una arrivata
   // dalla PEC), Preventivi, Parcelle pro-forma, Impostazioni.
   { nome: 'invoice-menu', hash: '#fatturazione', fai: ATTENDI(900) + "; document.querySelectorAll('.avviso').forEach(x => x.remove())" },
+  // 06/12/2026 (invoice.md §10): Invoice è una tendina con la freccia; il clic apre il gruppo e resta sulla pagina di prima;
+  // col menu richiuso a icone le voci si aprono accanto.
+  { nome: 'menu-tendina-chiusa', hash: '#dashboard', fai: ATTENDI(900) + "; document.querySelectorAll('.avviso').forEach(x => x.remove())" },
+  { nome: 'menu-tendina-aperta', hash: '#dashboard', fai: ATTENDI(900) + "; document.querySelectorAll('.avviso').forEach(x => x.remove()); document.querySelector('[data-visita=nav-fatturazione]').click(); await new Promise(r => setTimeout(r, 500))" },
+  { nome: 'menu-tendina-icone', hash: '#commesse', fai: ATTENDI(900) + "; document.querySelectorAll('.avviso').forEach(x => x.remove()); document.querySelector('#richiudi').click(); await new Promise(r => setTimeout(r, 1200)); document.querySelector('[data-visita=nav-fatturazione]').click(); await new Promise(r => setTimeout(r, 800))", dopo: "document.querySelectorAll('.menu').forEach(m => m.remove()); document.querySelector('#richiudi').click()" },
   { nome: 'invoice-vendite', hash: '#invoice/vendite', fai: ATTENDI(1200) + "; document.querySelectorAll('.avviso').forEach(x => x.remove())" },
   { nome: 'invoice-sdi', hash: '#invoice/vendite', fai: ATTENDI(1200) + "; [...document.querySelectorAll('.sdi-tondo')].find(b => b.textContent.trim() === 'RC').click(); await new Promise(r => setTimeout(r, 500))", dopo: CHIUDI },
   { nome: 'invoice-legenda', hash: '#invoice/vendite', fai: ATTENDI(1200) + "; [...document.querySelectorAll('.sdi-tondo')].find(b => b.textContent.trim() === 'RC').click(); await new Promise(r => setTimeout(r, 500)); [...document.querySelectorAll('.finestra button')].find(b => b.textContent.trim() === 'Codici SdI').click(); await new Promise(r => setTimeout(r, 500))", dopo: CHIUDI },

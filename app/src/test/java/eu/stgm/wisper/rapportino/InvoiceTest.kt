@@ -169,7 +169,7 @@ class InvoiceTest {
     fun `il titolare vede tutte le voci di Invoice, nell'ordine dell'accordo`() {
         val tutte = Sezione.entries.toSet()
         val v = VoceInvoice.visibili(tutte, Permessi.TUTTO, esterno = false)
-        // 03/12/2026 (Andrea): Fatture è la prima voce, la pagina che si apre toccando Invoice.
+        // 03/12/2026 (Andrea): Fatture è la prima voce (dal 06/12 Invoice apre solo il gruppo).
         assertEquals(
             listOf("Fatture", "Vendite", "Acquisti", "Preventivi", "Parcelle pro-forma", "Clienti e fornitori", "Prodotti e servizi", "Impostazioni"),
             v.map { it.nome },
@@ -185,6 +185,21 @@ class InvoiceTest {
     }
 
     @Test
+    fun `Invoice e' una tendina - si accende quando la pagina e' sua e la voce che la accende non si vede`() {
+        // 06/12/2026 (invoice.md §10). Fuori da Invoice: mai.
+        assertFalse(VoceInvoice.invoiceAccesa(Sezione.COMMESSE, null, aperto = true))
+        assertFalse(VoceInvoice.invoiceAccesa(Sezione.DASHBOARD, null, aperto = false))
+        // Sulla pagina delle fatture col gruppo aperto si accende Fatture; chiuso, Invoice.
+        assertFalse(VoceInvoice.invoiceAccesa(Sezione.FATTURAZIONE, VoceInvoice.FATTURE, aperto = true))
+        assertTrue(VoceInvoice.invoiceAccesa(Sezione.FATTURAZIONE, VoceInvoice.FATTURE, aperto = false))
+        // Clienti, Preventivi e Servizi sono pagine di Invoice anche se sono sezioni a sé.
+        assertFalse(VoceInvoice.invoiceAccesa(Sezione.CLIENTI, VoceInvoice.CLIENTI, aperto = true))
+        assertTrue(VoceInvoice.invoiceAccesa(Sezione.CLIENTI, VoceInvoice.CLIENTI, aperto = false))
+        // Senza una voce sua nel gruppo (Fatture vuole i soldi) resta accesa Invoice anche col gruppo aperto.
+        assertTrue(VoceInvoice.invoiceAccesa(Sezione.FATTURAZIONE, null, aperto = true))
+    }
+
+    @Test
     fun `senza fatturazione o senza soldi restano le voci che si vedono, l'esterno non vede Invoice`() {
         // Un collaboratore coi preventivi e i clienti ma senza fatture: Invoice c'è, con Preventivi e Clienti e fornitori.
         val p = permessi(Moduli.PREVENTIVI to 2, Moduli.CLIENTI to 1)
@@ -194,7 +209,8 @@ class InvoiceTest {
         assertNull(VoceInvoice.PREVENTIVI.rottaPer(p))
         // Con fatturazione ma senza la voce accesa (funzione spenta) niente Fatture né Vendite.
         assertTrue(VoceInvoice.visibili(voci - Sezione.PREVENTIVI, Permessi.TUTTO, esterno = false).none { it == VoceInvoice.FATTURE || it == VoceInvoice.VENDITE || it == VoceInvoice.PREVENTIVI })
-        // Fatture vuole il permesso di Vendite: le fatture e i soldi. Senza i soldi niente Fatture (la pagina si apre da Invoice).
+        // Fatture vuole il permesso di Vendite: le fatture e i soldi. Senza i soldi niente Fatture (come sul computer, dove
+        // senza i soldi le fatture non sono nel menu; dal 06/12 il tocco su Invoice non apre più la pagina).
         val senzaSoldi = permessi(Moduli.FATTURAZIONE to 2, Moduli.CLIENTI to 1)
         val conFatture = setOf(Sezione.FATTURAZIONE, Sezione.CLIENTI)
         assertEquals(listOf(VoceInvoice.CLIENTI), VoceInvoice.visibili(conFatture, senzaSoldi, esterno = false))

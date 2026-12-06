@@ -265,6 +265,14 @@ screen; typing in the bar shows every project that matches. Also fixed on the ph
 suggested lines left without a quantity, the phone kept a draft copy and reopened the report on the next start. Server
 unchanged. Rules shared by computer and phone: `pc/prove/casi-cliente-progetto.json`.
 
+Version 1.8.3 (6 December) turns **Invoice in the side menu into a drop-down**, as Andrea asked. An entry with entries
+under it now has an arrow on the right (down when closed, up when open); clicking it only opens or closes the group and
+never opens a page, which opens only from the entries under it (Fatture, Vendite, Preventivi, Impostazioni...). The
+group opens by itself on any Invoice page and closes when you go to a page outside it; closed on one of its pages,
+Invoice itself is highlighted. On the computer, with the side menu folded to icons (Ctrl+B), a click on Invoice opens
+its entries next to the icon as a small menu. The guided tour on the computer now asks for Invoice, then for Fatture.
+Server unchanged. Details in `docs/gestionale/invoice.md` §10.
+
 Phase 1 (October 2026) replaces the Google Sheet with a small server on
 the home NAS (`server/`: Node.js 24 with its built-in SQLite, no npm dependencies, in
 Docker). It speaks the same protocol as the sheet script, so the phone and the office

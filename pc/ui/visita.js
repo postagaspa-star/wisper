@@ -29,7 +29,9 @@
     { bersaglio: 'nav-fiscalita', titolo: 'Fiscalità', frase: 'Spese personali, pagamenti e tasse coi loro documenti, e la dichiarazione dei redditi anno per anno.', serve: ['banche', 1] },
     // Fase 4: il fine mese vive in Da fatturare; poi la bozza, che emette il programma delle fatture.
     // 1.8.0 (invoice.md §2): Invoice al posto di Fatture; sotto ci sono vendite, acquisti, preventivi, clienti e servizi.
-    { bersaglio: 'nav-fatturazione', titolo: 'Invoice', frase: 'Fatture, acquisti, preventivi, clienti e servizi stanno qui sotto. Fai clic su Invoice.', fai: true, serve: FATTURA },
+    // 06/12/2026 (invoice.md §10): il clic su Invoice apre solo le sue voci; la pagina delle fatture è la voce Fatture.
+    { bersaglio: 'nav-fatturazione', titolo: 'Invoice', frase: 'Fatture, acquisti, preventivi, clienti e servizi stanno qui sotto. Fai clic su Invoice per vederli.', fai: true, serve: FATTURA },
+    { bersaglio: 'nav-invoice-fatture', titolo: 'Fatture', frase: 'Il fine mese è qui: quello che c\'è da fatturare, le fatture e le ricevute. Fai clic su Fatture.', fai: true, serve: FATTURA },
     { bersaglio: 'da-fatturare', titolo: 'Da fatturare', frase: 'Qui vedi quanto c\'è di pronto: rapportini, spese e scadenze dei contratti.', serve: FATTURA },
     { bersaglio: 'prepara-riepilogo', titolo: 'Il riepilogo', frase: 'I rapportini di un mese sono una voce. Fai clic su Prepara riepilogo.', fai: true, serve: FATTURA },
     { bersaglio: 'invia-email', titolo: 'Invia', frase: 'Il PDF parte per email con un clic. È un esempio: non parte niente.', fai: true, serve: FATTURA },
@@ -128,6 +130,12 @@
     if (!attiva) return;
     const p = PASSI[indice];
     const t = bersaglioDi(p);
+    // 06/12/2026: il bersaglio si porta in vista, una volta per passo. Col gruppo Invoice aperto, su uno schermo alto 800,
+    // Rapportini finiva sotto il riquadro in basso del menu: il buco era lì ma il clic andava su "Tu" (c'era dalla 1.8.1).
+    if (t && el.buco.dataset.portato !== String(indice)) {
+      el.buco.dataset.portato = String(indice);
+      t.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    }
     const W = window.innerWidth;
     const H = window.innerHeight;
     let r = null;

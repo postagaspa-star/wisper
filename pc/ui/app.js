@@ -392,6 +392,8 @@
   }
 
   window.addEventListener('hashchange', () => {
+    // 06/12/2026: il gruppo Invoice del menu segue la pagina nuova (aperto dentro Invoice, chiuso fuori).
+    S.gruppoInvoice = null;
     // Fase 3: entrando in una pagina ore e spese si rileggono (un telefono può averle cambiate).
     Ore.daRileggere();
     Spese.daRileggere();
@@ -426,7 +428,8 @@
     mostra();
     const nome = percorso().split('/')[0];
     if (nome === 'rapportini') Visita.azione('nav-rapportini');
-    if (nome === 'fatturazione') Visita.azione('nav-fatturazione');
+    // 06/12/2026: Invoice apre solo il suo gruppo (apriGruppo); la pagina delle fatture è la voce Fatture.
+    if (nome === 'fatturazione') Visita.azione('nav-invoice-fatture');
     if (nome === 'preventivi') Visita.azione('nav-preventivi');
     if (nome === 'attivita') Visita.azione('nav-attivita');
     if (nome === 'spese') Visita.azione('nav-spese');
@@ -685,7 +688,13 @@
     return q;
   }
 
-  function disegnaLato() {
+  /**
+   * 06/12/2026 (Andrea: "le voci sul menù laterale che hanno più voci sotto di loro [...] devono avere una freccetta a
+   * destra, che deve fare come da menù di tendina; [...] quando clicchi questa voce non si deve aprire subito una pagina,
+   * ma si deve aprire solamente il menù"). perGruppo: il disegno dopo il clic sulla voce del gruppo (il menu porta in
+   * vista il gruppo, non la voce della pagina aperta).
+   */
+  function disegnaLato(perGruppo) {
     const lato = $('#lato');
     lato.classList.toggle('chiuso', S.latoChiuso);
     // Fase 8 (§9.3): il nome breve dello studio nel menu, se c'è.
@@ -695,15 +704,20 @@
     // Le voci si rifanno a ogni cambio di pagina: senza tenere il punto, il menu tornava in cima a ogni clic (04/11/2026).
     const contenitore = $('#voci');
     const cima = contenitore.scrollTop;
-    const aFuoco = contenitore.contains(document.activeElement) ? document.activeElement.getAttribute('href') : null;
+    // 06/12/2026: per data-visita (Invoice è un pulsante, senza href).
+    const aFuoco = contenitore.contains(document.activeElement) ? document.activeElement.getAttribute('data-visita') : null;
     const voci = svuota(contenitore);
     if (S.entrato === false && !S.esempio) { sfumaVoci(); return; }
     const pc = percorso();
     // 1.8.0 (invoice.md §2): Invoice al posto di Fatturazione; Preventivi, Clienti e Prodotti e servizi stanno nel suo
-    // sottomenu, che si apre quando la pagina è Invoice o una delle sue voci (e resta aperto lì).
+    // sottomenu. 06/12/2026 (invoice.md §10): il sottomenu è una tendina, aperta e chiusa dal clic su Invoice; aprendo una
+    // pagina si apre se la pagina è una delle sue, si chiude se non lo è (S.gruppoInvoice null = come dice la pagina).
     const inInvoice = R.inInvoice(pc);
+    if (S.gruppoInvoice == null) S.gruppoInvoice = inInvoice;
+    // Richiuso a icone il gruppo non si vede: un clic su Invoice apre le sue voci accanto (apriMenu).
+    const gruppoVisto = S.gruppoInvoice && !S.latoChiuso;
     // Il gruppo si anima e si porta in vista solo quando si apre, non a ogni pagina dentro Invoice.
-    const gruppoNuovo = inInvoice && !S.invoiceAperto;
+    const gruppoNuovo = gruppoVisto && !S.invoiceAperto;
     const sottoSua = R.sottoAttiva(pc);
     const attiva = inInvoice ? 'fatturazione' : R.moduloDi(pc);
     const esterno = eEsterno();
@@ -720,19 +734,31 @@
             : v.modulo === 'integrazioni' && S.caricato ? Integrazioni.numerino() : 0;
       // Una regola sola (§8.6): il numerino conta le cose che aspettano te; oltre 99 "99+".
       const n = Q8.numerino(v.senzaPagina && numerini8 ? 0 : n0);
-      // Su una voce del sottomenu è lei quella accesa; Invoice resta in grassetto (aperta).
-      const sua = attiva === v.modulo && !(v.sotto && sottoSua);
-      const aperta = !!v.sotto && inInvoice;
+      // Su una voce del sottomenu è lei quella accesa; Invoice resta in grassetto (aperta). Col gruppo chiuso (o il menu a
+      // icone) la pagina aperta è nascosta lì dentro: si accende Invoice.
+      const aperta = !!v.sotto && gruppoVisto;
+      const sua = attiva === v.modulo && !(aperta && sottoSua && v.sotto.some(s => s.chiave === sottoSua));
       const nomeV = window.WisperRegolePersone.nomeVoce(v, esterno);
       // Il design Fai (fai.md §6): ogni voce ha il suo colore e la sua icona.
       const fai = window.WisperRegoleCasa.VOCI_FAI[v.modulo] || {};
-      aggiungi(voci, [h('a', {
-        href: v.href || '#' + v.modulo, class: 'voce' + (sua ? ' attiva' : '') + (aperta ? ' aperta' : '') + (fai.staccata ? ' staccata' : ''),
-        'aria-current': sua ? 'page' : null, 'aria-expanded': v.sotto ? String(aperta) : null,
-        'data-nome': nomeV, 'data-visita': 'nav-' + v.modulo,
-      }, quadratinoVoce(fai), h('span', { class: 'lab' }, nomeV), n ? h('span', { class: 'num-v', 'aria-label': n + ' da guardare' }, n) : null)]);
+      if (v.sotto) {
+        // 06/12/2026: la voce con le voci sotto è un pulsante con la freccia a destra (giù chiusa, su aperta): apre e chiude
+        // il gruppo e basta; le pagine si aprono dalle voci del gruppo.
+        aggiungi(voci, [h('button', {
+          type: 'button', class: 'voce gruppo' + (sua ? ' attiva' : '') + (aperta ? ' aperta' : '') + (fai.staccata ? ' staccata' : ''),
+          'aria-current': sua ? 'true' : null, 'aria-expanded': String(aperta), 'aria-controls': 'sotto-' + v.modulo,
+          'data-nome': nomeV, 'data-visita': 'nav-' + v.modulo,
+          onclick: e => apriGruppo(e.currentTarget, v.sotto, sottoSua),
+        }, quadratinoVoce(fai), h('span', { class: 'lab' }, nomeV), n ? h('span', { class: 'num-v', 'aria-label': n + ' da guardare' }, n) : null,
+        h('span', { class: 'freccia-gruppo', 'aria-hidden': 'true' }, icona('giu', 18, 2.4)))]);
+      } else {
+        aggiungi(voci, [h('a', {
+          href: v.href || '#' + v.modulo, class: 'voce' + (sua ? ' attiva' : '') + (fai.staccata ? ' staccata' : ''),
+          'aria-current': sua ? 'page' : null, 'data-nome': nomeV, 'data-visita': 'nav-' + v.modulo,
+        }, quadratinoVoce(fai), h('span', { class: 'lab' }, nomeV), n ? h('span', { class: 'num-v', 'aria-label': n + ' da guardare' }, n) : null)]);
+      }
       if (aperta && v.sotto.length) {
-        aggiungi(voci, [h('div', { class: 'sotto-voci' + (gruppoNuovo ? ' apre' : ''), role: 'group', 'aria-label': nomeV }, v.sotto.map(s => {
+        aggiungi(voci, [h('div', { class: 'sotto-voci' + (gruppoNuovo ? ' apre' : ''), id: 'sotto-' + v.modulo, role: 'group', 'aria-label': nomeV }, v.sotto.map(s => {
           // I numerini che Preventivi, Clienti e Servizi avevano come voci a sé restano sulla loro voce del sottomenu.
           const ns = numerini8 && S.caricato && R.DENTRO_INVOICE.indexOf(s.chiave) >= 0 ? Q8.numerino(Number(numerini8[s.chiave]) || 0) : 0;
           const suaS = s.chiave === sottoSua;
@@ -743,21 +769,36 @@
       }
     });
     voci.scrollTop = cima;
-    if (aFuoco) { const f = voci.querySelector('a[href="' + aFuoco + '"]'); if (f) f.focus({ preventScroll: true }); }
+    if (aFuoco) { const f = voci.querySelector('[data-visita="' + aFuoco + '"]'); if (f) f.focus({ preventScroll: true }); }
     disegnaChi();
     disegnaCampanella();
     aggiornaStatoServer();
     // Dopo il riquadro in basso, che la prima volta cambia l'altezza del menu.
-    mostraVoceAttiva(voci, gruppoNuovo);
+    mostraVoceAttiva(voci, gruppoNuovo, perGruppo);
     // Il gruppo conta come aperto solo quando c'è e si è potuto misurare (prima dei permessi Invoice non c'è ancora).
-    S.invoiceAperto = inInvoice && !!voci.querySelector('.sotto-voci') && voci.clientHeight > 0;
+    S.invoiceAperto = gruppoVisto && !!voci.querySelector('.sotto-voci') && voci.clientHeight > 0;
     sfumaVoci();
     $('#richiudi .lab').textContent = S.latoChiuso ? 'Apri il menu' : 'Richiudi il menu';
     $('#richiudi').setAttribute('data-nome', S.latoChiuso ? 'Apri il menu' : 'Richiudi il menu');
   }
 
+  /**
+   * 06/12/2026: il clic sulla voce di un gruppo (Invoice) apre o chiude il gruppo, senza cambiare pagina. Col menu richiuso
+   * a icone il gruppo non ci sta: le sue voci si aprono accanto alla voce, come un menu (quella della pagina aperta spuntata).
+   */
+  function apriGruppo(voce, sotto, sottoSua) {
+    if (S.latoChiuso) {
+      nascondiNome();
+      apriMenu(voce, sotto.map(s => ({ testo: s.nome, scelta: s.chiave === sottoSua, fn: () => vai(s.href) })), { accanto: $('#lato'), allinea: true });
+      return;
+    }
+    S.gruppoInvoice = !S.gruppoInvoice;
+    disegnaLato(true);
+    if (S.gruppoInvoice) Visita.azione('nav-fatturazione');
+  }
+
   /** Se la pagina aperta è una voce tagliata dal bordo del menu (ci si arriva anche dalla Dashboard), il menu scorre quel poco che basta. */
-  function mostraVoceAttiva(voci, gruppoNuovo) {
+  function mostraVoceAttiva(voci, gruppoNuovo, perGruppo) {
     const c = voci.getBoundingClientRect();
     // 1.8.0: il sottomenu di Invoice appena aperto si vede tutto (se ci sta), senza che Invoice esca dall'alto: tagliato
     // dal bordo, su uno schermo basso non si capiva che le voci erano sette.
@@ -766,6 +807,8 @@
       const rg = g.getBoundingClientRect(), rp = g.previousElementSibling.getBoundingClientRect();
       if (rg.bottom > c.bottom) voci.scrollTop += Math.max(0, Math.min(rg.bottom - c.bottom + 24, rp.top - c.top - 8));
     }
+    // Aperto col clic su Invoice da un'altra pagina, il menu non torna sulla voce di quella pagina.
+    if (perGruppo) return;
     const el = voci.querySelector('.voce-sotto.attiva') || voci.querySelector('.voce.attiva');
     if (!el) return;
     const r = el.getBoundingClientRect();

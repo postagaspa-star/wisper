@@ -2629,6 +2629,23 @@ input.corto { width: 84px; }
   font-size: 12px; font-weight: 800; display: flex; align-items: center; justify-content: center; padding: 0 7px;
 }
 .lato.chiuso .sotto-voci { display: none; }
+/* 06/12/2026 (invoice.md §10): la voce con le voci sotto ha la freccia a destra, come una tendina: giù chiusa, su aperta. */
+.lato .voce.gruppo { cursor: pointer; font-family: inherit; }
+.lato .voce.gruppo .freccia-gruppo {
+  flex: none; width: 24px; height: 28px; margin-left: auto; border-radius: 8px; display: flex; align-items: center; justify-content: center;
+  color: var(--tenue); transition: transform .2s ease, color .15s;
+}
+.lato .voce.gruppo .num-v + .freccia-gruppo { margin-left: 4px; }
+/* Il nome non tiene i 118 px delle altre voci (con numerino e freccia la voce usciva dal menu), ma non si spezza a metà
+   parola mentre il menu si riapre. */
+.lato .voce.gruppo .lab { min-width: min-content; }
+.lato .voce.gruppo:hover .freccia-gruppo { color: var(--testo); }
+.lato .voce.gruppo[aria-expanded="true"] .freccia-gruppo { transform: rotate(180deg); color: var(--testo); }
+.lato .voce.gruppo:focus-visible { outline: 3px solid var(--fuoco); outline-offset: -3px; }
+.lato.chiuso .voce.gruppo .freccia-gruppo { display: none; }
+/* Una voce portata in vista (la visita guidata) non resta nel bordo che sfuma. */
+.lato .voce, .lato .voce-sotto { scroll-margin-block: 28px; }
+@media (prefers-reduced-motion: reduce) { .lato .voce.gruppo .freccia-gruppo { transition: none; } }
 @media (prefers-reduced-motion: reduce) { .sotto-voci, .tessera-inv, .elenco-inv tbody tr { animation: none !important; } }
 
 /* Il riepilogo (§3): tre tessere sopra, tre con la barra sotto. */

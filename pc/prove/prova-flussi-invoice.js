@@ -159,12 +159,33 @@ async function main() {
     assert.ok(voci.indexOf('Invoice') > 0, 'Invoice nel menu: ' + voci.join(', '));
     ['Clienti', 'Preventivi', 'Prodotti e servizi', 'Servizi e prodotti', 'Fatturazione'].forEach(x => assert.ok(voci.indexOf(x) < 0, x + ' non è più una voce del menu: ' + voci.join(', ')));
     assert.deepEqual(await sottoMenu(), [], 'fuori da Invoice il sottomenu è chiuso');
-    await premi('[data-visita=nav-fatturazione]', 1500);
-    assert.equal(await hashOra(), '#fatturazione', 'Invoice apre Da fatturare');
-    // 03/12/2026: la prima voce è Fatture, accesa quando Invoice apre la sua pagina; Invoice terza (Casa non conta),
-    // Fiscalità quarta, Banche sopra le Spese.
+    // 06/12/2026 (invoice.md §10): Invoice è una tendina con la freccia a destra; il clic apre e chiude le sue voci e
+    // non cambia pagina. Le pagine si aprono dalle voci.
+    const invoice = "document.querySelector('[data-visita=nav-fatturazione]')";
+    const primaDiInvoice = await hashOra();
+    assert.equal(await valuta(invoice + ".tagName + ' ' + " + invoice + ".getAttribute('aria-expanded') + ' ' + !!" + invoice + ".querySelector('.freccia-gruppo svg')"), 'BUTTON false true', 'Invoice è un pulsante chiuso con la freccia');
+    await premi('[data-visita=nav-fatturazione]', 800);
+    assert.equal(await hashOra(), primaDiInvoice, 'il clic su Invoice non apre pagine');
+    assert.equal(await valuta(invoice + ".getAttribute('aria-expanded')"), 'true');
+    assert.equal(await valuta("getComputedStyle(" + invoice + ".querySelector('.freccia-gruppo')).transform !== 'none'"), true, 'la freccia girata in su');
+    assert.equal(await valuta("document.querySelectorAll('#voci .voce-sotto.attiva').length + ' ' + " + invoice + ".classList.contains('attiva')"), '0 false', 'niente acceso nel gruppo: la pagina è fuori');
+    // 03/12/2026: la prima voce è Fatture; Invoice terza (Casa non conta), Fiscalità quarta, Banche sopra le Spese.
     assert.deepEqual(await sottoMenu(), ['Fatture', 'Vendite', 'Acquisti', 'Preventivi', 'Parcelle pro-forma', 'Clienti e fornitori', 'Prodotti e servizi', 'Impostazioni']);
+    await premi('[data-visita=nav-fatturazione]', 800);
+    assert.deepEqual(await sottoMenu(), [], 'il secondo clic richiude');
+    assert.equal(await valuta(invoice + ".getAttribute('aria-expanded')"), 'false');
+    assert.equal(await hashOra(), primaDiInvoice);
+    await premi('[data-visita=nav-fatturazione]', 800);
+    await premi('[data-visita=nav-invoice-fatture]', 1500);
+    assert.equal(await hashOra(), '#fatturazione', 'Fatture apre Da fatturare');
     assert.equal(await valuta("document.querySelector('#voci .voce-sotto.attiva').dataset.nome"), 'Fatture');
+    assert.equal(await valuta(invoice + ".classList.contains('attiva')"), false, 'col gruppo aperto si accende la voce, non Invoice');
+    // Richiuso su una sua pagina, si accende Invoice (la pagina è nascosta lì dentro).
+    await premi('[data-visita=nav-fatturazione]', 800);
+    assert.deepEqual(await sottoMenu(), []);
+    assert.equal(await valuta(invoice + ".classList.contains('attiva')"), true, 'chiuso su Fatture, Invoice accesa');
+    assert.equal(await hashOra(), '#fatturazione', 'richiudere non cambia pagina');
+    await premi('[data-visita=nav-fatturazione]', 800);
     voci = await vociMenu();
     assert.deepEqual(voci.slice(0, 5), ['Casa', 'Commesse', 'Progetti', 'Invoice', 'Fiscalità'], "l'ordine del menu: " + voci.join(', '));
     assert.equal(voci.indexOf('Spese'), voci.indexOf('Banche') + 1, 'Banche sopra le Spese: ' + voci.join(', '));
@@ -176,7 +197,25 @@ async function main() {
     assert.equal(await valuta("document.querySelector('#voci .voce-sotto.attiva').dataset.nome"), 'Clienti e fornitori');
     await premi('[data-visita=nav-invoice-servizi]', 1500);
     assert.equal(await titolo(), 'Prodotti e servizi', 'il nome nuovo della pagina');
-    passo('menu: Invoice al posto di Fatturazione, Clienti, Preventivi e Prodotti e servizi; il clic apre Da fatturare con Fatture accesa nel sottomenu di 8 voci; Casa, Commesse, Progetti, Invoice, Fiscalità; Banche sopra le Spese; le pagine di prima ci restano');
+    // Su un'altra pagina la tendina si richiude da sola.
+    await premi('[data-visita=nav-commesse]', 1500);
+    assert.equal(await hashOra(), '#commesse');
+    assert.deepEqual(await sottoMenu(), [], 'fuori da Invoice la tendina si richiude');
+    // Col menu richiuso a icone le voci di Invoice si aprono accanto, come un menu; la voce scelta apre la pagina.
+    await premi('#richiudi', 800);
+    await premi('[data-visita=nav-fatturazione]', 800);
+    assert.equal(await hashOra(), '#commesse', 'a icone il clic su Invoice non apre pagine');
+    const accanto = await valuta("(() => { const m = document.querySelector('.menu'); const r = m.getBoundingClientRect(), v = " + invoice + ".getBoundingClientRect(); return [...m.querySelectorAll('button')].map(b => b.textContent).join(', ') + ' | ' + (r.left >= v.right) ; })()");
+    assert.equal(accanto, 'Fatture, Vendite, Acquisti, Preventivi, Parcelle pro-forma, Clienti e fornitori, Prodotti e servizi, Impostazioni | true', 'le voci accanto alla voce');
+    await foto('menu-icone');
+    await valuta("[...document.querySelectorAll('.menu button')].find(b => b.textContent === 'Acquisti').click(); true");
+    await aspetta(1500);
+    assert.equal(await hashOra(), '#invoice/acquisti', 'Acquisti dal menu accanto');
+    assert.equal(await valuta(invoice + ".classList.contains('attiva')"), true, 'a icone si accende Invoice');
+    await premi('#richiudi', 800);
+    assert.deepEqual((await sottoMenu()).length, 8, 'riaperto il menu, la tendina di Invoice è aperta su Acquisti');
+    assert.equal(await valuta("document.querySelector('#voci .voce-sotto.attiva').dataset.nome"), 'Acquisti');
+    passo('menu: Invoice al posto di Fatturazione, Clienti, Preventivi e Prodotti e servizi; Invoice è una tendina con la freccia (apre e chiude le 8 voci, non cambia pagina; richiusa su una sua pagina si accende lei); Fatture apre Da fatturare; fuori da Invoice si richiude; a icone le voci si aprono accanto; Casa, Commesse, Progetti, Invoice, Fiscalità; Banche sopra le Spese');
 
     // ------------------------------------------------------------- 2. Vendite: riepilogo, elenco, filtri
     await premi('[data-visita=nav-invoice-vendite]', 1500);
@@ -397,10 +436,11 @@ async function main() {
     await entra('marco@esempio.it');
     voci = await vociMenu();
     assert.ok(voci.indexOf('Invoice') > 0, 'Marco vede Invoice: ' + voci.join(', '));
+    const primaMarco = await hashOra();
     await premi('[data-visita=nav-fatturazione]', 1500);
     const sottoMarco = await sottoMenu();
     assert.ok(sottoMarco.indexOf('Vendite') < 0 && sottoMarco.indexOf('Impostazioni') < 0 && sottoMarco.indexOf('Prodotti e servizi') >= 0, 'il sottomenu di Marco: ' + sottoMarco.join(', '));
-    assert.equal(await hashOra(), (await valuta("document.querySelector('#voci .voce-sotto').getAttribute('href')")), 'senza fatture Invoice apre la prima voce che vede');
+    assert.equal(await hashOra(), primaMarco, 'anche per Marco Invoice apre solo la tendina');
     await vai('#invoice/vendite');
     assert.match(await valuta("document.querySelector('#principale').innerText"), /Non hai il permesso/);
     assert.equal((await server('invoice?parte=vendite')).permesso, false, 'il server dice no');

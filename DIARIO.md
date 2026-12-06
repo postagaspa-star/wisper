@@ -11,6 +11,7 @@ mai dati veri di clienti.
 
 | Data | Versione | In breve |
 |------|----------|----------|
+| 06/12/2026 | 1.8.3 | [Invoice nel menu è una tendina: la freccia a destra, il clic apre solo le sue voci](#v1-8-3) |
 | 05/12/2026 | 1.8.2 | [Il cliente si sceglie una volta per rapportino; fra i progetti solo l'ultimo, gli altri con la ricerca](#v1-8-2) |
 | 03/12/2026 | 1.8.1 | [Righe dettaglio con tre righe pronte, il conto di nuovo a destra, Fatture dentro Invoice, il menu riordinato](#v1-8-1) |
 | 02/12/2026 | 1.8.0, server 0.18.0 | [Invoice: le righe dei servizi nel rapportino, vendite e acquisti col riepilogo, le notifiche SdI, gli acquisti dalla PEC](#v1-8-0) |
@@ -61,6 +62,60 @@ mai dati veri di clienti.
 | 26/09–14/10/2026 | 0.1 | [Un rapportino confermato non si perde più](#coda) |
 | 7–9/08/2026 | 0.1.0 | [Hackathon NGN Hacks: la versione a voce, senza mani](#v0-1-0) |
 | marzo–giugno 2026 | prima del repository | [Le prime versioni](#prima) |
+
+---
+
+<a id="v1-8-3"></a>
+## 6 dicembre 2026 · 1.8.3 · Invoice nel menu è una tendina: la freccia a destra, il clic apre solo le sue voci
+
+**Perché.** Andrea: "le voci sul menù laterale che hanno più voci sotto di loro (per ora credo ci sia solo Invoice, ma
+in futuro credo che questo cambierà) devono avere una freccetta a destra, che deve fare come da menù di tendina;
+inoltre quando clicchi questa voce (es. Invoice) non si deve aprire subito una pagina, ma si deve aprire solamente il
+menù e solo una volta cliccata la voce specifica (es. Fatture, Preventivi, Impostazioni) si apre quella pagina".
+
+**Cosa cambia.**
+
+- **La freccia.** Invoice ha a destra una freccia: in giù col gruppo chiuso, in su col gruppo aperto. Il clic (sul
+  telefono il tocco) apre e chiude le sue voci e basta: la pagina resta quella di prima, e sul telefono il menu resta
+  aperto. Le pagine si aprono solo dalle voci: Fatture, Vendite, Acquisti, Preventivi, Parcelle pro-forma, Clienti e
+  fornitori, Prodotti e servizi, Impostazioni. Fino alla 1.8.2 il clic su Invoice apriva Fatture (la richiesta del
+  03/12): adesso Fatture si sceglie dal gruppo.
+- **Quando si apre da solo.** Su una pagina di Invoice (dalle sue voci, dalla Casa, dalla ricerca) il gruppo è aperto;
+  andando su una pagina fuori da Invoice si richiude, come una tendina quando si sceglie altro. Questa è una scelta mia:
+  la richiesta diceva solo come si apre.
+- **Quale voce è accesa.** Col gruppo aperto si accende la voce della pagina (per esempio Fatture). Richiudendo il
+  gruppo mentre si è su una sua pagina si accende Invoice, perché la pagina è nascosta lì dentro.
+- **Il menu richiuso a icone** sul computer (Ctrl+B): lì il gruppo non ci sta, quindi il clic sull'icona di Invoice
+  apre le sue voci accanto al menu, con la spunta su quella della pagina aperta.
+- **La visita guidata** del computer chiede prima il clic su Invoice, poi quello su Fatture (un passo in più).
+- **Corretto nella visita guidata** (c'era dalla 1.8.1): col gruppo Invoice aperto, su uno schermo alto 800 punti, il
+  passo "I rapportini" indicava la voce Rapportini nascosta sotto il riquadro in basso del menu e il clic finiva su
+  un'altra cosa; la visita restava ferma lì. Adesso la voce indicata viene portata in vista.
+- Il disegno serve per qualunque voce con delle voci sotto: oggi c'è solo Invoice. Il server non cambia (resta 0.18.0).
+
+**Dove guardare.** Il menu laterale: Invoice con la freccia; il menu richiuso a icone (Ctrl+B) e un clic su Invoice.
+
+![Il computer: Invoice chiuso, con la freccia in giù](docs/diario/2026-12-06-menu-tendina-chiusa.png)
+![Il computer: il clic su Invoice apre le sue voci e la pagina resta la Casa](docs/diario/2026-12-06-menu-tendina-aperta.png)
+![Il computer: su Fatture è accesa la voce Fatture](docs/diario/2026-12-06-menu-tendina-fatture.png)
+![Il computer col menu a icone: le voci di Invoice accanto al menu](docs/diario/2026-12-06-menu-tendina-icone.png)
+![Il computer in tema scuro](docs/diario/2026-12-06-menu-tendina-aperta-scuro.png)
+![Il telefono: Invoice chiuso, con la freccia in giù](docs/diario/2026-12-06-telefono-menu-chiuso.png)
+![Il telefono: il tocco su Invoice apre le sue voci, il menu resta aperto sulla Casa](docs/diario/2026-12-06-telefono-menu-aperto.png)
+![Il telefono: su Fatture è accesa la voce Fatture](docs/diario/2026-12-06-telefono-menu-fatture.png)
+![Il telefono: richiuso il gruppo su Fatture si accende Invoice](docs/diario/2026-12-06-telefono-menu-chiuso-su-fatture.png)
+![Il telefono in tema scuro](docs/diario/2026-12-06-telefono-menu-aperto-scuro.png)
+
+**Provato.** Prove: server 766, computer 438, telefono 563 (una nuova: quando si accende Invoice, col gruppo aperto e
+chiuso, dentro e fuori dalle sue pagine), script 93, portale 22. I tredici giri cliccati del computer: quello di Invoice
+apre e richiude la tendina senza cambiare pagina, apre Fatture dal gruppo, richiude il gruppo su Fatture (si accende
+Invoice), va su Commesse (si richiude da solo), usa il menu a icone (le voci accanto, Acquisti apre la sua pagina) e
+rifà tutto col collaboratore. La visita guidata del computer intera, per Manuel (19 passi) e per Marco (10). Il
+telefono sull'emulatore contro un server di prova: Invoice chiuso, aperto sulla Casa senza cambiare pagina, Fatture
+accesa, richiuso su Fatture, richiuso da solo su Commesse, tema scuro. Non provati: un telefono vero.
+
+**Versione:** [v1.8.3](https://github.com/postagaspa-star/wisper/releases/tag/v1.8.3) (telefono codice 31, computer 1.8.3).
+Il server resta 0.18.0. Accordo: [docs/gestionale/invoice.md](docs/gestionale/invoice.md) §10.
 
 ---
 

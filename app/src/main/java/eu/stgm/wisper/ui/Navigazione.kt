@@ -42,11 +42,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -135,7 +137,11 @@ enum class Sezione(val nome: String, val fondo: Long, val tratto: Long, disegno:
  *
  * 03/12/2026 (Andrea: "dentro ad Invoice ci deve essere anche la voce Fatture, che è quella che si apre di default
  * appena clicchi su Invoice"): Fatture è la prima voce e apre la pagina delle fatture (Da fatturare, Fatture,
- * Ricevute…), la prima pagina di Invoice; un tocco su Invoice apre quella e nel gruppo si accende Fatture.
+ * Ricevute…), la prima pagina di Invoice.
+ *
+ * 06/12/2026 (Andrea: "le voci sul menù laterale che hanno più voci sotto di loro [...] devono avere una freccetta a
+ * destra, che deve fare come da menù di tendina; [...] quando clicchi questa voce non si deve aprire subito una pagina,
+ * ma si deve aprire solamente il menù"; invoice.md §10): un tocco su Invoice apre e chiude il gruppo e basta.
  */
 enum class VoceInvoice(val nome: String, val sezione: Sezione, val rotta: String?) {
     FATTURE("Fatture", Sezione.FATTURAZIONE, null),
@@ -171,6 +177,12 @@ enum class VoceInvoice(val nome: String, val sezione: Sezione, val rotta: String
 
         /** Il gruppo resta aperto mentre si sta in una delle sue pagine. */
         fun dentro(s: Sezione): Boolean = s == Sezione.FATTURAZIONE || s in NEL_GRUPPO
+
+        /**
+         * 06/12/2026: Invoice si accende quando la pagina aperta è sua e non si vede la voce del gruppo che la accende:
+         * col gruppo chiuso (la pagina è nascosta lì dentro) o senza una voce sua ([accesa] null: Fatture vuole i soldi).
+         */
+        fun invoiceAccesa(attiva: Sezione, accesa: VoceInvoice?, aperto: Boolean): Boolean = dentro(attiva) && (accesa == null || !aperto)
 
         /**
          * La voce del gruppo della pagina aperta, dalla sezione e dalla prima pagina della sua pila (null = fuori dal
@@ -503,7 +515,8 @@ fun CassettoMenu(
     onInvoice: (VoceInvoice) -> Unit = {},
 ) {
     val c = W.colori
-    // Il gruppo è aperto mentre si sta in una delle sue pagine; un tocco su Invoice lo apre (e apre la pagina).
+    // Il gruppo è aperto mentre si sta in una delle sue pagine e chiuso fuori; 06/12/2026: un tocco su Invoice lo apre e
+    // lo chiude, senza aprire pagine (il cassetto resta aperto).
     var gruppoAperto by androidx.compose.runtime.saveable.rememberSaveable(attiva) { androidx.compose.runtime.mutableStateOf(VoceInvoice.dentro(attiva)) }
     val conGruppo = vociInvoice.isNotEmpty()
     // Le voci del menu principale: Preventivi, Clienti e Prodotti e servizi stanno nel gruppo; Invoice c'è se se ne vede
@@ -537,13 +550,19 @@ fun CassettoMenu(
             principali.forEach { s ->
                 if (s == Sezione.AMMINISTRAZIONE) Box(Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, top = 6.dp, bottom = 6.dp).height(1.dp).background(c.riga))
                 if (s == Sezione.FATTURAZIONE && conGruppo) {
-                    // Invoice: la pagina delle fatture (se si vede) e il gruppo aperto; senza fatture la prima voce che si vede.
-                    VoceCassetto(s, attiva == s && accesaNelGruppo == null, numeri[s] ?: 0, s.nome, Modifier.bersaglio("menu-invoice")) {
-                        gruppoAperto = true
-                        if (s in voci) onVoce(s) else onInvoice(vociInvoice.first())
-                    }
-                    if (gruppoAperto || VoceInvoice.dentro(attiva)) Column(Modifier.padding(start = 48.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        vociInvoice.forEach { v -> VoceGruppo(v.nome, v == accesaNelGruppo, Modifier.bersaglio("menu-invoice-" + v.name.lowercase())) { onInvoice(v) } }
+                    // 06/12/2026 (invoice.md §10): Invoice è una tendina con la freccia a destra; le pagine si aprono dalle voci.
+                    VoceCassetto(
+                        s, VoceInvoice.invoiceAccesa(attiva, accesaNelGruppo, gruppoAperto), numeri[s] ?: 0, s.nome,
+                        Modifier.bersaglio("menu-invoice"), aperto = gruppoAperto,
+                    ) { gruppoAperto = !gruppoAperto }
+                    androidx.compose.animation.AnimatedVisibility(
+                        gruppoAperto,
+                        enter = androidx.compose.animation.expandVertically() + androidx.compose.animation.fadeIn(),
+                        exit = androidx.compose.animation.shrinkVertically() + androidx.compose.animation.fadeOut(),
+                    ) {
+                        Column(Modifier.padding(start = 48.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            vociInvoice.forEach { v -> VoceGruppo(v.nome, v == accesaNelGruppo, Modifier.bersaglio("menu-invoice-" + v.name.lowercase())) { onInvoice(v) } }
+                        }
                     }
                 } else {
                     VoceCassetto(s, s == attiva, numeri[s] ?: 0, if (s == Sezione.COLLABORATORI && esterno.isNotBlank()) "La tua scheda" else s.nome) { onVoce(s) }
@@ -610,8 +629,12 @@ private fun VoceGruppo(nome: String, attiva: Boolean, modifier: Modifier = Modif
     }
 }
 
+/**
+ * Una voce del menu. [aperto] non null = la voce di un gruppo (Invoice): la freccia a destra, giù chiusa e su aperta,
+ * come una tendina (06/12/2026).
+ */
 @Composable
-private fun VoceCassetto(s: Sezione, attiva: Boolean, numero: Int, nome: String = s.nome, modifier: Modifier = Modifier, onClick: () -> Unit) {
+private fun VoceCassetto(s: Sezione, attiva: Boolean, numero: Int, nome: String = s.nome, modifier: Modifier = Modifier, aperto: Boolean? = null, onClick: () -> Unit) {
     val c = W.colori
     // Nel tema scuro il fondo è il tratto al 30% sulla scheda e il tratto si schiarisce (fai.md §3).
     val tratto = androidx.compose.ui.graphics.Color(s.tratto)
@@ -621,7 +644,10 @@ private fun VoceCassetto(s: Sezione, attiva: Boolean, numero: Int, nome: String 
         modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(16.dp))
             .background(if (attiva) c.gialloTenue else androidx.compose.ui.graphics.Color.Transparent)
             .clickable(onClick = onClick)
-            .semantics { role = Role.Tab; selected = attiva }
+            .semantics {
+                if (aperto == null) { role = Role.Tab; selected = attiva }
+                else { role = Role.Button; stateDescription = if (aperto) "Aperto" else "Chiuso" }
+            }
             .padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -652,6 +678,13 @@ private fun VoceCassetto(s: Sezione, attiva: Boolean, numero: Int, nome: String 
                     },
                 contentAlignment = Alignment.Center,
             ) { Text(if (numero > 99) "99+" else "$numero", style = Testi.piccolo.copy(fontWeight = FontWeight.ExtraBold), color = c.foglio) }
+        }
+        if (aperto != null) {
+            val giro by androidx.compose.animation.core.animateFloatAsState(if (aperto) 180f else 0f, tween(200), label = "freccia")
+            Icon(
+                Icone.giu, null, tint = if (aperto) c.testo else c.tenue,
+                modifier = Modifier.size(22.dp).graphicsLayer { rotationZ = giro },
+            )
         }
     }
 }

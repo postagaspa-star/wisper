@@ -187,7 +187,8 @@ anticipazioni come oggi; righe a importo zero mai.
   servizi (`#servizi`), Impostazioni (`#invoice/impostazioni`). Le voci `preventivi`, `clienti`, `servizi` escono dal
   menu principale. Il colore di Invoice è quello di Fatturazione; le voci del sottomenu non hanno colore proprio.
 - **Telefono** (`ui/Navigazione.kt`): uguale nel menu laterale; un tocco su Invoice apre la pagina delle fatture e
-  apre il gruppo; il gruppo resta aperto mentre si sta in una delle sue pagine.
+  apre il gruppo; il gruppo resta aperto mentre si sta in una delle sue pagine. Dalla 1.8.3 Invoice apre solo il
+  gruppo, su tutti e due (§10).
 - **Chi vede cosa**: ogni voce del sottomenu segue il suo permesso di oggi (Vendite, Acquisti, Parcelle pro-forma e
   Impostazioni: fatturazione; Preventivi: preventivi; Clienti e fornitori: clienti; Prodotti e servizi: come oggi
   `VEDE_CON`). Invoice compare se se ne vede almeno una; senza fatturazione un tocco su Invoice apre la prima che si
@@ -368,7 +369,8 @@ destra, dato che non ti ho detto di spostarlo".
   Portale clienti, Collaboratori, Integrazioni, Impostazioni. Sul computer è l'ordine di `VOCI_MENU`, sul telefono
   quello di `Sezione`.
 - **Fatture** è la prima voce del gruppo Invoice: la pagina di sempre della fatturazione (`#fatturazione`: Da
-  fatturare, Fatture, Ricevute, Scadenze di pagamento, Riepilogo), quella che si apre col clic su Invoice; quando la
+  fatturare, Fatture, Ricevute, Scadenze di pagamento, Riepilogo), quella che si apriva col clic su Invoice (fino alla
+  1.8.2: §10); quando la
   pagina è una di queste, Fatture è accesa. Si vede col permesso delle fatture e i soldi, come Vendite.
 - **Righe dettaglio**: si chiama così la sezione (il nome della foto).
 - **Tre righe pronte**: un lavoro che si può cambiare ha sempre almeno tre righe; le righe solite del cliente
@@ -385,6 +387,33 @@ destra, dato che non ti ho detto di spostarlo".
   dalla testata col nome che prende il resto, colonne laterali più strette sotto i 1600 e i 1400 px, Attività via
   sotto i 1600 px e il Tot. IC della riga via sotto i 1300 px (restano il Tot. IC del lavoro sotto la tabella e "Con
   l'IVA delle righe" nel conto). Sul telefono il conto resta in fondo alla pagina del lavoro.
+
+## §10. Invoice come tendina (06/12/2026, 1.8.3)
+
+Andrea: "le voci sul menù laterale che hanno più voci sotto di loro (per ora credo ci sia solo Invoice, ma in futuro
+credo che questo cambierà) devono avere una freccetta a destra, che deve fare come da menù di tendina; inoltre quando
+clicchi questa voce (es. Invoice) non si deve aprire subito una pagina, ma si deve aprire solamente il menù e solo una
+volta cliccata la voce specifica (es. Fatture, Preventivi, Impostazioni) si apre quella pagina".
+
+- **La voce con le voci sotto** ha a destra una freccia: giù col gruppo chiuso, su col gruppo aperto. Il clic (sul
+  telefono il tocco) apre e chiude il gruppo e **non apre pagine**: le pagine si aprono solo dalle voci del gruppo
+  (Fatture, Vendite, …). Questo vale anche per chi vede Invoice senza le fatture: prima un clic apriva la prima voce che
+  si vedeva, adesso apre il gruppo. Sul telefono il cassetto resta aperto dopo il tocco su Invoice.
+- **Quando si apre da solo**: aprendo una pagina di Invoice (dal gruppo, dalla Casa, dalla ricerca, da un
+  collegamento) il gruppo è aperto; aprendo una pagina fuori da Invoice si richiude, come una tendina che si chiude
+  scegliendo altro. Decisione mia: Andrea ha detto solo come si apre.
+- **Quale voce è accesa**: col gruppo aperto si accende la voce della pagina (Fatture, Clienti e fornitori, …). Col
+  gruppo chiuso su una pagina di Invoice si accende Invoice, perché la pagina è nascosta lì dentro
+  (`VoceInvoice.invoiceAccesa` sul telefono, `disegnaLato` sul computer).
+- **Il menu richiuso a icone** (computer, Ctrl+B): il gruppo non ci sta. Il clic sull'icona di Invoice apre le sue voci
+  accanto, come un menu, con la spunta su quella della pagina aperta; scegliendone una si apre la pagina.
+- **Visita guidata** (computer): il passo "Invoice" chiede il clic su Invoice, il passo nuovo "Fatture" il clic su
+  Fatture.
+- Chi vede le fatture senza i soldi (solo con permessi fatti a mano) sul telefono apriva la pagina delle fatture col
+  tocco su Invoice; adesso, come sul computer, senza i soldi le fatture non sono nel gruppo.
+- **Altri gruppi**: oggi c'è solo Invoice. Sul computer la voce con le voci sotto è un pulsante `voce gruppo` e il
+  disegno serve per qualunque voce con `sotto`; sul telefono è `VoceCassetto` con `aperto`. Un gruppo nuovo dovrà avere
+  le sue voci in `regole.js` e in `Navigazione.kt` come `SOTTO_INVOICE` e `VoceInvoice`.
 
 ## Cosa resta fuori
 

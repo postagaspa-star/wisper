@@ -283,15 +283,29 @@
   /** Chiude il menu ⋯ se è aperto: true se c'era. */
   function chiudiMenu() { if (menuAperto) { menuAperto.remove(); menuAperto = null; return true; } return false; }
 
-  /** Il menu ⋯: voci { testo, fn, pericolo, scelta } o '-' per una riga. */
-  function apriMenu(ancora, voci) {
+  /**
+   * Il menu ⋯: voci { testo, fn, pericolo, scelta } o '-' per una riga. opz.accanto: a destra invece che sotto (accanto: un elemento = a destra del suo bordo, come il menu laterale)
+   * (06/12/2026: le voci di Invoice col menu laterale richiuso a icone).
+   * opz.allinea: le voci senza spunta restano in colonna con quella spuntata.
+   */
+  function apriMenu(ancora, voci, opz) {
     chiudiMenu();
     const m = h('div', { class: 'menu', role: 'menu' }, voci.filter(Boolean).map(v => v === '-' ? h('hr') :
       h('button', { type: 'button', role: 'menuitem', class: (v.pericolo ? 'pericolo' : '') + (v.scelta ? ' scelta' : ''), onclick: () => { chiudiMenu(); v.fn(); } },
-        v.scelta ? icona('spunta', 16, 2.8) : null, v.testo, v.modello ? h('span', { class: 'mod-nota' }, 'Mod. ' + v.modello) : null)));
+        // opz.allinea: le voci senza spunta hanno la spunta nascosta, così restano in colonna con quella spuntata.
+        v.scelta || (opz && opz.allinea) ? icona('spunta', 16, 2.8) : null, v.testo, v.modello ? h('span', { class: 'mod-nota' }, 'Mod. ' + v.modello) : null)));
     aggiungi(document.body, [m]);
     const r = ancora.getBoundingClientRect();
     const alto = m.offsetHeight;
+    if (opz && opz.accanto) {
+      m.style.top = Math.max(8, Math.min(r.top, window.innerHeight - alto - 8)) + 'px';
+      const bordo = opz.accanto.getBoundingClientRect ? Math.max(r.right, opz.accanto.getBoundingClientRect().right) : r.right;
+      m.style.left = (bordo + 8) + 'px';
+      menuAperto = m;
+      const primo = m.querySelector('button');
+      if (primo) primo.focus();
+      return;
+    }
     const sotto = r.bottom + 6 + alto < window.innerHeight;
     m.style.top = (sotto ? r.bottom + 6 : Math.max(8, r.top - alto - 6)) + 'px';
     m.style.left = Math.max(12, Math.min(r.left, window.innerWidth - m.offsetWidth - 12)) + 'px';
