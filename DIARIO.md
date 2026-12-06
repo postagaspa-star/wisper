@@ -114,8 +114,8 @@ rifà tutto col collaboratore. La visita guidata del computer intera, per Manuel
 telefono sull'emulatore contro un server di prova: Invoice chiuso, aperto sulla Casa senza cambiare pagina, Fatture
 accesa, richiuso su Fatture, richiuso da solo su Commesse, tema scuro. Non provati: un telefono vero.
 
-**Versione:** [v1.8.3](https://github.com/postagaspa-star/wisper/releases/tag/v1.8.3) (telefono codice 31, computer 1.8.3).
-Il server resta 0.18.0. Accordo: [docs/gestionale/invoice.md](docs/gestionale/invoice.md) §10.
+**Versione:** [v1.8.3](https://github.com/postagaspa-star/wisper/releases/tag/v1.8.3) (telefono codice 31, computer 1.8.3),
+pubblicata alle 17:48; il NAS la annuncia alle app dalle 17:50. Il server resta 0.18.0. Accordo: [docs/gestionale/invoice.md](docs/gestionale/invoice.md) §10.
 
 ---
 
