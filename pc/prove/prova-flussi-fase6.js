@@ -15,7 +15,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 const assert = require('node:assert/strict');
-const { portaDevtools, chiudiEdge, scriviInRiga } = require('./edge-prova.js');
+const { portaDevtools, chiudiEdge, scriviInRiga, menuIntero } = require('./edge-prova.js');
 
 const arg = process.argv.slice(2);
 const opz = (n, d) => { const i = arg.indexOf(n); return i >= 0 ? arg[i + 1] : d; };
@@ -146,7 +146,7 @@ async function main() {
 
     // ------------------------------------------------------------- 1. Marco chiede le ferie
     await entra('marco@esempio.it');
-    const menuMarco = await valuta("[...document.querySelectorAll('#voci .voce')].map(v => v.dataset.nome)");
+    const menuMarco = await valuta(menuIntero());
     assert.ok(menuMarco.indexOf('Persone') >= 0 && menuMarco.indexOf('Mezzi') >= 0 && menuMarco.indexOf('Collaboratori') < 0, 'menu di Marco: ' + menuMarco.join(', '));
     await vai('#persone');
     let testo = await testoPagina();
@@ -383,8 +383,10 @@ async function main() {
 
     // ------------------------------------------------------------- 8. Luca, esterno: vede solo il suo
     await entra('luca@esempio.it');
-    const menuLuca = await valuta("[...document.querySelectorAll('#voci .voce')].map(v => v.dataset.nome)");
-    assert.deepEqual(menuLuca, ['Casa', 'Commesse', 'Progetti', 'Rapportini', 'Calendario', 'Spese', 'Documenti', 'Ticket', 'La tua scheda'], 'il menu ridotto dell\'esterno');
+    const menuLuca = await valuta(menuIntero());
+    // 06/12/2026 (menu.md): il menu della mappa, con le sole voci dell'esterno.
+    assert.deepEqual(menuLuca, ['Dashboard', 'Fatturazione', 'Spese', 'Project management', 'Commesse', 'Progetti', 'Rapportini', 'Ticket', 'Calendario', 'Scadenze',
+      'Impostazioni', 'La tua scheda', 'Altro', 'Documenti'], 'il menu ridotto dell\'esterno');
     testo = await testoPagina();
     assert.match(testo, /Esterno · Impianti Veneti di Sartori Luca/, 'la pillola dell\'esterno');
     assert.match(testo, /Scrivi un rapportino/);

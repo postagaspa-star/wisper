@@ -15,7 +15,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 const assert = require('node:assert/strict');
-const { portaDevtools, chiudiEdge: chiudiEdgeCdp } = require('./edge-prova.js');
+const { portaDevtools, chiudiEdge: chiudiEdgeCdp, menuIntero } = require('./edge-prova.js');
 
 const C = require('../ui/conti.js');
 global.WisperConti = C;
@@ -352,8 +352,8 @@ async function main() {
 
     // ------------------------------------------------------------- 8. Collaboratore: niente Fatturazione né Banche
     await entra('marco@esempio.it');
-    const voci = await valuta("[...document.querySelectorAll('#voci .voce')].map(v => v.dataset.nome)");
-    // 30/11/2026: Fiscalità la vede chi vede Banche e i soldi, quindi nemmeno lei.
+    const voci = await valuta(menuIntero());
+    // 30/11/2026: Fiscalità la vede chi vede Banche e i soldi, quindi nemmeno lei (06/12: né la voce in Fatturazione).
     assert.ok(voci.indexOf('Fatture') < 0 && voci.indexOf('Banche') < 0 && voci.indexOf('Fiscalità') < 0, 'nel menu di Marco: ' + voci.join(', '));
     await vai('#fatturazione');
     assert.match(await testoPagina(), /Non hai il permesso/);

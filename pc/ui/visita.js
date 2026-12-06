@@ -19,19 +19,18 @@
   const FATTURA = ['fatturazione', 2];
   const TUTTI_I_PASSI = [
     { bersaglio: 'lato', titolo: 'Il menu', frase: 'Tutte le parti di Wisper sono qui. Ctrl+B lo richiude a icone.' },
-    { bersaglio: 'dashboard', titolo: 'La casa', frase: 'In giallo c\'è la cosa più importante di adesso: il pulsante la fa.', serve: ['dashboard', 1] },
+    { bersaglio: 'dashboard', titolo: 'La Dashboard', frase: 'In giallo c\'è la cosa più importante di adesso: il pulsante la fa.', serve: ['dashboard', 1] },
     { bersaglio: 'cosa-vuoi-fare', titolo: 'Cosa vuoi fare?', frase: 'Le cose di tutti i giorni sono qui: un clic, o la lettera sulla tastiera.', serve: ['dashboard', 1] },
-    // Fase 2: il calendario (da leggere). 1.8.0: Preventivi non è più una voce del menu, sta sotto Invoice (passo più sotto).
-    { bersaglio: 'nav-attivita', titolo: 'Calendario', frase: 'Le cose da fare oggi, gli appuntamenti e la settimana di tutti sono qui.', serve: ['attivita', 1] },
-    // Fase 3: Spese e trasferte (da leggere); i Rapportini più sotto.
-    { bersaglio: 'nav-spese', titolo: 'Spese', frase: 'Scontrini, trasferte e rimborsi da fare stanno qui.', serve: ['spese', 1] },
+    // Fase 2: il calendario (da leggere). 06/12/2026 (menu.md): Calendario è un gruppo, con dentro Scadenze.
+    { bersaglio: 'nav-calendario', titolo: 'Calendario', frase: 'Le cose da fare oggi, gli appuntamenti, le scadenze e la settimana di tutti sono qui.', serve: ['attivita', 1] },
     // 30/11/2026: Fiscalità si insegna qui, non con frasi fisse nelle sue pagine (la vede chi vede Banche e i soldi).
     { bersaglio: 'nav-fiscalita', titolo: 'Fiscalità', frase: 'Spese personali, pagamenti e tasse coi loro documenti, e la dichiarazione dei redditi anno per anno.', serve: ['banche', 1] },
     // Fase 4: il fine mese vive in Da fatturare; poi la bozza, che emette il programma delle fatture.
-    // 1.8.0 (invoice.md §2): Invoice al posto di Fatture; sotto ci sono vendite, acquisti, preventivi, clienti e servizi.
-    // 06/12/2026 (invoice.md §10): il clic su Invoice apre solo le sue voci; la pagina delle fatture è la voce Fatture.
-    { bersaglio: 'nav-fatturazione', titolo: 'Invoice', frase: 'Fatture, acquisti, preventivi, clienti e servizi stanno qui sotto. Fai clic su Invoice per vederli.', fai: true, serve: FATTURA },
-    { bersaglio: 'nav-invoice-fatture', titolo: 'Fatture', frase: 'Il fine mese è qui: quello che c\'è da fatturare, le fatture e le ricevute. Fai clic su Fatture.', fai: true, serve: FATTURA },
+    // 06/12/2026 (menu.md): il gruppo Fatturazione (era Invoice) apre solo le sue voci; la pagina delle fatture è Fatture.
+    { bersaglio: 'nav-fatturazione', titolo: 'Fatturazione', frase: 'Fatture, vendite, acquisti, preventivi e spese stanno qui sotto. Fai clic su Fatturazione per vederli.', fai: true, serve: FATTURA },
+    // Fase 3: Spese e trasferte (da leggere); dal 06/12/2026 nel gruppo Fatturazione (chi non fattura lo trova aperto).
+    { bersaglio: 'nav-spese', titolo: 'Spese', frase: 'Scontrini, trasferte e rimborsi da fare stanno qui.', serve: ['spese', 1] },
+    { bersaglio: 'nav-fatture', titolo: 'Fatture', frase: 'Il fine mese è qui: quello che c\'è da fatturare, le fatture e le ricevute. Fai clic su Fatture.', fai: true, serve: FATTURA },
     { bersaglio: 'da-fatturare', titolo: 'Da fatturare', frase: 'Qui vedi quanto c\'è di pronto: rapportini, spese e scadenze dei contratti.', serve: FATTURA },
     { bersaglio: 'prepara-riepilogo', titolo: 'Il riepilogo', frase: 'I rapportini di un mese sono una voce. Fai clic su Prepara riepilogo.', fai: true, serve: FATTURA },
     { bersaglio: 'invia-email', titolo: 'Invia', frase: 'Il PDF parte per email con un clic. È un esempio: non parte niente.', fai: true, serve: FATTURA },
@@ -129,7 +128,13 @@
   function segui() {
     if (!attiva) return;
     const p = PASSI[indice];
-    const t = bersaglioDi(p);
+    let t = bersaglioDi(p);
+    // 06/12/2026 (menu.md): una voce del menu chiusa in un gruppo (Rapportini in Project management): l'app apre il gruppo.
+    if (!t && p.bersaglio && p.bersaglio.indexOf('nav-') === 0 && el.buco.dataset.aperto !== String(indice)) {
+      el.buco.dataset.aperto = String(indice);
+      quando.mostra(p.bersaglio.slice(4));
+      t = bersaglioDi(p);
+    }
     // 06/12/2026: il bersaglio si porta in vista, una volta per passo. Col gruppo Invoice aperto, su uno schermo alto 800,
     // Rapportini finiva sotto il riquadro in basso del menu: il buco era lì ma il clic andava su "Tu" (c'era dalla 1.8.1).
     if (t && el.buco.dataset.portato !== String(indice)) {
@@ -212,7 +217,7 @@
 
   function inizia(callback) {
     if (attiva) return;
-    quando = Object.assign({ inizio: () => {}, fine: () => {}, puo: () => true }, callback || {});
+    quando = Object.assign({ inizio: () => {}, fine: () => {}, puo: () => true, mostra: () => {} }, callback || {});
     PASSI = TUTTI_I_PASSI.filter(p => !p.serve || quando.puo(p.serve));
     attiva = true;
     indice = 0;

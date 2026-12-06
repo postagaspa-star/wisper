@@ -17,7 +17,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 const assert = require('node:assert/strict');
-const { portaDevtools, chiudiEdge: chiudiEdgeCdp } = require('./edge-prova.js');
+const { portaDevtools, chiudiEdge: chiudiEdgeCdp, menuIntero } = require('./edge-prova.js');
 
 const arg = process.argv.slice(2);
 const opz = (n, d) => { const i = arg.indexOf(n); return i >= 0 ? arg[i + 1] : d; };
@@ -104,7 +104,8 @@ async function main() {
     const testoPannello = sel => valuta(`(document.querySelector(${JSON.stringify(sel)}) || {}).innerText || ''`);
     const testoFinestra = () => valuta("([...document.querySelectorAll('.velo .finestra')].pop() || {}).innerText || ''");
     const testoAvvisi = () => valuta("document.querySelector('#avvisi').innerText");
-    const menu = () => valuta("[...document.querySelectorAll('#voci .voce')].map(v => v.dataset.nome + (v.querySelector('.num-v') ? ' ' + v.querySelector('.num-v').textContent : ''))");
+    // 06/12/2026 (menu.md): coi gruppi a tendina si aprono tutti per leggere il menu.
+    const menu = () => valuta(menuIntero(true));
     // Un solo pulsante giallo visibile per schermata (pagina + pannello, oppure la finestra in cima).
     const unGiallo = async nome => {
       const k = await valuta(`(() => {
@@ -138,8 +139,10 @@ async function main() {
     await entra('manuel@esempio.it');
     const vociManuel = await menu();
     const nomi = vociManuel.map(v => v.replace(/ \d+$/, ''));
+    // 06/12/2026 (menu.md): WhatsApp e Portale clienti sono in fondo, in Altro; Collaboratori in Impostazioni dopo Mezzi.
     const iM = nomi.indexOf('Mezzi');
-    assert.deepEqual(nomi.slice(iM, iM + 4), ['Mezzi', 'WhatsApp', 'Portale clienti', 'Collaboratori'], 'l\'ordine del menu: ' + nomi.join(', '));
+    assert.deepEqual(nomi.slice(iM, iM + 2), ['Mezzi', 'Collaboratori'], 'l\'ordine del menu: ' + nomi.join(', '));
+    assert.deepEqual(nomi.slice(-2), ['WhatsApp', 'Portale clienti'], 'l\'ordine del menu: ' + nomi.join(', '));
     const campanella = await valuta("(() => { const b = document.getElementById('campanella'); return b && !b.classList.contains('nascosto') ? b.innerText : null; })()");
     assert.ok(campanella && /Notifiche/.test(campanella), 'la campanella in fondo al menu');
     const dash = await server('dashboard');

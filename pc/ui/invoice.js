@@ -33,7 +33,7 @@
     }
 
     function testata(titolo, destra) {
-      return h('div', { class: 'testata alta' }, h('div', { class: 'titoli' }, h('span', { class: 'dove' }, 'Invoice'), h('h1', null, titolo)),
+      return h('div', { class: 'testata alta' }, h('div', { class: 'titoli' }, h('span', { class: 'dove' }, 'Fatturazione'), h('h1', null, titolo)),
         destra ? h('div', { class: 'azioni-testa' }, destra) : null);
     }
 

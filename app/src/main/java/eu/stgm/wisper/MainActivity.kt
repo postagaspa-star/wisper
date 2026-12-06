@@ -562,10 +562,23 @@ private fun Wisper(archivio: Archivio, attivita: ComponentActivity) {
             },
         )
 
-        /** 1.8.0: una voce del gruppo Invoice (la sua pagina, o la prima pagina di Clienti e di Prodotti e servizi). */
-        fun apriVoceInvoice(v: eu.stgm.wisper.ui.VoceInvoice) {
+        /**
+         * 06/12/2026 (menu.md): una voce del menu della mappa: la sua pagina da sola nella pila della sua sezione (Vendite, una
+         * Work in Progress), o la prima pagina della sezione; Fiscalità e Banche sulla parte della voce (le due Banche).
+         */
+        fun apriVoceMenu(v: eu.stgm.wisper.ui.VoceMappa) {
+            val s = v.sezione ?: return
+            v.parteFiscalita?.let { eu.stgm.wisper.ui.RicordoFiscalita.parte = it }
+            v.segmentoBanche?.let { eu.stgm.wisper.ui.RicordoBanche.segmento = it }
             val rotta = v.rottaPer(permessi)
-            if (rotta != null) nav.apriIn(v.sezione, rotta) else nav.sezione(v.sezione)
+            if (rotta != null) nav.apriIn(s, rotta) else nav.sezione(s)
+        }
+
+        // 06/12/2026: ogni volta che il menu si è richiuso del tutto i suoi gruppi tornano come dice la pagina (CassettoMenu).
+        var giroMenu by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+        LaunchedEffect(cassetto) {
+            androidx.compose.runtime.snapshotFlow { cassetto.currentValue == DrawerValue.Closed && !cassetto.isAnimationRunning }
+                .collect { chiuso -> if (chiuso) giroMenu++ }
         }
 
         // Da un promemoria: la voce Attività, sull'attività.
@@ -629,7 +642,8 @@ private fun Wisper(archivio: Archivio, attivita: ComponentActivity) {
 
         // Indietro: prima la pila della voce, poi si torna alla Dashboard; dalla Dashboard esce dall'app.
         BackHandler(enabled = pagina == "sezioni" && (pila(sezione).isNotEmpty() || sezione != casa())) {
-            // 1.8.0: una voce del gruppo Invoice è una pagina del menu: Indietro torna alla casa, come dalle altre voci.
+            // 1.8.0: una voce del menu con la sua rotta (Vendite, una Work in Progress) è una pagina del menu: Indietro torna
+            // alla casa, come dalle altre voci.
             if (pila(sezione).isNotEmpty() && !paginaDelMenu(pila(sezione))) nav.indietro() else aCasa()
         }
 
@@ -682,10 +696,9 @@ private fun Wisper(archivio: Archivio, attivita: ComponentActivity) {
                                         CassettoMenu(
                                             utente = sessione.utente,
                                             voci = voci,
-                                            attiva = sezioneDiRotta(cima, sezione),
-                                            vociInvoice = eu.stgm.wisper.ui.VoceInvoice.visibili(voci, permessi, sessione.esterno),
-                                            invoiceAttiva = eu.stgm.wisper.ui.VoceInvoice.attiva(sezione, pila(sezione).firstOrNull()),
-                                            onInvoice = { v -> scope.launch { cassetto.close() }; apriVoceInvoice(v) },
+                                            // 06/12/2026 (menu.md): la voce della pagina aperta; Fiscalità e Banche dicono anche la parte in vista.
+                                            attiva = eu.stgm.wisper.ui.MenuMappa.attiva(sezione, pila(sezione), eu.stgm.wisper.ui.RicordoFiscalita.parte, eu.stgm.wisper.ui.RicordoBanche.segmento),
+                                            giro = giroMenu,
                                             // Fase 8 (§8.6): con un server della fase 8 i numerini li conta lui, con una regola sola.
                                             numeri = dashboardLetta?.numerini?.let { n -> Sezione.entries.associateWith { s -> n[s.modulo] ?: 0 } } ?: mapOf(
                                                 Sezione.FATTURAZIONE to if (permessi.costi) (dashboardLetta?.fase4?.clientiDaFatturare ?: daFatturare) else 0,
@@ -712,7 +725,7 @@ private fun Wisper(archivio: Archivio, attivita: ComponentActivity) {
                                                     "Collegato · letto alle " + aggiornamento.ultimo!!.format(DateTimeFormatter.ofPattern("H:mm"))
                                                 else -> "Server non raggiunto"
                                             },
-                                            onVoce = { s -> scope.launch { cassetto.close() }; nav.sezione(s) },
+                                            onVoce = { v -> scope.launch { cassetto.close() }; apriVoceMenu(v) },
                                             onRiprova = { dati.aggiorna() },
                                             onEsci = { scope.launch { cassetto.close() }; foglioTu = "esci" },
                                             onChiudi = { scope.launch { cassetto.close() } },
@@ -733,7 +746,7 @@ private fun Wisper(archivio: Archivio, attivita: ComponentActivity) {
                                         label = "sezione",
                                     ) { (s, rotta) ->
                                         val guscio = Guscio(
-                                            // 1.8.0: le pagine del gruppo Invoice aperte dal menu sono di primo livello (Menu, non indietro).
+                                            // 1.8.0: le pagine con la rotta aperte dal menu sono di primo livello (Menu, non indietro).
                                             primoLivello = rotta == null || paginaDelMenu(pila(s)),
                                             sezione = sezioneDiRotta(rotta, s),
                                             utente = sessione.utente,
@@ -909,6 +922,9 @@ private fun PaginaSezione(
             Sezione.INTEGRAZIONI -> eu.stgm.wisper.ui.SchermataIntegrazioni(dati, nav)
             Sezione.AMMINISTRAZIONE -> SchermataAmministrazione(dati, archivio, nav)
         }
+        // 06/12/2026 (menu.md): le voci della mappa che non ci sono ancora (una chiave sconosciuta torna indietro).
+        rotta.startsWith("wip/") -> if (eu.stgm.wisper.ui.MenuMappa.voce(rotta.removePrefix("wip/"))?.wip == true) eu.stgm.wisper.ui.PaginaWip()
+            else androidx.compose.runtime.LaunchedEffect(rotta) { nav.indietro() }
         // 1.8.0 (invoice.md §3, §6): Vendite, Acquisti, Preventivi, Parcelle pro-forma e le Impostazioni di Invoice.
         rotta == "invoice/impostazioni" -> eu.stgm.wisper.ui.SchermataImpostazioniInvoice(dati, nav)
         rotta.startsWith("invoice/") -> eu.stgm.wisper.rapportino.ParteInvoice.da(rotta.removePrefix("invoice/"))
@@ -1039,8 +1055,11 @@ private fun vociVere(s: eu.stgm.wisper.rapportino.Sessione): List<Sezione> =
         // Fiscalità non è un permesso: la vede chi vede Banche e i soldi, mai l'esterno.
         .filter { it != Sezione.FISCALITA || s.utente.ruolo != eu.stgm.wisper.rapportino.Ruoli.ESTERNO }
 
-/** 1.8.0: la pila è una sola pagina del gruppo Invoice, aperta dal menu: di primo livello (Menu; Indietro va alla casa). */
-private fun paginaDelMenu(pila: List<String>): Boolean = pila.size == 1 && pila[0].startsWith("invoice/")
+/**
+ * 1.8.0: la pila è una sola pagina aperta dal menu (Vendite, Acquisti...; dal 06/12/2026 anche una Work in Progress): di
+ * primo livello (Menu; Indietro va alla casa).
+ */
+private fun paginaDelMenu(pila: List<String>): Boolean = pila.size == 1 && (pila[0].startsWith("invoice/") || pila[0].startsWith("wip/"))
 
 /** Le voci del menu: quelle vere, piu' Amministrazione per il titolare quando e' spenta (con la sola pagina Funzioni). */
 private fun vociMenu(s: eu.stgm.wisper.rapportino.Sessione): List<Sezione> {

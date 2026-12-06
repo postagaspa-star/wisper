@@ -82,9 +82,9 @@ class Visita {
 
     val passi = listOf(
         // 09/11/2026 (fai.md §5): la casa nuova. La settimana è passata in cima ai Rapportini.
-        // 1.8.0: fatture, preventivi e clienti stanno sotto Invoice (dal 03/12/2026 Invoice è la terza voce, dopo i Progetti).
-        Passo("menu", "Il menu", "Commesse, progetti, Invoice con fatture, preventivi e clienti, rapportini e il resto: tocca Menu, o scorri dal bordo sinistro.", false, "dashboard"),
-        Passo("cosa-fare", "La casa", "Sulla scheda gialla c'è la cosa più importante di adesso.", false, "dashboard"),
+        // 06/12/2026 (menu.md): il menu della mappa di Manuel, a gruppi (Fatturazione era Invoice); la prima voce è la Dashboard.
+        Passo("menu", "Il menu", "Fatturazione, commesse e rapportini, fiscalità, impostazioni e il resto, in gruppi: tocca Menu, o scorri dal bordo sinistro.", false, "dashboard"),
+        Passo("cosa-fare", "La Dashboard", "Sulla scheda gialla c'è la cosa più importante di adesso.", false, "dashboard"),
         Passo("altre", "Da sistemare", "Le prossime cose da fare: il resto e i numeri sono in Vedi tutto.", false, "dashboard"),
         Passo("scrivi", "Cosa vuoi fare?", "Le cose che fai più spesso, a un tocco. Tocca Scrivi un rapportino.", true, "dashboard"),
         Passo("recente-0", "Per chi", "I clienti di questi giorni sono già qui. Tocca Elettrodinamica.", true, "rapportino"),
@@ -111,7 +111,7 @@ class Visita {
         // Fase 3, come i passi nuovi del computer (pc/ui/visita.js).
         Passo("nuova-spesa", "Spese", "Scontrini, trasferte e rimborsi stanno qui: una spesa comincia dalla foto dello scontrino.", false, "spese"),
         // Fase 4: Fatturazione e Banche e scadenze (fase4.md §13).
-        Passo("prepara-bozza", "Invoice", "Quello che è pronto da fatturare, per cliente: scegli le voci e prepara la bozza. Vendite, acquisti e preventivi sono sotto Invoice, nel menu.", false, "fatturazione"),
+        Passo("prepara-bozza", "Fatturazione", "Quello che è pronto da fatturare, per cliente: scegli le voci e prepara la bozza. Vendite, acquisti e preventivi sono sotto Fatturazione, nel menu.", false, "fatturazione"),
         Passo("scadenziario", "Banche", "Quando entrano ed escono i soldi: tocca una scadenza per segnare l'incasso, anche in parte.", false, "banche"),
         // Fiscalità (fiscalita.md): spese, tasse e dichiarazione hanno la loro sezione; si insegna qui, non con frasi
         // fisse nelle sue pagine. Prende il posto del passo "Spese ed entrate" di Banche (scadenziario.md).

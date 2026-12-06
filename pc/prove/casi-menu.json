@@ -1,0 +1,207 @@
+{
+  "nota": "Il menu laterale della mappa \"Funzionalità\" (06/12/2026, docs/gestionale/menu.md). Dalle voci che si vedono (moduli, dopo permessi e funzioni spente) al menu: ogni riga è una voce sola o un gruppo \"Nome › voce · voce\". Uguale in pc/ui/regole.js (menuLaterale) e nel telefono (ui/Navigazione.kt, MenuMappa).",
+  "casi": [
+    {
+      "nota": "il titolare vede tutto: l'albero intero della mappa, con Altro in fondo",
+      "moduli": [
+        "dashboard",
+        "clienti",
+        "commesse",
+        "progetti",
+        "preventivi",
+        "servizi",
+        "fatturazione",
+        "fiscalita",
+        "attivita",
+        "rapportini",
+        "banche",
+        "spese",
+        "persone",
+        "documenti",
+        "modelli",
+        "ticket",
+        "mezzi",
+        "comunicazioni",
+        "portale",
+        "collaboratori",
+        "integrazioni",
+        "amministrazione"
+      ],
+      "esterno": false,
+      "atteso": [
+        "Dashboard",
+        "Fatturazione › Fatture · Vendite · Acquisti · Preventivi · Parcelle pro-forma · Spese · Fiscalità",
+        "Project management › Commesse · Progetti · Prodotti e servizi · Rapportini",
+        "Ticket",
+        "Fiscalità › Spese personali · Pagamenti / tasse | F24 · Banche · Dichiarazione dei redditi",
+        "Calendario › Scadenze",
+        "Documenti › Partita IVA · Immobili",
+        "Previdenza",
+        "Impostazioni › Studio e utenti · Persone · Modelli · Mezzi · Collaboratori · Integrazioni · Banche",
+        "Altro › Clienti e fornitori · Impostazioni fatture · Documenti · WhatsApp · Portale clienti"
+      ]
+    },
+    {
+      "nota": "collaboratore: senza soldi né Fiscalità; Spese resta in Fatturazione, Documenti in Altro",
+      "moduli": [
+        "dashboard",
+        "commesse",
+        "progetti",
+        "servizi",
+        "attivita",
+        "rapportini",
+        "spese",
+        "documenti",
+        "modelli",
+        "ticket",
+        "mezzi"
+      ],
+      "esterno": false,
+      "atteso": [
+        "Dashboard",
+        "Fatturazione › Spese",
+        "Project management › Commesse · Progetti · Prodotti e servizi · Rapportini",
+        "Ticket",
+        "Calendario › Scadenze",
+        "Impostazioni › Modelli · Mezzi",
+        "Altro › Documenti"
+      ]
+    },
+    {
+      "nota": "esterno: Collaboratori è La tua scheda; niente Work in Progress",
+      "moduli": [
+        "dashboard",
+        "commesse",
+        "progetti",
+        "rapportini",
+        "attivita",
+        "spese",
+        "documenti",
+        "ticket",
+        "collaboratori"
+      ],
+      "esterno": true,
+      "atteso": [
+        "Dashboard",
+        "Fatturazione › Spese",
+        "Project management › Commesse · Progetti · Rapportini",
+        "Ticket",
+        "Calendario › Scadenze",
+        "Impostazioni › La tua scheda",
+        "Altro › Documenti"
+      ]
+    },
+    {
+      "nota": "chi non vede i soldi: in Fatturazione solo Preventivi e Spese, Clienti in Altro",
+      "moduli": [
+        "dashboard",
+        "clienti",
+        "commesse",
+        "progetti",
+        "preventivi",
+        "servizi",
+        "attivita",
+        "rapportini",
+        "spese"
+      ],
+      "esterno": false,
+      "atteso": [
+        "Dashboard",
+        "Fatturazione › Preventivi · Spese",
+        "Project management › Commesse · Progetti · Prodotti e servizi · Rapportini",
+        "Calendario › Scadenze",
+        "Altro › Clienti e fornitori"
+      ]
+    },
+    {
+      "nota": "Banche spenta: spariscono Fiscalità, Documenti (Partita IVA, Immobili), Previdenza e i conti in Impostazioni",
+      "moduli": [
+        "dashboard",
+        "clienti",
+        "commesse",
+        "progetti",
+        "preventivi",
+        "servizi",
+        "fatturazione",
+        "attivita",
+        "rapportini",
+        "spese",
+        "persone",
+        "documenti",
+        "modelli",
+        "ticket",
+        "mezzi",
+        "comunicazioni",
+        "portale",
+        "collaboratori",
+        "integrazioni",
+        "amministrazione"
+      ],
+      "esterno": false,
+      "atteso": [
+        "Dashboard",
+        "Fatturazione › Fatture · Vendite · Acquisti · Preventivi · Parcelle pro-forma · Spese · Fiscalità",
+        "Project management › Commesse · Progetti · Prodotti e servizi · Rapportini",
+        "Ticket",
+        "Calendario › Scadenze",
+        "Impostazioni › Studio e utenti · Persone · Modelli · Mezzi · Collaboratori · Integrazioni",
+        "Altro › Clienti e fornitori · Impostazioni fatture · Documenti · WhatsApp · Portale clienti"
+      ]
+    },
+    {
+      "nota": "Fatturazione spenta: restano Preventivi e Spese nel gruppo, sparisce Impostazioni fatture",
+      "moduli": [
+        "dashboard",
+        "clienti",
+        "commesse",
+        "progetti",
+        "preventivi",
+        "servizi",
+        "fiscalita",
+        "attivita",
+        "rapportini",
+        "banche",
+        "spese",
+        "persone",
+        "documenti",
+        "modelli",
+        "ticket",
+        "mezzi",
+        "comunicazioni",
+        "portale",
+        "collaboratori",
+        "integrazioni",
+        "amministrazione"
+      ],
+      "esterno": false,
+      "atteso": [
+        "Dashboard",
+        "Fatturazione › Preventivi · Spese",
+        "Project management › Commesse · Progetti · Prodotti e servizi · Rapportini",
+        "Ticket",
+        "Fiscalità › Spese personali · Pagamenti / tasse | F24 · Banche · Dichiarazione dei redditi",
+        "Calendario › Scadenze",
+        "Documenti › Partita IVA · Immobili",
+        "Previdenza",
+        "Impostazioni › Studio e utenti · Persone · Modelli · Mezzi · Collaboratori · Integrazioni · Banche",
+        "Altro › Clienti e fornitori · Documenti · WhatsApp · Portale clienti"
+      ]
+    },
+    {
+      "nota": "solo la Dashboard",
+      "moduli": [
+        "dashboard"
+      ],
+      "esterno": false,
+      "atteso": [
+        "Dashboard"
+      ]
+    },
+    {
+      "nota": "niente acceso: menu vuoto",
+      "moduli": [],
+      "esterno": false,
+      "atteso": []
+    }
+  ]
+}

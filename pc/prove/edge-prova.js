@@ -63,4 +63,14 @@ function scriviInRiga(genere, campo, valore, soloSeVuoto) {
   })()`;
 }
 
-module.exports = { portaDevtools, chiudiEdge, togliCartella, scriviInRiga };
+/**
+ * 06/12/2026 (docs/gestionale/menu.md): l'espressione che dà tutte le voci del menu laterale come le vede chi apre i
+ * gruppi. Il menu della mappa ha i gruppi a tendina e le voci di un gruppo chiuso non sono nella pagina: si aprono uno
+ * per uno (clic veri), poi si leggono i gruppi e le loro voci, in ordine. conNumeri: "Nome 3" col numerino.
+ */
+function menuIntero(conNumeri) {
+  return "(async () => { const v = document.getElementById('voci'); for (let i = 0; i < 20; i++) { const g = v.querySelector('.voce.gruppo[aria-expanded=\"false\"]'); if (!g) break; g.click(); await new Promise(r => setTimeout(r, 30)); }"
+    + " return [...v.querySelectorAll('.voce, .voce-sotto')].map(x => x.dataset.nome" + (conNumeri ? " + (x.querySelector('.num-v') ? ' ' + x.querySelector('.num-v').textContent : '')" : '') + '); })()';
+}
+
+module.exports = { portaDevtools, chiudiEdge, togliCartella, scriviInRiga, menuIntero };

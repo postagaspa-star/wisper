@@ -273,6 +273,18 @@ Invoice itself is highlighted. On the computer, with the side menu folded to ico
 its entries next to the icon as a small menu. The guided tour on the computer now asks for Invoice, then for Fatture.
 Server unchanged. Details in `docs/gestionale/invoice.md` §10.
 
+Version 1.9.0 (6 December) lays out the **side menu as Manuel's map "Funzionalità"**: Dashboard, Fatturazione (Fatture,
+Vendite, Acquisti, Preventivi, Parcelle pro-forma, Spese, Fiscalità), Project management (Commesse, Progetti, Prodotti e
+servizi, Rapportini), Ticket, Fiscalità (Spese personali, Pagamenti / tasse | F24, Banche, Dichiarazione dei redditi),
+Calendario (Scadenze), Documenti (Partita IVA, Immobili), Previdenza, Impostazioni (Studio e utenti, Persone, Modelli,
+Mezzi, Collaboratori, Integrazioni, Banche) and **Altro** for what the app has but the map does not (Clienti e fornitori,
+Impostazioni fatture, the document archive, WhatsApp, Portale clienti). Entries that do not exist yet (Fatturazione ›
+Fiscalità, Partita IVA, Immobili, Previdenza) are in the menu and open a page that only says "Work in Progress". Every
+group works like the 1.8.3 drop-down; several can be open at once, and a page change leaves only its own group open. A
+closed group shows the sum of its entries' badges. The rules are written once (`MENU_MAPPA` in `pc/ui/regole.js`, the
+same tree in `ui/Navigazione.kt`) with shared cases in `pc/prove/casi-menu.json`. Server unchanged. Details in
+`docs/gestionale/menu.md`.
+
 Phase 1 (October 2026) replaces the Google Sheet with a small server on
 the home NAS (`server/`: Node.js 24 with its built-in SQLite, no npm dependencies, in
 Docker). It speaks the same protocol as the sheet script, so the phone and the office

@@ -14,7 +14,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 const assert = require('node:assert/strict');
-const { portaDevtools, chiudiEdge: chiudiEdgeCdp, scriviInRiga } = require('./edge-prova.js');
+const { portaDevtools, chiudiEdge: chiudiEdgeCdp, scriviInRiga, menuIntero } = require('./edge-prova.js');
 
 const arg = process.argv.slice(2);
 const opz = (n, d) => { const i = arg.indexOf(n); return i >= 0 ? arg[i + 1] : d; };
@@ -113,7 +113,8 @@ async function main() {
     const testoFinestra = () => valuta("([...document.querySelectorAll('.velo .finestra')].pop() || {}).innerText || ''");
     const testoAvvisi = () => valuta("document.querySelector('#avvisi').innerText");
     const chiudiAvvisi = () => valuta("document.querySelectorAll('#avvisi .avviso').forEach(a => a.remove()); true");
-    const menu = () => valuta("[...document.querySelectorAll('#voci .voce')].map(v => v.dataset.nome)");
+    // 06/12/2026 (menu.md): coi gruppi a tendina si aprono tutti per leggere il menu.
+    const menu = () => valuta(menuIntero());
     const unGiallo = async nome => {
       const k = await valuta(`(() => {
         const vis = x => x.offsetParent !== null;
@@ -543,7 +544,8 @@ async function main() {
     await interruttore('amministrazione');
     await clicca('Spegni', '.finestra', 2500);
     m = await menu();
-    assert.ok(m.includes('Impostazioni'), 'il titolare vede ancora Impostazioni');
+    // 06/12/2026 (menu.md): la pagina delle impostazioni è Impostazioni › Studio e utenti.
+    assert.ok(m.includes('Studio e utenti'), 'il titolare vede ancora Studio e utenti: ' + m.join(', '));
     await vai('#amministrazione');
     assert.equal(await valuta('location.hash'), '#amministrazione/funzioni', 'dentro c\'è solo Funzioni');
     await vai('#amministrazione/utenti');
@@ -551,7 +553,7 @@ async function main() {
     assert.match(await testoPagina(), /Funzioni accese/);
     // Laura (amministrazione) non la vede.
     await entra('laura@esempio.it');
-    assert.ok(!(await menu()).includes('Impostazioni'), 'gli altri non vedono Impostazioni');
+    assert.ok(!(await menu()).includes('Studio e utenti'), 'gli altri non vedono Studio e utenti');
     await entra('manuel@esempio.it');
     await vai('#amministrazione/funzioni');
     await interruttore('amministrazione');
@@ -569,7 +571,7 @@ async function main() {
     await ricarica('#dashboard');
     testo = await testoPagina();
     assert.match(testo, /Nessuna funzione accesa/);
-    assert.deepEqual(await menu(), ['Impostazioni'], 'resta solo Impostazioni per il titolare');
+    assert.deepEqual(await menu(), ['Impostazioni', 'Studio e utenti'], 'resta solo Impostazioni › Studio e utenti per il titolare');
     await unGiallo('Nessuna funzione accesa');
     await clicca('Funzioni', '#principale', 1500);
     assert.equal(await valuta('location.hash'), '#amministrazione/funzioni');

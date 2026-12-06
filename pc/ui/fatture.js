@@ -87,7 +87,7 @@
 
     function testataFatt(titolo, destra) {
       // 1.8.0: la voce del menu si chiama Invoice (invoice.md §2).
-      return h('div', { class: 'testata alta' }, h('div', { class: 'titoli' }, h('span', { class: 'dove' }, 'Invoice'), h('h1', null, titolo)),
+      return h('div', { class: 'testata alta' }, h('div', { class: 'titoli' }, h('span', { class: 'dove' }, 'Fatturazione'), h('h1', null, titolo)),
         destra ? h('div', { class: 'azioni-testa' }, destra) : null);
     }
 
@@ -438,7 +438,7 @@
           modificabile() ? { testo: 'Scarta la bozza', pericolo: true, fn: () => scarta(f, () => W.vai('#fatturazione')) } : null,
         ]));
         aggiungi(corpoPagina, [
-          h('div', { class: 'indietro-riga' }, tondo('indietro', 'Torna a Invoice', () => W.vai('#fatturazione')), h('span', { class: 'dove' }, 'Invoice')),
+          h('div', { class: 'indietro-riga' }, tondo('indietro', 'Torna alle fatture', () => W.vai('#fatturazione')), h('span', { class: 'dove' }, 'Fatturazione')),
           h('div', { class: 'testata alta' },
             h('div', { class: 'titoli' },
               h('div', { class: 'pillole-testa' }, pillStato('Bozza'), h('span', { class: 'sotto-titolo' }, 'Rif. ' + f.riferimento + ' · non è ancora una fattura')),
@@ -1526,7 +1526,7 @@
       const anno = M.anno;
       const sposta = d => { M.anno = anno + d; M.riep = null; W.disegnaPagina(); };
       aggiungi(pagina, [h('div', { class: 'testata alta' },
-        h('div', { class: 'titoli' }, h('span', { class: 'dove' }, 'Invoice'),
+        h('div', { class: 'titoli' }, h('span', { class: 'dove' }, 'Fatturazione'),
           h('div', { class: 'titolo-mese' }, h('h1', null, 'Riepilogo del ' + anno), tondo('indietro', 'Anno prima', () => sposta(-1)), tondo('avanti', 'Anno dopo', () => sposta(1)))),
         h('div', { class: 'azioni-testa' }, h('button', { type: 'button', class: 'btn', onclick: () => W.esporta('riepilogo', { anno, per: M.per }) }, icona('scarica', 18, 2.4), 'Esporta'))),
       fasciaRegole(), segmentiFatt('riepilogo')]);

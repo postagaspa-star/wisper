@@ -2877,3 +2877,10 @@ table.righe tr.sopra td { box-shadow: inset 0 3px 0 var(--fuoco); }
   .editor-rap .col-riassunto { grid-column: 2; border-left: none; border-top: 1px solid var(--riga); max-height: 40vh; }
 }
 
+/* 06/12/2026 (docs/gestionale/menu.md): il menu della mappa, con più gruppi. Le voci di un gruppo vanno a capo invece di
+   uscire dal menu ("Pagamenti / tasse | F24", "Dichiarazione dei redditi"). */
+.lato .voce-sotto { white-space: normal; line-height: 1.25; padding-top: 6px; padding-bottom: 6px; }
+.lato .voce-sotto .lab { flex: 1 1 auto; min-width: 0; overflow-wrap: break-word; }
+/* La pagina di una voce che non c'è ancora: solo "Work in Progress". */
+.wip { min-height: 60vh; display: flex; align-items: center; justify-content: center; text-align: center; }
+.wip p { margin: 0; font-size: 30px; font-weight: 800; color: var(--tenue); letter-spacing: -0.01em; }

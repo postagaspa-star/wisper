@@ -10,6 +10,7 @@ global.WisperConti = C;
 const R = require('../ui/regole.js');
 global.WisperRegole = R;
 const E = require('../ui/esempio.js');
+global.WisperRegoleCasa = require('../ui/regole-casa.js');
 
 const ruolo = r => E.permessiDi(r);
 
@@ -17,7 +18,7 @@ const ruolo = r => E.permessiDi(r);
 
 test('permessi: le voci del menu nell\'ordine delle specifiche, solo quelle del ruolo', () => {
   assert.deepEqual(R.vociMenu(ruolo('titolare')).map(v => v.nome),
-    ['Dashboard', 'Clienti e fornitori', 'Commesse', 'Progetti', 'Preventivi e contratti', 'Prodotti e servizi', 'Invoice', 'Fiscalità', 'Attività e calendario', 'Rapportini',
+    ['Dashboard', 'Clienti e fornitori', 'Commesse', 'Progetti', 'Preventivi e contratti', 'Prodotti e servizi', 'Fatturazione', 'Fiscalità', 'Attività e calendario', 'Rapportini',
       'Banche e scadenze', 'Spese e trasferte', 'Persone e risorse umane', 'Documenti', 'Modelli dei documenti', 'Ticket e assistenza', 'Mezzi e attrezzature', 'WhatsApp e comunicazioni', 'Portale clienti', 'Collaboratori esterni', 'Integrazioni', 'Amministrazione']);
   // 03/12/2026 (Andrea): Invoice e Fiscalità dopo Progetti (Casa non conta), Banche sopra le Spese.
   // 30/11/2026 (fiscalita.md): Fiscalità non è un permesso, la vede chi vede Banche e i soldi.
@@ -44,53 +45,56 @@ test('permessi: le voci del menu nell\'ordine delle specifiche, solo quelle del 
   assert.deepEqual(R.vociMenu(null), []);
 });
 
-test('1.8.0: il menu laterale con Invoice e il suo sottomenu (invoice.md §2)', () => {
-  const nomi = voci => voci.map(v => v.modulo);
-  const sotto = voci => (voci.find(v => v.modulo === 'fatturazione') || { sotto: [] }).sotto.map(s => s.chiave);
-  // Titolare: Preventivi, Clienti e Prodotti e servizi non sono più voci a sé, Invoice al posto di Fatturazione.
+// 06/12/2026 (menu.md): il menu della mappa "Funzionalità" di Manuel, coi casi condivisi col telefono.
+const CASI_MENU = require('./casi-menu.json');
+const riga = v => v.nome + (v.sotto ? ' › ' + v.sotto.map(s => s.nome).join(' · ') : '');
+for (const k of CASI_MENU.casi) {
+  test('il menu della mappa: ' + k.nota, () => {
+    assert.deepEqual(R.menuLaterale(k.moduli.map(m => ({ modulo: m })), k.esterno).map(riga), k.atteso);
+  });
+}
+
+test('il menu della mappa: dai permessi veri, la voce accesa e il suo gruppo, le pagine Work in Progress', () => {
+  const nomi = voci => voci.map(v => v.chiave);
+  // Il titolare: l'albero intero; le chiavi sono uniche (data-visita "nav-<chiave>").
   const t = R.menuLaterale(R.vociMenu(ruolo('titolare')));
-  // 03/12/2026: Invoice terza (Casa non conta), Fiscalità quarta, Banche sopra le Spese.
-  assert.deepEqual(nomi(t).slice(0, 9), ['dashboard', 'commesse', 'progetti', 'fatturazione', 'fiscalita', 'attivita', 'rapportini', 'banche', 'spese']);
-  assert.equal(t.find(v => v.modulo === 'fatturazione').nome, 'Invoice');
-  assert.equal(t.find(v => v.modulo === 'fatturazione').href, '#fatturazione');
-  // 03/12/2026: prima voce Fatture, la pagina che si apre col clic su Invoice.
-  assert.deepEqual(sotto(t), ['fatture', 'vendite', 'acquisti', 'preventivi', 'proforma', 'clienti', 'servizi', 'impostazioni']);
-  assert.deepEqual(t.find(v => v.modulo === 'fatturazione').sotto.map(s => s.nome),
-    ['Fatture', 'Vendite', 'Acquisti', 'Preventivi', 'Parcelle pro-forma', 'Clienti e fornitori', 'Prodotti e servizi', 'Impostazioni']);
-  assert.equal(t.find(v => v.modulo === 'fatturazione').sotto[0].href, '#fatturazione');
-  assert.equal(R.sottoAttiva('#fatturazione'), 'fatture');
-  assert.equal(R.sottoAttiva('#fatturazione/ricevute'), 'fatture');
-  assert.ok(R.inInvoice('#fatturazione'));
-  // Collaboratore: niente fatture né preventivi, ma vede i clienti e il listino: Invoice c'è e apre la prima voce.
-  const c = R.menuLaterale(R.vociMenu(ruolo('collaboratore')));
-  const inv = c.find(v => v.modulo === 'fatturazione');
-  assert.ok(inv, 'Invoice si vede anche senza Fatturazione');
-  assert.deepEqual(inv.sotto.map(s => s.chiave), ['clienti', 'servizi']);
-  assert.equal(inv.href, '#clienti');
-  assert.deepEqual(nomi(c).slice(0, 7), ['dashboard', 'commesse', 'progetti', 'fatturazione', 'attivita', 'rapportini', 'spese']);
-  assert.equal(nomi(c)[3], 'fatturazione', 'al posto di Fatturazione, nell\'ordine del menu');
-  // Coi soli preventivi: Preventivi e Prodotti e servizi.
-  const p = R.menuLaterale(R.vociMenu({ dashboard: 1, preventivi: 1 }));
-  assert.deepEqual(sotto(p), ['preventivi', 'servizi']);
-  assert.equal(p.find(v => v.modulo === 'fatturazione').href, '#invoice/preventivi');
-  // Fatturazione senza i soldi: Vendite e Acquisti non si vedono.
-  assert.deepEqual(sotto(R.menuLaterale(R.vociMenu({ dashboard: 1, fatturazione: 2, clienti: 1, costi: 0 }))), ['clienti']);
-  // Niente di tutto questo: niente Invoice.
-  assert.ok(!R.menuLaterale(R.vociMenu({ dashboard: 1 })).some(v => v.modulo === 'fatturazione'));
-  // Funzione spenta (vociAccese toglie la voce prima): senza clienti il sottomenu non li ha.
-  assert.deepEqual(sotto(R.menuLaterale(R.vociMenu(ruolo('titolare')).filter(v => v.modulo !== 'clienti'))),
-    ['fatture', 'vendite', 'acquisti', 'preventivi', 'proforma', 'servizi', 'impostazioni']);
-  // La voce aperta e il sottomenu che resta aperto.
-  assert.equal(R.sottoAttiva('#invoice/acquisti'), 'acquisti');
-  assert.equal(R.sottoAttiva('#invoice'), 'vendite');
-  assert.equal(R.sottoAttiva('#clienti/C001'), 'clienti');
-  assert.equal(R.sottoAttiva('#preventivi/P-2026-001'), 'preventivi');
-  assert.equal(R.sottoAttiva('#servizi'), 'servizi');
-  assert.equal(R.sottoAttiva('#fatturazione/fatture'), 'fatture');
-  assert.equal(R.sottoAttiva('#commesse'), '');
-  assert.ok(R.inInvoice('#fatturazione') && R.inInvoice('#invoice/impostazioni') && R.inInvoice('#clienti'));
-  assert.ok(!R.inInvoice('#banche') && !R.inInvoice(''));
-  // I permessi delle pagine nuove.
+  assert.deepEqual(nomi(t), ['dashboard', 'fatturazione', 'gestione', 'ticket', 'fiscalita', 'calendario', 'documentale', 'previdenza', 'impostazioni', 'altro']);
+  const tutte = [].concat(...R.MENU_MAPPA.map(v => [v.chiave].concat((v.sotto || []).map(s => s.chiave))));
+  assert.equal(new Set(tutte).size, tutte.length, 'chiavi uniche');
+  // Ogni gruppo e ogni voce sola ha il colore e l'icona del design Fai.
+  R.MENU_MAPPA.forEach(v => { const f = global.WisperRegoleCasa.VOCI_FAI[v.fai]; assert.ok(f && f.f && f.t && f.d, 'manca ' + v.chiave); });
+  // Ogni pagina Work in Progress sta in #wip/<chiave>.
+  [].concat(...R.MENU_MAPPA.map(v => v.sotto || [v])).filter(v => v.wip).forEach(v => assert.equal(v.href, '#wip/' + v.chiave));
+  assert.deepEqual([].concat(...R.MENU_MAPPA.map(v => v.sotto || [v])).filter(v => v.wip).map(v => v.nome), ['Fiscalità', 'Partita IVA', 'Immobili', 'Previdenza']);
+  // Il collaboratore: senza soldi; l'esterno: Collaboratori è la sua scheda.
+  assert.deepEqual(nomi(R.menuLaterale(R.vociMenu(ruolo('collaboratore')))), ['dashboard', 'fatturazione', 'gestione', 'ticket', 'calendario', 'impostazioni', 'altro']);
+  const esterno = { dashboard: 1, commesse: 1, progetti: 1, attivita: 2, rapportini: 2, spese: 2, documenti: 1, ticket: 2, collaboratori: 1 };
+  const me = R.menuLaterale(R.vociMenu(esterno, true), true);
+  assert.equal(me.find(v => v.chiave === 'impostazioni').sotto[0].nome, 'La tua scheda');
+  assert.deepEqual(R.menuLaterale(R.vociMenu(null)), []);
+  // La voce accesa per ogni pagina, e il gruppo che la contiene.
+  const casi = [['', 'dashboard', ''], ['#dashboard/tutto', 'dashboard', ''], ['#fatturazione', 'fatture', 'fatturazione'], ['#fatturazione/ricevute', 'fatture', 'fatturazione'],
+    ['#invoice', 'vendite', 'fatturazione'], ['#invoice/acquisti', 'acquisti', 'fatturazione'], ['#invoice/preventivi', 'preventivi', 'fatturazione'],
+    ['#preventivi/P-2026-001', 'preventivi', 'fatturazione'], ['#invoice/proforma', 'proforma', 'fatturazione'], ['#invoice/impostazioni', 'impostazioni-fatture', 'altro'],
+    ['#spese/trasferte', 'spese', 'fatturazione'], ['#wip/fiscalita-fatture', 'fiscalita-fatture', 'fatturazione'], ['#commesse/26ST044', 'commesse', 'gestione'],
+    ['#progetti', 'progetti', 'gestione'], ['#servizi', 'servizi', 'gestione'], ['#rapportini', 'rapportini', 'gestione'], ['#ticket/t/4', 'ticket', ''],
+    ['#fiscalita', 'spese-personali', 'fiscalita'], ['#fiscalita/tasse', 'tasse', 'fiscalita'], ['#fiscalita/dichiarazione/2026', 'dichiarazione', 'fiscalita'],
+    ['#banche', 'banche', 'fiscalita'], ['#banche/movimenti', 'banche', 'fiscalita'], ['#banche/conti', 'conti', 'impostazioni'],
+    ['#attivita', 'scadenze', 'calendario'], ['#attivita/calendario', 'scadenze', 'calendario'], ['#wip/partita-iva', 'partita-iva', 'documentale'],
+    ['#wip/previdenza', 'previdenza', ''], ['#amministrazione/utenti', 'studio', 'impostazioni'], ['#persone/io', 'persone', 'impostazioni'],
+    ['#clienti/C001', 'clienti', 'altro'], ['#documenti', 'documenti', 'altro'], ['#comunicazioni/storico', 'comunicazioni', 'altro'], ['#portale', 'portale', 'altro'],
+    ['#wip/inventata', '', ''], ['#accesso', '', '']];
+  casi.forEach(([p, voce, gruppo]) => {
+    assert.equal(R.voceAttiva(p), voce, p);
+    assert.equal(R.gruppoDi(voce), gruppo, p);
+  });
+  // I permessi delle pagine Work in Progress sono quelli della loro voce; una pagina inventata va alla Dashboard.
+  assert.equal(R.moduloDi('#wip/previdenza'), 'fiscalita');
+  assert.equal(R.moduloDi('#wip/fiscalita-fatture'), 'fatturazione');
+  assert.equal(R.moduloDi('#wip/inventata'), 'dashboard');
+  assert.ok(R.paginaPermessa({ banche: 1, costi: 1 }, '#wip/immobili'));
+  assert.ok(!R.paginaPermessa(ruolo('collaboratore'), '#wip/previdenza'));
+  // Le pagine di prima: i permessi non cambiano.
   assert.equal(R.moduloDi('#invoice/vendite'), 'fatturazione');
   assert.equal(R.moduloDi('#invoice/preventivi'), 'preventivi');
   assert.ok(R.paginaPermessa({ preventivi: 1 }, '#invoice/preventivi'));
@@ -143,7 +147,7 @@ test('permessi: cosa vedrà chi cambia ruolo, a parole', () => {
   assert.match(f, /Potrà cambiare: Attività e calendario, Rapportini, Spese e trasferte, Ticket e assistenza, WhatsApp e comunicazioni\./);
   // Fase 6: l'organico e i mezzi in lettura, niente collaboratori esterni.
   assert.match(f, /Solo da leggere: Dashboard, Clienti e fornitori, Commesse, Progetti, Persone e risorse umane, Documenti, Mezzi e attrezzature\./);
-  assert.match(f, /Non vedrà: Preventivi e contratti, Invoice, Banche e scadenze, Portale clienti, Collaboratori esterni, Integrazioni, Amministrazione\./);
+  assert.match(f, /Non vedrà: Preventivi e contratti, Fatturazione, Banche e scadenze, Portale clienti, Collaboratori esterni, Integrazioni, Amministrazione\./);
   assert.match(f, /Senza importi\.$/);
   assert.match(R.descriviRuolo(ruolo('titolare')), /Vede gli importi\.$/);
 });
@@ -394,7 +398,7 @@ test('registro: la frase, prima e dopo, i campi cambiati', () => {
   assert.equal(R.fraseRegistro({ utente: 'Manuel', tabella: 'utenti', idRiga: '5', prima: { attivo: 1 }, dopo: { attivo: 0 } }, nomi).map(p => p.testo).join(''), 'Manuel ha disattivato Giorgio Prova');
   assert.equal(R.primaDopo({ tabella: 'utenti', prima: { attivo: 1 }, dopo: { attivo: 0 } }), null);
   assert.equal(R.fraseRegistro({ utente: 'Manuel', tabella: 'permessi', idRiga: 'collaboratore.fatturazione', prima: { livello: 0 }, dopo: { livello: 1 } }).map(p => p.testo).join(''),
-    'Manuel ha cambiato il permesso di Collaboratore su Invoice');
+    'Manuel ha cambiato il permesso di Collaboratore su Fatturazione');
   assert.deepEqual(R.primaDopo({ tabella: 'permessi', prima: { livello: 0 }, dopo: { livello: 1 } }), { prima: 'Niente', dopo: 'Vede' });
   assert.equal(R.fraseRegistro({ utente: 'Manuel', tabella: 'impostazioni', idRiga: 'EURO_KM', prima: { valore: 0.76 }, dopo: { valore: 0.8 } }).map(p => p.testo).join(''), 'Manuel ha cambiato il rimborso km');
   assert.deepEqual(R.primaDopo({ tabella: 'impostazioni', idRiga: 'EURO_KM', prima: { valore: 0.76 }, dopo: { valore: 0.8 } }), { prima: '0,76', dopo: '0,8' });

@@ -16,7 +16,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 const assert = require('node:assert/strict');
-const { portaDevtools, chiudiEdge: chiudiEdgeCdp } = require('./edge-prova.js');
+const { portaDevtools, chiudiEdge: chiudiEdgeCdp, menuIntero } = require('./edge-prova.js');
 
 const arg = process.argv.slice(2);
 const opz = (n, d) => { const i = arg.indexOf(n); return i >= 0 ? arg[i + 1] : d; };
@@ -103,7 +103,8 @@ async function main() {
     const testoPannello = sel => valuta(`(document.querySelector(${JSON.stringify(sel)}) || {}).innerText || ''`);
     const testoFinestra = () => valuta("([...document.querySelectorAll('.velo .finestra')].pop() || {}).innerText || ''");
     const testoAvvisi = () => valuta("document.querySelector('#avvisi').innerText");
-    const menu = () => valuta("[...document.querySelectorAll('#voci .voce')].map(v => v.dataset.nome + (v.querySelector('.num-v') ? ' ' + v.querySelector('.num-v').textContent : ''))");
+    // 06/12/2026 (menu.md): coi gruppi a tendina si aprono tutti per leggere il menu.
+    const menu = () => valuta(menuIntero(true));
     // Un solo pulsante giallo visibile per schermata (pagina + pannello, oppure la finestra in cima).
     const unGiallo = async nome => {
       const k = await valuta(`(() => {
@@ -155,7 +156,8 @@ async function main() {
     const voci = await menu();
     const nomi = voci.map(v => v.replace(/ (\d+|99\+)$/, ''));
     const iI = nomi.indexOf('Integrazioni');
-    assert.ok(iI > 0 && nomi[iI - 1] === 'Collaboratori' && nomi[iI + 1] === 'Impostazioni', 'Integrazioni fra Collaboratori e Impostazioni: ' + nomi.join(', '));
+    // 06/12/2026 (menu.md): in Impostazioni, fra Collaboratori e Banche (i conti).
+    assert.ok(iI > 0 && nomi[iI - 1] === 'Collaboratori' && nomi[iI + 1] === 'Banche', 'Integrazioni fra Collaboratori e Banche: ' + nomi.join(', '));
     assert.ok(voci.some(v => /^Integrazioni [1-9]/.test(v)), 'il numerino dei collegamenti in Errore: ' + voci.join(', '));
     const dash = await server('dashboard');
     assert.ok(Array.isArray(dash.riquadri) && dash.riquadri.length === 4, 'quattro riquadri dal server');

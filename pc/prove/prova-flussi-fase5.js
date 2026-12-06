@@ -15,7 +15,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 const assert = require('node:assert/strict');
-const { portaDevtools, chiudiEdge, scriviInRiga } = require('./edge-prova.js');
+const { portaDevtools, chiudiEdge, scriviInRiga, menuIntero } = require('./edge-prova.js');
 
 const arg = process.argv.slice(2);
 const opz = (n, d) => { const i = arg.indexOf(n); return i >= 0 ? arg[i + 1] : d; };
@@ -147,11 +147,15 @@ async function main() {
     assert.match(testo, /ticket aperti/, 'la Dashboard ha i riquadri dei ticket');
     // Dalla fase 6 fra Banche e scadenze e Documenti c'è Persone e risorse umane (l'ordine delle specifiche);
     // dalla 1.5.0 dopo Documenti c'è Modelli (i modelli dei documenti coi loro codici), poi Ticket.
-    const menu = await valuta("[...document.querySelectorAll('#voci .voce')].map(v => v.dataset.nome)");
-    // Dal 03/12/2026 Fiscalità subito dopo Invoice, Banche sopra le Spese, poi Persone e Documenti.
-    assert.ok(menu.indexOf('Fiscalità') === menu.indexOf('Invoice') + 1 && menu.indexOf('Spese') === menu.indexOf('Banche') + 1 && menu.indexOf('Documenti') > menu.indexOf('Spese') && menu.indexOf('Modelli') === menu.indexOf('Documenti') + 1 && menu.indexOf('Ticket') === menu.indexOf('Modelli') + 1,
-      'menu nell\'ordine delle specifiche: ' + menu.join(', '));
-    passo('Dashboard coi riquadri dei ticket; menu: Invoice, Fiscalità; Banche, Spese; Documenti, Modelli, Ticket');
+    // 06/12/2026 (menu.md): il menu della mappa. Ticket è una voce sola dopo Project management; Modelli sta in
+    // Impostazioni; l'archivio dei Documenti in Altro (il gruppo Documenti della mappa ha Partita IVA e Immobili).
+    const menu = await valuta(menuIntero());
+    const dopo = (a, n) => menu.slice(menu.indexOf(a), menu.indexOf(a) + n);
+    assert.deepEqual(dopo('Rapportini', 2), ['Rapportini', 'Ticket'], 'menu: ' + menu.join(', '));
+    assert.deepEqual(dopo('Documenti', 3), ['Documenti', 'Partita IVA', 'Immobili'], 'menu: ' + menu.join(', '));
+    assert.deepEqual(dopo('Studio e utenti', 3), ['Studio e utenti', 'Persone', 'Modelli'], 'menu: ' + menu.join(', '));
+    assert.deepEqual(dopo('Clienti e fornitori', 3), ['Clienti e fornitori', 'Impostazioni fatture', 'Documenti'], 'menu: ' + menu.join(', '));
+    passo('Dashboard coi riquadri dei ticket; menu della mappa: Ticket; Documenti › Partita IVA, Immobili; Impostazioni › Modelli; Altro › Documenti');
 
     await vai('#ticket');
     await unGiallo('Ticket aperti');

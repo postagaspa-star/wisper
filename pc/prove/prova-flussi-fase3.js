@@ -15,7 +15,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 const assert = require('node:assert/strict');
-const { portaDevtools, chiudiEdge } = require('./edge-prova.js');
+const { portaDevtools, chiudiEdge, menuIntero } = require('./edge-prova.js');
 
 const C = require('../ui/conti.js');
 global.WisperConti = C;
@@ -140,12 +140,14 @@ async function main() {
 
     // ============================================================ il collaboratore (Marco)
     await entra('marco@esempio.it');
-    const vociMarco = await valuta("[...document.querySelectorAll('#voci .voce')].map(x => x.dataset.nome)");
+    const vociMarco = await valuta(menuIntero());
     // 07/11/2026 (Manuel: "le Ore vanno tolte, non servono, metti solamente i Rapportini"): la voce è Rapportini.
-    // Fase 5: dopo vengono Documenti e Ticket; Spese resta subito dopo Rapportini.
+    // 06/12/2026 (menu.md): Spese sta in Fatturazione (per Marco l'unica voce del gruppo), Rapportini in Project management.
     assert.ok(vociMarco.indexOf('Ore e rapportini') < 0, 'niente più Ore e rapportini: ' + vociMarco.join(', '));
-    assert.equal(vociMarco[vociMarco.indexOf('Rapportini') + 1], 'Spese', 'Spese dopo Rapportini: ' + vociMarco.join(', '));
-    passo('menu: Rapportini (non più Ore e rapportini), Spese e trasferte subito dopo');
+    const iF = vociMarco.indexOf('Fatturazione');
+    assert.deepEqual(vociMarco.slice(iF, iF + 3), ['Fatturazione', 'Spese', 'Project management'], 'Spese in Fatturazione: ' + vociMarco.join(', '));
+    assert.ok(vociMarco.indexOf('Rapportini') > vociMarco.indexOf('Project management'), 'Rapportini in Project management');
+    passo('menu: Rapportini in Project management, Spese in Fatturazione');
     // Un rapportino di Marco: nasce da approvare (il titolare lo guarda più avanti).
     const rapMarco = (await server('salvaRapportino', { rapportino: { idLocale: 'fase3-marco-' + GIRO, data: C.oggiIso(), idCliente: 'C002', idCommessa: '26ST002',
       descrizione: 'Rapportino da approvare ' + GIRO, oreLavoro: 1, oreExtra: 0, oreViaggio: 0, km: 0, spese: 0 } })).rapportino;

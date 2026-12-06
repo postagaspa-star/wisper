@@ -11,6 +11,7 @@ mai dati veri di clienti.
 
 | Data | Versione | In breve |
 |------|----------|----------|
+| 06/12/2026 | 1.9.0 | [Il menu laterale come la mappa di Manuel: le voci che non ci sono ancora dicono Work in Progress, il resto in Altro](#v1-9-0) |
 | 06/12/2026 | 1.8.3 | [Invoice nel menu è una tendina: la freccia a destra, il clic apre solo le sue voci](#v1-8-3) |
 | 05/12/2026 | 1.8.2 | [Il cliente si sceglie una volta per rapportino; fra i progetti solo l'ultimo, gli altri con la ricerca](#v1-8-2) |
 | 03/12/2026 | 1.8.1 | [Righe dettaglio con tre righe pronte, il conto di nuovo a destra, Fatture dentro Invoice, il menu riordinato](#v1-8-1) |
@@ -62,6 +63,73 @@ mai dati veri di clienti.
 | 26/09–14/10/2026 | 0.1 | [Un rapportino confermato non si perde più](#coda) |
 | 7–9/08/2026 | 0.1.0 | [Hackathon NGN Hacks: la versione a voce, senza mani](#v0-1-0) |
 | marzo–giugno 2026 | prima del repository | [Le prime versioni](#prima) |
+
+---
+
+<a id="v1-9-0"></a>
+## 6 dicembre 2026 · 1.9.0 · Il menu laterale come la mappa di Manuel: le voci che non ci sono ancora dicono Work in Progress, il resto in Altro
+
+**Perché.** Andrea, con la foto del foglio "Funzionalità" della mappa di Manuel: "Ora questa deve [essere] la
+disposizione del menù laterale, e tutte le voci che per ora non esistono devono essere presenti, ma se cliccate devono
+mostrare solo "Work in Progress"; per tutto quello che c'è ora nell'app ma che non c'è nella foto mettilo dentro ad una
+Tab (una Tab è tipo Invoice che ha diverse voci sotto) chiamata Altro". Alle mie domande ha risposto: Vendite,
+Preventivi e Parcelle pro-forma "Lo devi tenere come ora, tutto diviso com'è già"; Fatturazione › Fiscalità è Work in
+Progress; Scadenze apre il calendario; la pagina dello studio è la prima voce di Impostazioni.
+
+**Cosa cambia.**
+
+- **L'ordine della mappa.** Dashboard; **Fatturazione** (Fatture, Vendite, Acquisti, Preventivi, Parcelle pro-forma,
+  Spese, Fiscalità); **Project management** (Commesse, Progetti, Prodotti e servizi, Rapportini); Ticket; **Fiscalità**
+  (Spese personali, Pagamenti / tasse | F24, Banche, Dichiarazione dei redditi); **Calendario** (Scadenze);
+  **Documenti** (Partita IVA, Immobili); Previdenza; **Impostazioni** (Studio e utenti, Persone, Modelli, Mezzi,
+  Collaboratori, Integrazioni, Banche); in fondo, staccato da una riga, **Altro** (Clienti e fornitori, Impostazioni
+  fatture, Documenti, WhatsApp, Portale clienti).
+- **Work in Progress.** Fatturazione › Fiscalità, Partita IVA, Immobili e Previdenza non ci sono ancora: si vedono nel
+  menu e aprono una pagina con scritto solo "Work in Progress".
+- **I nomi sono quelli della mappa**: Casa diventa Dashboard, Invoice diventa Fatturazione (anche nelle testate delle
+  pagine, nei ruoli e nei permessi), Fatture è la pagina Da fatturare di sempre. In Amministrazione › Funzioni la
+  funzione si chiama ancora Invoice: quel nome lo dà il server, che non cambia.
+- **Le due Banche della mappa**: quella in Fiscalità apre lo scadenziario, le entrate attese e i movimenti; quella in
+  Impostazioni apre i conti dello studio. Scadenze apre il calendario.
+- **I gruppi sono tendine come Invoice nella 1.8.3**: il clic apre e chiude e non cambia pagina; se ne possono aprire
+  più insieme; cambiando pagina resta aperto solo il gruppo della pagina; un gruppo chiuso con dentro la pagina aperta
+  si accende lui e porta la somma dei numerini delle sue voci. Col menu del computer a icone (Ctrl+B) le voci di un
+  gruppo si aprono accanto.
+- **Chi vede cosa** non cambia: ogni voce ha i permessi della sua pagina, e un gruppo senza voci visibili sparisce. Le
+  voci Work in Progress le vede chi vede le fatture (Fatturazione › Fiscalità) o Fiscalità (Partita IVA, Immobili,
+  Previdenza); l'esterno no.
+- **La visita guidata** apre da sola il gruppo che contiene la voce del passo.
+- Le pagine non cambiano; il server resta 0.18.0. Le scelte dove la richiesta taceva sono in
+  [docs/gestionale/menu.md](docs/gestionale/menu.md).
+
+**Dove guardare.** Il menu laterale, gruppo per gruppo; una voce Work in Progress (per esempio Previdenza).
+
+![Il computer: il menu con i gruppi chiusi](docs/diario/2026-12-06-menu-mappa.png)
+![Il computer: Fatturazione aperto su Fatture](docs/diario/2026-12-06-menu-mappa-fatturazione.png)
+![Il computer: Fiscalità aperto su Pagamenti / tasse | F24](docs/diario/2026-12-06-menu-mappa-fiscalita.png)
+![Il computer: Impostazioni aperto su Banche, i conti dello studio](docs/diario/2026-12-06-menu-mappa-impostazioni.png)
+![Il computer: Altro aperto su Clienti e fornitori](docs/diario/2026-12-06-menu-mappa-altro.png)
+![Il computer: la pagina Work in Progress](docs/diario/2026-12-06-menu-mappa-wip.png)
+![Il computer col menu a icone: le voci di un gruppo accanto al menu](docs/diario/2026-12-06-menu-mappa-icone.png)
+![Il computer in tema scuro](docs/diario/2026-12-06-menu-mappa-scuro.png)
+![Il telefono: il menu con i gruppi chiusi, i numerini sommati](docs/diario/2026-12-06-telefono-menu-mappa.png)
+![Il telefono: Fatturazione aperto su Fatture](docs/diario/2026-12-06-telefono-menu-mappa-fatturazione.png)
+![Il telefono: Impostazioni aperto; Fatturazione chiuso è acceso perché la pagina è sua](docs/diario/2026-12-06-telefono-menu-mappa-impostazioni.png)
+![Il telefono: Altro aperto](docs/diario/2026-12-06-telefono-menu-mappa-altro.png)
+![Il telefono: Previdenza, Work in Progress](docs/diario/2026-12-06-telefono-menu-mappa-wip.png)
+![Il telefono in tema scuro](docs/diario/2026-12-06-telefono-menu-mappa-scuro.png)
+
+**Provato.** Prove: server 766, computer 446 (otto nuove: i casi del menu condivisi col telefono), telefono 569 (sei
+nuove sugli stessi casi), script 93, portale 22. I tredici giri cliccati del computer, ora coi gruppi: quello della
+fatturazione controlla il menu intero, le tendine (più aperte insieme, il clic non cambia pagina, richiusa sulla sua
+pagina si accende il gruppo) e la pagina Work in Progress. La prova del menu laterale (9 passi: il menu resta dov'era
+anche coi gruppi) e la visita guidata intera, per Manuel (19 passi) e per Marco (10): i gruppi si aprono da soli. Il
+telefono sull'emulatore contro un server di prova: ogni gruppo si apre e si chiude, la voce giusta accesa su Fatture,
+Vendite, Impostazioni fatture, Pagamenti / tasse | F24, Dichiarazione dei redditi, Scadenze, Portale clienti e sulle due
+Banche, le pagine Work in Progress, Indietro torna alla Dashboard, tema scuro. Non provati: un telefono vero.
+
+**Versione:** [v1.9.0](https://github.com/postagaspa-star/wisper/releases/tag/v1.9.0) (telefono codice 32, computer 1.9.0),
+@@ORARI@@ Il server resta 0.18.0. Accordo: [docs/gestionale/menu.md](docs/gestionale/menu.md).
 
 ---
 

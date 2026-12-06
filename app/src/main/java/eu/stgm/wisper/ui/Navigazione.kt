@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -69,17 +70,21 @@ import java.time.YearMonth
  *
  * 03/12/2026 (Andrea: "Invoice deve essere al terzo posto, mentre fiscalità al quarto, e le banche sopra le spese"; Casa
  * non conta): Casa, Commesse, Progetti, Invoice, Fiscalità, Calendario, Rapportini, Banche, Spese, Persone e il resto.
- * Preventivi, Clienti e Prodotti e servizi stanno nel gruppo Invoice ([VoceInvoice]): nell'enum vengono subito dopo
- * Invoice, così dove il gruppo non c'è (l'esterno) restano vicini. L'ordine del menu è l'ordine dell'enum ([vociPrincipali]).
+ *
+ * 06/12/2026 (docs/gestionale/menu.md): il menu laterale non segue più l'ordine dell'enum ma l'albero della mappa
+ * "Funzionalità" di Manuel ([MenuMappa]); le sezioni restano le pagine, ognuna con la sua pila, e l'enum dice il loro
+ * permesso, il colore e l'icona. La casa è sempre la prima sezione accesa nell'ordine dell'enum (di solito la Dashboard).
  */
 enum class Sezione(val nome: String, val fondo: Long, val tratto: Long, disegno: String, val modulo: String) {
     // 09/11/2026 (design Fai, fai.md §6): voci di una parola, ognuna col suo colore. I nomi lunghi restano nei Permessi.
-    DASHBOARD("Casa", 0xFF16171B, 0xFFFFC53D, "M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z", Moduli.DASHBOARD),
+    // 06/12/2026 (menu.md): nella mappa di Manuel la prima voce si chiama Dashboard (era Casa).
+    DASHBOARD("Dashboard", 0xFF16171B, 0xFFFFC53D, "M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z", Moduli.DASHBOARD),
     // 03/11/2026 (progetti.md §4): i progetti hanno la loro voce subito sotto, e la voce di sopra torna "Commesse".
     COMMESSE("Commesse", 0xFFFFEBD1, 0xFFB54708, "M4 8h16v11H4zM9 8V5h6v3M4 13h16", Moduli.COMMESSE),
     PROGETTI("Progetti", 0xFFFFF0E6, 0xFFC4320A, "M4 4h16v16H4zM4 15h16M12 15v5", Moduli.PROGETTI),
-    // 1.8.0 (invoice.md §2): la voce si chiama Invoice (il modulo resta fatturazione) e ha il suo gruppo ([VoceInvoice]).
-    FATTURAZIONE("Invoice", 0xFFD9F4FA, 0xFF0E7090, "M6 3h12v18H6zM9 8h6M9 12h6M9 16h4", Moduli.FATTURAZIONE),
+    // 1.8.0 (invoice.md §2): la voce si chiamava Invoice (il modulo resta fatturazione); dal 06/12/2026 (menu.md) di nuovo
+    // Fatturazione, come nella mappa: è il gruppo con Fatture, Vendite, Acquisti... ([MenuMappa]).
+    FATTURAZIONE("Fatturazione", 0xFFD9F4FA, 0xFF0E7090, "M6 3h12v18H6zM9 8h6M9 12h6M9 16h4", Moduli.FATTURAZIONE),
     PREVENTIVI("Preventivi", 0xFFECE7FF, 0xFF5925DC, "M7 3h7l5 5v13H7zM14 3v5h5M10 13h6M10 17h4", Moduli.PREVENTIVI),
     CLIENTI("Clienti", 0xFFDDF5E8, 0xFF067647, "M16 19v-1a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v1M9.5 10a3 3 0 1 0 0-6 3 3 0 0 0 0 6M21 19v-1a4 4 0 0 0-3-3.9M15.5 4.1a3 3 0 0 1 0 5.8", Moduli.CLIENTI),
     // 1.4.0 (servizi.md §1): i Servizi subito dopo Preventivi; un'etichetta del prezzo, fucsia (un colore che il menu non aveva).
@@ -130,80 +135,198 @@ enum class Sezione(val nome: String, val fondo: Long, val tratto: Long, disegno:
     fun vista(p: Permessi): Boolean = when (this) { SERVIZI -> p.vedeServizi; MODELLI -> p.vedeModelli; FISCALITA -> p.vedeFiscalita; else -> p.vede(modulo) }
 }
 
+/** Il colore e l'icona di una voce del menu o di un gruppo (design Fai, fai.md §6). */
+class AspettoVoce(val fondo: Long, val tratto: Long, val icona: ImageVector) {
+    companion object {
+        fun di(s: Sezione) = AspettoVoce(s.fondo, s.tratto, s.icona)
+
+        // 06/12/2026 (menu.md): le voci nuove della mappa, come sul computer (pc/ui/regole-casa.js, VOCI_FAI). Previdenza,
+        // rossa, l'ombrello; Altro, i quattro quadrati.
+        val PREVIDENZA by lazy { AspettoVoce(0xFFFEE4E2, 0xFFB42318, Icone.voce("PREVIDENZA", "M3 12a9 9 0 0 1 18 0zM12 12v6.5a2.5 2.5 0 0 1-5 0")) }
+        val ALTRO by lazy { AspettoVoce(0xFFEEF2F6, 0xFF364152, Icone.voce("ALTRO", "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z")) }
+    }
+}
+
 /**
- * 1.8.0 (invoice.md §2): il gruppo Invoice del menu laterale. Le voci aprono una rotta "invoice/…" nella pila della loro
- * sezione (Vendite, Acquisti, Pro-forma e Impostazioni in Invoice, Preventivi nei Preventivi) o la prima pagina di
- * Clienti e di Prodotti e servizi, che escono dal menu principale. Ognuna col suo permesso di oggi.
+ * Una voce del menu laterale della mappa: una pagina ([sezione], con la sua [rotta]) o un gruppo a tendina ([sotto]).
  *
- * 03/12/2026 (Andrea: "dentro ad Invoice ci deve essere anche la voce Fatture, che è quella che si apre di default
- * appena clicchi su Invoice"): Fatture è la prima voce e apre la pagina delle fatture (Da fatturare, Fatture,
- * Ricevute…), la prima pagina di Invoice.
- *
- * 06/12/2026 (Andrea: "le voci sul menù laterale che hanno più voci sotto di loro [...] devono avere una freccetta a
- * destra, che deve fare come da menù di tendina; [...] quando clicchi questa voce non si deve aprire subito una pagina,
- * ma si deve aprire solamente il menù"; invoice.md §10): un tocco su Invoice apre e chiude il gruppo e basta.
+ * [chiave] è unica in tutto l'albero e uguale al computer (pc/ui/regole.js, MENU_MAPPA): "menu-<chiave>" è il bersaglio
+ * della visita. [modulo] = il permesso che serve per vedere la voce, con le regole di [Sezione.accesa] (soldi, Servizi,
+ * Modelli, Fiscalità, funzioni spente). [rotta] = la pagina messa da sola nella pila della sezione (null = la sua prima
+ * pagina). [wip] = la pagina c'è solo come "Work in Progress" (rotta "wip/<chiave>"). [parteFiscalita] e [segmentoBanche]:
+ * la parte della pagina di Fiscalità o di Banche su cui la voce la apre (le due Banche della mappa).
  */
-enum class VoceInvoice(val nome: String, val sezione: Sezione, val rotta: String?) {
-    FATTURE("Fatture", Sezione.FATTURAZIONE, null),
-    VENDITE("Vendite", Sezione.FATTURAZIONE, "invoice/vendite"),
-    ACQUISTI("Acquisti", Sezione.FATTURAZIONE, "invoice/acquisti"),
-    PREVENTIVI("Preventivi", Sezione.PREVENTIVI, "invoice/preventivi"),
-    PROFORMA("Parcelle pro-forma", Sezione.FATTURAZIONE, "invoice/proforma"),
-    CLIENTI("Clienti e fornitori", Sezione.CLIENTI, null),
-    SERVIZI("Prodotti e servizi", Sezione.SERVIZI, null),
-    IMPOSTAZIONI("Impostazioni", Sezione.FATTURAZIONE, "invoice/impostazioni"),
-    ;
+data class VoceMappa(
+    val chiave: String,
+    val nome: String,
+    val modulo: String = "",
+    val sezione: Sezione? = null,
+    val rotta: String? = null,
+    val wip: Boolean = false,
+    val aspetto: AspettoVoce? = null,
+    val sotto: List<VoceMappa> = emptyList(),
+    val parteFiscalita: ParteFiscalita? = null,
+    val segmentoBanche: SegmentoBanche? = null,
+    /** Dopo una riga, come sul computer (Altro sta un po' a parte). */
+    val staccata: Boolean = false,
+) {
+    val gruppo: Boolean get() = sotto.isNotEmpty()
 
     /**
-     * La rotta da aprire: i Preventivi di Invoice (riepilogo ed elenco) vogliono anche i soldi, come le fatture; senza,
-     * la pagina dei preventivi di sempre.
+     * La rotta da aprire: i Preventivi di Fatturazione (riepilogo ed elenco, come in Invoice) vogliono anche i soldi, come
+     * le fatture; senza, la pagina dei preventivi di sempre.
      */
-    fun rottaPer(p: Permessi): String? = if (this == PREVENTIVI && !p.costi) null else rotta
+    fun rottaPer(p: Permessi): String? = if (chiave == "preventivi" && !p.costi) null else rotta
 
-    companion object {
-        /** Le voci che escono dal menu principale per stare nel gruppo. */
-        val NEL_GRUPPO = setOf(Sezione.PREVENTIVI, Sezione.CLIENTI, Sezione.SERVIZI)
+    /**
+     * Il numerino lo porta solo la voce che è la pagina del suo modulo (Fatture per la fatturazione), non le altre pagine
+     * dello stesso permesso (Vendite, Impostazioni fatture, la Banche dei conti): come sul computer (numeroVoce).
+     */
+    val conNumerino: Boolean get() = sezione != null && !wip && (chiave == modulo || (chiave == "fatture" && modulo == Moduli.FATTURAZIONE))
+}
 
-        /**
-         * Le voci del gruppo che il ruolo vede, dalle voci accese del menu ([voci]). L'esterno non vede Invoice. Fatture col
-         * permesso di Vendite (le fatture e i soldi).
-         */
-        fun visibili(voci: Collection<Sezione>, p: Permessi, esterno: Boolean): List<VoceInvoice> = if (esterno) emptyList() else entries.filter { v ->
-            when (v) {
-                FATTURE, VENDITE, ACQUISTI, PROFORMA, IMPOSTAZIONI -> Sezione.FATTURAZIONE in voci && p.costi
-                else -> v.sezione in voci
-            }
+/**
+ * 06/12/2026 (Andrea, con la mappa "Funzionalità" di Manuel: "Ora questa deve [essere] la disposizione del menù laterale,
+ * e tutte le voci che per ora non esistono devono essere presenti, ma se cliccate devono mostrare solo Work in Progress;
+ * per tutto quello che c'è ora nell'app ma che non c'è nella foto mettilo dentro ad una Tab [...] chiamata Altro").
+ * docs/gestionale/menu.md. Il menu laterale è quest'albero, uguale al computer (pc/ui/regole.js, MENU_MAPPA): voci sole e
+ * gruppi a tendina; un gruppo apre e chiude le sue voci e basta (1.8.3), le pagine si aprono dalle voci. Casi condivisi
+ * col computer: pc/prove/casi-menu.json (MenuTest). Prende il posto del gruppo Invoice della 1.8.0-1.8.3 (VoceInvoice).
+ */
+object MenuMappa {
+    private fun voce(chiave: String, nome: String, s: Sezione, rotta: String? = null, modulo: String = s.modulo, aspetto: AspettoVoce? = null,
+        parte: ParteFiscalita? = null, banche: SegmentoBanche? = null) =
+        VoceMappa(chiave, nome, modulo, s, rotta, aspetto = aspetto, parteFiscalita = parte, segmentoBanche = banche)
+
+    /** Una voce che non c'è ancora: si vede col permesso [modulo] della sezione [s] e apre "wip/<chiave>". */
+    private fun wip(chiave: String, nome: String, s: Sezione, aspetto: AspettoVoce? = null) =
+        VoceMappa(chiave, nome, s.modulo, s, "wip/$chiave", wip = true, aspetto = aspetto)
+
+    private fun gruppo(chiave: String, nome: String, aspetto: AspettoVoce, vararg sotto: VoceMappa, staccata: Boolean = false) =
+        VoceMappa(chiave, nome, aspetto = aspetto, sotto = sotto.toList(), staccata = staccata)
+
+    val ALBERO: List<VoceMappa> by lazy {
+        listOf(
+            voce("dashboard", "Dashboard", Sezione.DASHBOARD, aspetto = AspettoVoce.di(Sezione.DASHBOARD)),
+            // 1.8.0-1.8.3: era Invoice (il modulo e i permessi restano "fatturazione"). Fatturazione › Fiscalità è Work in
+            // Progress e si vede con la fatturazione (risposte di Andrea del 06/12).
+            gruppo(
+                "fatturazione", "Fatturazione", AspettoVoce.di(Sezione.FATTURAZIONE),
+                voce("fatture", "Fatture", Sezione.FATTURAZIONE),
+                voce("vendite", "Vendite", Sezione.FATTURAZIONE, "invoice/vendite"),
+                voce("acquisti", "Acquisti", Sezione.FATTURAZIONE, "invoice/acquisti"),
+                voce("preventivi", "Preventivi", Sezione.PREVENTIVI, "invoice/preventivi"),
+                voce("proforma", "Parcelle pro-forma", Sezione.FATTURAZIONE, "invoice/proforma"),
+                voce("spese", "Spese", Sezione.SPESE),
+                wip("fiscalita-fatture", "Fiscalità", Sezione.FATTURAZIONE),
+            ),
+            gruppo(
+                "gestione", "Project management", AspettoVoce.di(Sezione.COMMESSE),
+                voce("commesse", "Commesse", Sezione.COMMESSE),
+                voce("progetti", "Progetti", Sezione.PROGETTI),
+                voce("servizi", "Prodotti e servizi", Sezione.SERVIZI),
+                voce("rapportini", "Rapportini", Sezione.RAPPORTINI),
+            ),
+            voce("ticket", "Ticket", Sezione.TICKET, aspetto = AspettoVoce.di(Sezione.TICKET)),
+            // Le parti della pagina di Fiscalità; Banche apre la pagina delle banche sullo Scadenziario.
+            gruppo(
+                "fiscalita", "Fiscalità", AspettoVoce.di(Sezione.FISCALITA),
+                voce("spese-personali", "Spese personali", Sezione.FISCALITA, parte = ParteFiscalita.SPESE),
+                voce("tasse", "Pagamenti / tasse | F24", Sezione.FISCALITA, parte = ParteFiscalita.TASSE),
+                voce("banche", "Banche", Sezione.BANCHE, banche = SegmentoBanche.SCADENZIARIO),
+                voce("dichiarazione", "Dichiarazione dei redditi", Sezione.FISCALITA, parte = ParteFiscalita.DICHIARAZIONE),
+            ),
+            // Scadenze apre il calendario di sempre (la voce Calendario fino alla 1.8.3).
+            gruppo("calendario", "Calendario", AspettoVoce.di(Sezione.ATTIVITA), voce("scadenze", "Scadenze", Sezione.ATTIVITA)),
+            // Partita IVA, Immobili e Previdenza sono cose del titolare: si vedono con Fiscalità (Banche e i soldi).
+            gruppo(
+                "documentale", "Documenti", AspettoVoce.di(Sezione.DOCUMENTI),
+                wip("partita-iva", "Partita IVA", Sezione.FISCALITA),
+                wip("immobili", "Immobili", Sezione.FISCALITA),
+            ),
+            wip("previdenza", "Previdenza", Sezione.FISCALITA, AspettoVoce.PREVIDENZA),
+            // La pagina delle impostazioni dello studio è la prima voce ("Studio e utenti"). Due Banche nella mappa: in
+            // Fiscalità lo scadenziario e i movimenti, qui i conti dello studio.
+            gruppo(
+                "impostazioni", "Impostazioni", AspettoVoce.di(Sezione.AMMINISTRAZIONE),
+                voce("studio", "Studio e utenti", Sezione.AMMINISTRAZIONE),
+                voce("persone", "Persone", Sezione.PERSONE),
+                voce("modelli", "Modelli", Sezione.MODELLI),
+                voce("mezzi", "Mezzi", Sezione.MEZZI),
+                voce("collaboratori", "Collaboratori", Sezione.COLLABORATORI),
+                voce("integrazioni", "Integrazioni", Sezione.INTEGRAZIONI),
+                voce("conti", "Banche", Sezione.BANCHE, banche = SegmentoBanche.CONTI),
+            ),
+            // Quello che c'è nell'app ma non nella mappa.
+            gruppo(
+                "altro", "Altro", AspettoVoce.ALTRO,
+                voce("clienti", "Clienti e fornitori", Sezione.CLIENTI),
+                voce("impostazioni-fatture", "Impostazioni fatture", Sezione.FATTURAZIONE, "invoice/impostazioni"),
+                voce("documenti", "Documenti", Sezione.DOCUMENTI),
+                voce("comunicazioni", "WhatsApp", Sezione.COMUNICAZIONI),
+                voce("portale", "Portale clienti", Sezione.PORTALE),
+                staccata = true,
+            ),
+        )
+    }
+
+    /** La voce dell'albero con questa chiave (anche un gruppo), o null. */
+    fun voce(chiave: String): VoceMappa? = ALBERO.firstNotNullOfOrNull { v -> if (v.chiave == chiave) v else v.sotto.firstOrNull { it.chiave == chiave } }
+
+    /** Il gruppo che contiene la voce ("" se è una voce sola o non c'è). */
+    fun gruppoDi(chiave: String): String = ALBERO.firstOrNull { g -> g.sotto.any { it.chiave == chiave } }?.chiave.orEmpty()
+
+    /**
+     * Il menu dai moduli delle voci che si vedono ([moduli]: i [Sezione.modulo] delle sezioni accese, dopo permessi e
+     * funzioni spente): l'albero senza le voci dei moduli che non si vedono e senza i gruppi rimasti vuoti. Per l'esterno
+     * Collaboratori è "La tua scheda" e le voci Work in Progress non ci sono.
+     */
+    fun menu(moduli: Set<String>, esterno: Boolean): List<VoceMappa> {
+        fun si(v: VoceMappa) = v.modulo in moduli && !(esterno && v.wip)
+        fun nome(v: VoceMappa) = if (esterno && v.modulo == Moduli.COLLABORATORI) v.copy(nome = "La tua scheda") else v
+        return ALBERO.mapNotNull { v ->
+            if (!v.gruppo) v.takeIf(::si)?.let(::nome)
+            else v.sotto.filter(::si).map(::nome).takeIf { it.isNotEmpty() }?.let { v.copy(sotto = it) }
         }
+    }
 
-        /** Il gruppo resta aperto mentre si sta in una delle sue pagine. */
-        fun dentro(s: Sezione): Boolean = s == Sezione.FATTURAZIONE || s in NEL_GRUPPO
+    /** Il menu dalle sezioni accese (quelle di [vociMenu] in MainActivity). */
+    fun menu(voci: Collection<Sezione>, esterno: Boolean): List<VoceMappa> = menu(voci.map { it.modulo }.toSet(), esterno)
 
-        /**
-         * 06/12/2026: Invoice si accende quando la pagina aperta è sua e non si vede la voce del gruppo che la accende:
-         * col gruppo chiuso (la pagina è nascosta lì dentro) o senza una voce sua ([accesa] null: Fatture vuole i soldi).
-         */
-        fun invoiceAccesa(attiva: Sezione, accesa: VoceInvoice?, aperto: Boolean): Boolean = dentro(attiva) && (accesa == null || !aperto)
+    /** I gruppi aperti quando il menu si apre: solo quello della pagina aperta (nessuno se la pagina è una voce sola). */
+    fun apertiDi(attiva: String): Set<String> = setOf(gruppoDi(attiva)).filter { it.isNotEmpty() }.toSet()
 
-        /**
-         * La voce del gruppo della pagina aperta, dalla sezione e dalla prima pagina della sua pila (null = fuori dal
-         * gruppo). La pagina delle fatture, e quello che si apre da lì (una fattura, una ricevuta), è Fatture.
-         */
-        fun attiva(s: Sezione, rotta: String?): VoceInvoice? = when {
-            rotta?.startsWith("invoice/") == true -> entries.firstOrNull { it.rotta != null && rotta.startsWith(it.rotta) }
-            s == Sezione.FATTURAZIONE -> FATTURE
-            s == Sezione.PREVENTIVI -> PREVENTIVI
-            s == Sezione.CLIENTI -> CLIENTI
-            s == Sezione.SERVIZI -> SERVIZI
-            else -> null
+    /**
+     * Un gruppo si accende quando è chiuso e la pagina aperta è sua (nascosta lì dentro, come Invoice nella 1.8.3); aperto
+     * no: si accende la sua voce.
+     */
+    fun gruppoAcceso(g: VoceMappa, attiva: String, aperto: Boolean): Boolean = !aperto && g.sotto.any { it.chiave == attiva }
+
+    /** Il numerino della testata di un gruppo: chiuso la somma di quelli delle sue voci, aperto niente (lo porta ognuna). */
+    fun numeroGruppo(numeriVoci: List<Int>, aperto: Boolean): Int = if (aperto) 0 else numeriVoci.sum()
+
+    /** Una riga per voce, come nei casi condivisi: "Nome", o "Nome › voce · voce" per un gruppo. */
+    fun righe(menu: List<VoceMappa>): List<String> = menu.map { v -> v.nome + if (v.gruppo) " › " + v.sotto.joinToString(" · ") { it.nome } else "" }
+
+    /**
+     * La chiave della voce della pagina aperta, come voceAttiva del computer: dalla sezione, dalla sua pila (la prima
+     * pagina dice la voce del menu da cui si è partiti: "invoice/vendite", "wip/previdenza"; altrimenti la pagina in cima
+     * dice la sezione, con [sezioneDiRotta]) e, per Fiscalità e Banche, dalla parte che la pagina mostra ([parte],
+     * [segmento]: le schede in cima alla pagina, che si cambiano anche lì). "" = nessuna voce.
+     */
+    fun attiva(sezione: Sezione, pila: List<String>, parte: ParteFiscalita, segmento: SegmentoBanche): String {
+        val prima = pila.firstOrNull()
+        if (prima != null && prima.startsWith("wip/")) return prima.removePrefix("wip/").takeIf { voce(it)?.wip == true }.orEmpty()
+        if (prima != null && prima.startsWith("invoice/")) {
+            ALBERO.flatMap { it.sotto }.firstOrNull { it.rotta != null && prima.startsWith(it.rotta) }?.let { return it.chiave }
         }
-
-        /**
-         * Le voci del menu principale, nell'ordine dell'enum ([Sezione]): con il gruppo ([conGruppo]) Preventivi, Clienti e
-         * Prodotti e servizi escono e Invoice c'è anche senza il permesso delle fatture (apre la prima voce che si vede).
-         */
-        fun vociPrincipali(voci: List<Sezione>, conGruppo: Boolean): List<Sezione> =
-            if (!conGruppo) voci.sortedBy { it.ordinal }
-            else (voci.filter { it !in NEL_GRUPPO } + listOf(Sezione.FATTURAZIONE).filter { it !in voci }).sortedBy { it.ordinal }
+        return when (val s = sezioneDiRotta(pila.lastOrNull(), sezione)) {
+            Sezione.FISCALITA -> voce("fiscalita")!!.sotto.first { it.parteFiscalita == parte }.chiave
+            Sezione.BANCHE -> if (segmento == SegmentoBanche.CONTI) "conti" else "banche"
+            // La prima voce della sezione, nell'ordine dell'albero: Fatture prima di Vendite, Studio e utenti, Scadenze...
+            else -> ALBERO.flatMap { if (it.gruppo) it.sotto else listOf(it) }
+                .firstOrNull { it.sezione == s && !it.wip && it.parteFiscalita == null && it.segmentoBanche == null }?.chiave.orEmpty()
+        }
     }
 }
 
@@ -235,13 +358,13 @@ class Navigatore(
     private val onFirmaPreventivo: (String) -> Unit = {},
     private val onRapportinoDaTicket: (eu.stgm.wisper.rapportino.Rapportino) -> Unit = {},
     private val onNuovoRapportinoProgetto: (String) -> Unit = {},
-    /** 1.8.0: una sezione aperta direttamente su una sua pagina (le voci del gruppo Invoice, i collegamenti "invoice"). */
+    /** 1.8.0: una sezione aperta direttamente su una sua pagina (le voci del menu con una rotta, i collegamenti "invoice"). */
     private val onApriIn: (Sezione, String) -> Unit = { _, _ -> },
 ) {
     fun vai(rotta: String) = onVai(rotta)
     fun indietro() = onIndietro()
 
-    /** Va alla sezione [s] con la sola pagina [rotta] nella pila (una voce del gruppo Invoice). */
+    /** Va alla sezione [s] con la sola pagina [rotta] nella pila (una voce del menu: Vendite, una Work in Progress...). */
     fun apriIn(s: Sezione, rotta: String) = onApriIn(s, rotta)
 
     /** Va a una sezione dalla sua prima pagina; per Rapportini si può dare il filtro. */
@@ -302,6 +425,8 @@ fun sezioneDiRotta(rotta: String?, base: Sezione): Sezione = when {
     rotta.startsWith("tu/") -> base
     rotta == "tutto" -> Sezione.DASHBOARD
     rotta.startsWith("integrazion") -> Sezione.INTEGRAZIONI
+    // 06/12/2026 (menu.md): una pagina Work in Progress si vede col permesso della sua voce.
+    rotta.startsWith("wip/") -> MenuMappa.voce(rotta.removePrefix("wip/"))?.takeIf { it.wip }?.sezione ?: base
     // 1.8.0 (invoice.md §2): le pagine di Invoice; i Preventivi col permesso dei preventivi.
     rotta == "invoice/preventivi" -> Sezione.PREVENTIVI
     rotta.startsWith("invoice/") -> Sezione.FATTURAZIONE
@@ -488,19 +613,27 @@ fun BordoMenu(onApri: () -> Unit, modifier: Modifier = Modifier) {
 // ---------------------------------------------------------------------------------- il menu laterale
 
 /**
- * Il contenuto del menu (prototipo, .cassetto): chi è entrato, le voci che il
- * ruolo vede, il numerino giallo su Fatturazione, lo stato del collegamento ed Esci.
+ * Il contenuto del menu (prototipo, .cassetto): chi è entrato, le voci che il ruolo vede, i numerini gialli, lo stato del
+ * collegamento ed Esci.
+ *
+ * 06/12/2026 (docs/gestionale/menu.md): le voci sono l'albero della mappa di Manuel ([MenuMappa]), voci sole e gruppi a
+ * tendina. Un gruppo è un pulsante con la freccia a destra (giù chiuso, su aperto; 1.8.3, Andrea: "quando clicchi questa
+ * voce non si deve aprire subito una pagina, ma si deve aprire solamente il menù"): un tocco apre e chiude le sue voci e
+ * basta, il cassetto resta aperto e gli altri gruppi restano come sono. Il menu si apre con aperto solo il gruppo della
+ * pagina aperta.
  */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun CassettoMenu(
     utente: Utente,
     voci: List<Sezione>,
-    attiva: Sezione,
-    /** I numerini gialli: Fatturazione (clienti da fatturare), Ticket e assistenza (da prendere), Documenti (da approvare). */
+    /** La chiave della voce della pagina aperta ([MenuMappa.attiva]; "" = nessuna). */
+    attiva: String,
+    /** I numerini gialli per sezione: Fatturazione (clienti da fatturare), Ticket (da prendere), Documenti (da approvare)... */
     numeri: Map<Sezione, Int>,
     collegato: Boolean,
     statoCollegamento: String,
-    onVoce: (Sezione) -> Unit,
+    onVoce: (VoceMappa) -> Unit,
     onRiprova: () -> Unit,
     onEsci: () -> Unit,
     onChiudi: () -> Unit,
@@ -508,23 +641,30 @@ fun CassettoMenu(
     esterno: String = "",
     /** Collega un computer col QR (collega-qr.md §7); null = la voce non c'è (la visita guidata). */
     onCollega: (() -> Unit)? = null,
-    /** 1.8.0 (invoice.md §2): le voci del gruppo Invoice che il ruolo vede (vuoto = niente gruppo, come prima). */
-    vociInvoice: List<VoceInvoice> = emptyList(),
-    /** La voce del gruppo della pagina aperta (null = fuori dal gruppo). */
-    invoiceAttiva: VoceInvoice? = null,
-    onInvoice: (VoceInvoice) -> Unit = {},
+    /** Cresce ogni volta che il menu si è richiuso del tutto: alla prossima apertura i gruppi tornano come dice la pagina. */
+    giro: Int = 0,
 ) {
     val c = W.colori
-    // Il gruppo è aperto mentre si sta in una delle sue pagine e chiuso fuori; 06/12/2026: un tocco su Invoice lo apre e
-    // lo chiude, senza aprire pagine (il cassetto resta aperto).
-    var gruppoAperto by androidx.compose.runtime.saveable.rememberSaveable(attiva) { androidx.compose.runtime.mutableStateOf(VoceInvoice.dentro(attiva)) }
-    val conGruppo = vociInvoice.isNotEmpty()
-    // Le voci del menu principale: Preventivi, Clienti e Prodotti e servizi stanno nel gruppo; Invoice c'è se se ne vede
-    // almeno una del gruppo (anche senza il permesso delle fatture).
-    val principali = VoceInvoice.vociPrincipali(voci, conGruppo)
-    // La voce accesa nel gruppo, se chi è entrato la vede (Fatture vuole i soldi: senza, sulla pagina delle fatture resta
-    // accesa Invoice).
-    val accesaNelGruppo = invoiceAttiva?.takeIf { it in vociInvoice }
+    val menu = MenuMappa.menu(voci, esterno.isNotBlank())
+    // I gruppi aperti coi tocchi ("fiscalita,altro"); null = come dice la pagina: aperto solo il gruppo della pagina aperta.
+    // Torna null ogni volta che il menu si richiude del tutto ([giro]), come sul computer a ogni cambio di pagina.
+    var scelti by androidx.compose.runtime.saveable.rememberSaveable(giro) { androidx.compose.runtime.mutableStateOf<String?>(null) }
+    // La visita guidata indica una voce che sta in un gruppo chiuso: il gruppo si apre (come sul computer, mostraNelMenu).
+    val visita = LocalVisita.current
+    val perVisita = visita?.takeIf { it.attiva }?.corrente?.bersaglio?.takeIf { it.startsWith("menu-") }
+        ?.let { MenuMappa.gruppoDi(it.removePrefix("menu-")) }.orEmpty()
+    val aperti: Set<String> = (scelti?.split(',')?.filter { it.isNotEmpty() }?.toSet() ?: MenuMappa.apertiDi(attiva))
+        .plus(perVisita).filter { it.isNotEmpty() }.toSet()
+    // Un gruppo appena aperto col tocco si porta in vista (come sul computer): in fondo al menu le sue voci finivano sotto.
+    var daMostrare by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("") }
+    fun tocca(g: String) {
+        if (g !in aperti) daMostrare = g
+        scelti = (if (g in aperti) aperti - g else aperti + g).joinToString(",")
+    }
+    // Toccata una voce, i gruppi restano come sono mentre il menu si richiude (la pagina nuova non li rimescola).
+    fun apri(v: VoceMappa) { if (scelti == null) scelti = aperti.joinToString(","); onVoce(v) }
+    // Il numerino lo porta solo la voce che è la pagina del suo modulo ([VoceMappa.conNumerino]).
+    fun numeroDi(v: VoceMappa): Int = if (v.conNumerino) v.sezione?.let { numeri[it] } ?: 0 else 0
     Column(Modifier.fillMaxSize()) {
         Row(
             Modifier.fillMaxWidth().statusBarsPadding().padding(start = 20.dp, end = 16.dp, top = 20.dp, bottom = 12.dp),
@@ -547,25 +687,45 @@ fun CassettoMenu(
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 12.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            principali.forEach { s ->
-                if (s == Sezione.AMMINISTRAZIONE) Box(Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, top = 6.dp, bottom = 6.dp).height(1.dp).background(c.riga))
-                if (s == Sezione.FATTURAZIONE && conGruppo) {
-                    // 06/12/2026 (invoice.md §10): Invoice è una tendina con la freccia a destra; le pagine si aprono dalle voci.
-                    VoceCassetto(
-                        s, VoceInvoice.invoiceAccesa(attiva, accesaNelGruppo, gruppoAperto), numeri[s] ?: 0, s.nome,
-                        Modifier.bersaglio("menu-invoice"), aperto = gruppoAperto,
-                    ) { gruppoAperto = !gruppoAperto }
-                    androidx.compose.animation.AnimatedVisibility(
-                        gruppoAperto,
-                        enter = androidx.compose.animation.expandVertically() + androidx.compose.animation.fadeIn(),
-                        exit = androidx.compose.animation.shrinkVertically() + androidx.compose.animation.fadeOut(),
-                    ) {
-                        Column(Modifier.padding(start = 48.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            vociInvoice.forEach { v -> VoceGruppo(v.nome, v == accesaNelGruppo, Modifier.bersaglio("menu-invoice-" + v.name.lowercase())) { onInvoice(v) } }
+            menu.forEach { v ->
+                // Altro sta un po' a parte, dopo una riga (come Impostazioni fino alla 1.8.3).
+                if (v.staccata) Box(Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, top = 6.dp, bottom = 6.dp).height(1.dp).background(c.riga))
+                val aspetto = v.aspetto ?: AspettoVoce.di(v.sezione ?: Sezione.DASHBOARD)
+                val aperto = v.chiave in aperti
+                val numeriSotto = v.sotto.map(::numeroDi)
+                val acceso = MenuMappa.gruppoAcceso(v, attiva, aperto)
+                val n = if (v.gruppo) MenuMappa.numeroGruppo(numeriSotto, aperto) else numeroDi(v)
+                val suaPagina = v.chiave == attiva || v.sotto.any { it.chiave == attiva }
+                androidx.compose.runtime.key(v.chiave) {
+                    val richiesta = androidx.compose.runtime.remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
+                    androidx.compose.runtime.LaunchedEffect(daMostrare) {
+                        if (daMostrare == v.chiave) {
+                            kotlinx.coroutines.delay(280)
+                            richiesta.bringIntoView()
+                            daMostrare = ""
                         }
                     }
-                } else {
-                    VoceCassetto(s, s == attiva, numeri[s] ?: 0, if (s == Sezione.COLLABORATORI && esterno.isNotBlank()) "La tua scheda" else s.nome) { onVoce(s) }
+                    // Richiuso il menu, la voce della pagina aperta (o il suo gruppo) si porta in vista per la prossima apertura:
+                    // come sul computer (mostraVoceAttiva), dalle Impostazioni non si riapre in cima con la voce accesa sotto.
+                    androidx.compose.runtime.LaunchedEffect(giro, attiva) {
+                        if (suaPagina) { kotlinx.coroutines.delay(320); richiesta.bringIntoView() }
+                    }
+                    if (!v.gruppo) {
+                        VoceCassetto(aspetto, v.chiave == attiva, n, fraseNumerino(v.sezione, n), v.nome, Modifier.bringIntoViewRequester(richiesta).bersaglio("menu-" + v.chiave)) { apri(v) }
+                    } else Column(Modifier.bringIntoViewRequester(richiesta), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        VoceCassetto(aspetto, acceso, n, fraseNumerino(null, n), v.nome, Modifier.bersaglio("menu-" + v.chiave), aperto = aperto) { tocca(v.chiave) }
+                        androidx.compose.animation.AnimatedVisibility(
+                            aperto,
+                            enter = androidx.compose.animation.expandVertically() + androidx.compose.animation.fadeIn(),
+                            exit = androidx.compose.animation.shrinkVertically() + androidx.compose.animation.fadeOut(),
+                        ) {
+                            Column(Modifier.padding(start = 48.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                v.sotto.forEachIndexed { i, s ->
+                                    VoceGruppo(s.nome, s.chiave == attiva, numeriSotto[i], fraseNumerino(s.sezione, numeriSotto[i]), Modifier.bersaglio("menu-" + s.chiave)) { apri(s) }
+                                }
+                            }
+                        }
+                    }
                 }
             }
             // Collega un computer col QR (prototipo Collega-QR.html): dopo le voci.
@@ -610,9 +770,37 @@ fun CassettoMenu(
     }
 }
 
-/** Una voce del gruppo Invoice: rientrata sotto Invoice, senza icona né colore proprio (invoice.md §2), alta 48. */
+/** Cosa dice il numerino a chi non lo vede; un gruppo chiuso porta la somma delle sue voci. */
+private fun fraseNumerino(s: Sezione?, numero: Int): String = when (s) {
+    Sezione.FATTURAZIONE -> "$numero da fatturare"
+    Sezione.TICKET -> "$numero da prendere"
+    Sezione.DOCUMENTI -> "$numero da approvare"
+    Sezione.PERSONE -> if (numero == 1) "1 richiesta da approvare" else "$numero richieste da approvare"
+    Sezione.COLLABORATORI -> "$numero con documenti scaduti"
+    Sezione.COMUNICAZIONI -> if (numero == 1) "1 messaggio da mandare" else "$numero messaggi da mandare"
+    Sezione.INTEGRAZIONI -> "$numero in Errore"
+    Sezione.RAPPORTINI -> "$numero da approvare"
+    else -> "$numero da guardare"
+}
+
+/** Il numerino giallo di una voce (oltre 99: "99+"). */
 @Composable
-private fun VoceGruppo(nome: String, attiva: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+private fun Numerino(numero: Int, frase: String) {
+    val c = W.colori
+    Box(
+        Modifier.widthIn(min = 26.dp).height(26.dp).clip(RoundedCornerShape(13.dp)).background(c.testo).padding(horizontal = 8.dp)
+            .semantics { contentDescription = frase },
+        contentAlignment = Alignment.Center,
+    ) { Text(if (numero > 99) "99+" else "$numero", style = Testi.piccolo.copy(fontWeight = FontWeight.ExtraBold), color = c.foglio) }
+}
+
+/**
+ * Una voce di un gruppo: rientrata sotto il gruppo, senza icona né colore proprio (invoice.md §2), alta almeno 48. Dal
+ * 06/12/2026 i nomi lunghi della mappa ("Pagamenti / tasse | F24") vanno a capo invece di tagliarsi, e la voce porta il
+ * suo numerino.
+ */
+@Composable
+private fun VoceGruppo(nome: String, attiva: Boolean, numero: Int, frase: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val c = W.colori
     Row(
         modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(14.dp))
@@ -621,24 +809,29 @@ private fun VoceGruppo(nome: String, attiva: Boolean, modifier: Modifier = Modif
             .semantics { role = Role.Tab; selected = attiva }
             .padding(horizontal = 12.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text(
             nome, style = Testi.secondarioGrande.copy(fontWeight = if (attiva) FontWeight.ExtraBold else FontWeight.SemiBold),
-            color = if (attiva) c.testo else c.testo2, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            color = if (attiva) c.testo else c.testo2, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
         )
+        if (numero > 0) Numerino(numero, frase)
     }
 }
 
 /**
- * Una voce del menu. [aperto] non null = la voce di un gruppo (Invoice): la freccia a destra, giù chiusa e su aperta,
- * come una tendina (06/12/2026).
+ * Una voce del menu, sola o testata di un gruppo. [aperto] non null = un gruppo: la freccia a destra, giù chiuso e su
+ * aperto, come una tendina (06/12/2026).
  */
 @Composable
-private fun VoceCassetto(s: Sezione, attiva: Boolean, numero: Int, nome: String = s.nome, modifier: Modifier = Modifier, aperto: Boolean? = null, onClick: () -> Unit) {
+private fun VoceCassetto(
+    aspetto: AspettoVoce, attiva: Boolean, numero: Int, frase: String, nome: String, modifier: Modifier = Modifier, aperto: Boolean? = null,
+    onClick: () -> Unit,
+) {
     val c = W.colori
     // Nel tema scuro il fondo è il tratto al 30% sulla scheda e il tratto si schiarisce (fai.md §3).
-    val tratto = androidx.compose.ui.graphics.Color(s.tratto)
-    val fondoIcona = if (c.scuro) lerp(c.scheda, tratto, 0.30f) else androidx.compose.ui.graphics.Color(s.fondo)
+    val tratto = androidx.compose.ui.graphics.Color(aspetto.tratto)
+    val fondoIcona = if (c.scuro) lerp(c.scheda, tratto, 0.30f) else androidx.compose.ui.graphics.Color(aspetto.fondo)
     val trattoIcona = if (c.scuro) lerp(tratto, androidx.compose.ui.graphics.Color.White, 0.60f) else tratto
     Row(
         modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(16.dp))
@@ -646,44 +839,49 @@ private fun VoceCassetto(s: Sezione, attiva: Boolean, numero: Int, nome: String 
             .clickable(onClick = onClick)
             .semantics {
                 if (aperto == null) { role = Role.Tab; selected = attiva }
-                else { role = Role.Button; stateDescription = if (aperto) "Aperto" else "Chiuso" }
+                else { role = Role.Button; stateDescription = if (aperto) "Aperto" else "Chiuso"; selected = attiva }
             }
             .padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Box(Modifier.size(36.dp).clip(RoundedCornerShape(11.dp)).background(fondoIcona), contentAlignment = Alignment.Center) {
-            Icon(s.icona, null, tint = trattoIcona, modifier = Modifier.size(20.dp))
+            Icon(aspetto.icona, null, tint = trattoIcona, modifier = Modifier.size(20.dp))
         }
+        // 06/12/2026: "Project management" col numerino e la freccia non ci stava ("Project manage…"): un nome lungo si
+        // stringe un poco (fino all'82%) prima dei puntini.
+        val base = Testi.pulsanteSecondario.copy(fontWeight = if (attiva) FontWeight.ExtraBold else FontWeight.Bold)
+        var scala by androidx.compose.runtime.remember(nome, numero > 0, aperto != null) { androidx.compose.runtime.mutableFloatStateOf(1f) }
         Text(
-            nome, style = Testi.pulsanteSecondario.copy(fontWeight = if (attiva) FontWeight.ExtraBold else FontWeight.Bold),
-            color = c.testo, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
+            nome, style = if (scala == 1f) base else base.copy(fontSize = base.fontSize * scala),
+            color = c.testo, modifier = Modifier.weight(1f), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+            onTextLayout = { if (it.hasVisualOverflow && scala > 0.83f) scala -= 0.06f },
         )
-        if (numero > 0) {
-            Box(
-                Modifier.widthIn(min = 26.dp).height(26.dp).clip(RoundedCornerShape(13.dp)).background(c.testo).padding(horizontal = 8.dp)
-                    .semantics {
-                        contentDescription = when (s) {
-                            Sezione.TICKET -> "$numero da prendere"
-                            Sezione.DOCUMENTI -> "$numero da approvare"
-                            Sezione.PERSONE -> if (numero == 1) "1 richiesta da approvare" else "$numero richieste da approvare"
-                            Sezione.MEZZI -> "$numero da guardare"
-                            Sezione.COLLABORATORI -> "$numero con documenti scaduti"
-                            Sezione.COMUNICAZIONI -> if (numero == 1) "1 messaggio da mandare" else "$numero messaggi da mandare"
-                            Sezione.PORTALE -> "$numero da guardare"
-                            Sezione.INTEGRAZIONI -> "$numero in Errore"
-                            Sezione.RAPPORTINI -> "$numero da approvare"
-                            else -> "$numero da fatturare"
-                        }
-                    },
-                contentAlignment = Alignment.Center,
-            ) { Text(if (numero > 99) "99+" else "$numero", style = Testi.piccolo.copy(fontWeight = FontWeight.ExtraBold), color = c.foglio) }
-        }
+        if (numero > 0) Numerino(numero, frase)
         if (aperto != null) {
             val giro by androidx.compose.animation.core.animateFloatAsState(if (aperto) 180f else 0f, tween(200), label = "freccia")
             Icon(
                 Icone.giu, null, tint = if (aperto) c.testo else c.tenue,
                 modifier = Modifier.size(22.dp).graphicsLayer { rotationZ = giro },
+            )
+        }
+    }
+}
+
+/**
+ * 06/12/2026 (Andrea: "tutte le voci che per ora non esistono devono essere presenti, ma se cliccate devono mostrare solo
+ * Work in Progress"): la pagina di una voce della mappa che non c'è ancora. Solo la scritta, grande e tenue, in mezzo
+ * (come sul computer: 30, ExtraBold, il colore tenue); sopra la testata col Menu, per andare altrove.
+ */
+@Composable
+fun PaginaWip() {
+    val c = W.colori
+    Column(Modifier.fillMaxSize().background(c.fondo).padding(horizontal = 20.dp).padding(top = 10.dp)) {
+        TestataMenu()
+        Box(Modifier.fillMaxWidth().weight(1f).padding(bottom = 52.dp), contentAlignment = Alignment.Center) {
+            Text(
+                "Work in Progress", style = Testi.titoloPagina.copy(fontSize = 30.sp, lineHeight = 36.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.3).sp),
+                color = c.tenue, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             )
         }
     }

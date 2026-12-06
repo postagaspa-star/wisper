@@ -172,12 +172,16 @@ async function main() {
     await aspetta(3000);
 
     // ------------------------------------------------------------- 1. La voce del menu e le tre parti
+    // 06/12/2026 (menu.md): Fiscalità è un gruppo della mappa, dopo Ticket, con le sue quattro voci; il clic apre solo il gruppo.
     const menu = await valuta("[...document.querySelectorAll('[data-visita^=nav-]')].map(x => x.dataset.visita.slice(4))");
-    // 03/12/2026 (Andrea): Fiscalità subito dopo Invoice; Banche sopra le Spese.
-    assert.equal(menu[menu.indexOf('fatturazione') + 1], 'fiscalita', 'Fiscalità sta subito dopo Invoice: ' + menu.join(', '));
-    assert.equal(menu[menu.indexOf('banche') + 1], 'spese', 'Banche sta sopra le Spese: ' + menu.join(', '));
-    await premi('[data-visita=nav-fiscalita]', 1500);
-    assert.equal(await hashOra(), '#fiscalita');
+    assert.deepEqual(menu.slice(0, 6), ['dashboard', 'fatturazione', 'gestione', 'ticket', 'fiscalita', 'calendario'], 'il menu: ' + menu.join(', '));
+    const prima = await hashOra();
+    await premi('[data-visita=nav-fiscalita]', 800);
+    assert.equal(await hashOra(), prima, 'il clic sul gruppo non cambia pagina');
+    assert.deepEqual(await valuta("[...document.querySelectorAll('#sotto-fiscalita .voce-sotto')].map(x => x.dataset.nome)"),
+      ['Spese personali', 'Pagamenti / tasse | F24', 'Banche', 'Dichiarazione dei redditi']);
+    await premi('[data-visita=nav-spese-personali]', 1500);
+    assert.equal(await hashOra(), '#fiscalita/spese');
     assert.equal(await titolo(), 'Spese personali', 'Fiscalità si apre sulle Spese personali');
     assert.deepEqual(await segmentiPagina(0), ['Spese personali', 'Pagamenti e tasse', 'Dichiarazione dei redditi']);
     assert.equal(await segmentoScelto(), 'Da fare', 'la pagina si apre su quello che resta da fare');
@@ -188,7 +192,7 @@ async function main() {
     assert.deepEqual(await gialliPagina(), ['Nuova spesa'], 'un solo pulsante giallo');
     assert.equal(await valuta("document.querySelectorAll('#principale p.tenue').length"), 0, 'niente frasi d\'aiuto fisse nella pagina');
     await foto('spese');
-    passo('Fiscalità è nel menu dopo Banche e si apre sulle Spese personali da fare (' + speseAperte.length + ')');
+    passo('Fiscalità è un gruppo del menu; Spese personali apre le spese da fare (' + speseAperte.length + ')');
 
     // ------------------------------------------------------------- 2. Una spesa già pagata, coi campi nell'ordine della mappa
     const ilGiorno = fraGiorni(-3);

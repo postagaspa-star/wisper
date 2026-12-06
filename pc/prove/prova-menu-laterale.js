@@ -78,15 +78,16 @@ async function main() {
     /** Lo stato del menu: dove è arrivato, se scorre, la barra, le sfumature, la voce aperta e dove si vede. */
     const menu = () => valuta(`(() => {
       const v = document.querySelector('#voci'), c = v.getBoundingClientRect();
-      const a = v.querySelector('.voce.attiva'), r = a && a.getBoundingClientRect();
+      // 06/12/2026 (menu.md): con i gruppi della mappa la voce accesa può essere una voce di un gruppo; tutto per data-visita.
+      const a = v.querySelector('.voce-sotto.attiva') || v.querySelector('.voce.attiva'), r = a && a.getBoundingClientRect();
       return { cima: v.scrollTop, alto: v.clientHeight, tutto: v.scrollHeight, barra: v.offsetWidth - v.clientWidth,
         su: v.classList.contains('piu-su'), giu: v.classList.contains('piu-giu'), maschera: getComputedStyle(v).maskImage || getComputedStyle(v).webkitMaskImage || '',
-        attiva: a ? a.dataset.nome : '', attivaIntera: !!r && r.top >= c.top && r.bottom <= c.bottom,
-        fuoco: document.activeElement && document.activeElement.closest('#voci') ? document.activeElement.dataset.nome : '' };
+        attiva: a ? a.dataset.visita : '', attivaIntera: !!r && r.top >= c.top && r.bottom <= c.bottom,
+        fuoco: document.activeElement && document.activeElement.closest('#voci') ? document.activeElement.dataset.visita : '' };
     })()`);
-    /** Il centro di una voce del menu, per cliccarla col mouse vero. */
+    /** Il centro di una voce del menu (data-visita), per cliccarla col mouse vero. */
     const centro = nome => valuta(`(() => {
-      const el = [...document.querySelectorAll('#voci .voce')].find(x => x.dataset.nome === ${JSON.stringify(nome)});
+      const el = [...document.querySelectorAll('#voci .voce, #voci .voce-sotto')].find(x => x.dataset.visita === ${JSON.stringify(nome)});
       if (!el) return null;
       const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
     })()`);
@@ -96,10 +97,10 @@ async function main() {
       for (const type of ['mousePressed', 'mouseReleased']) await cdp('Input.dispatchMouseEvent', { type, x: p.x, y: p.y, button: 'left', clickCount: 1 });
       await aspetta(1700);
     };
-    /** Le voci che si vedono per intero nel menu, dall'alto in basso. */
+    /** Le voci che aprono una pagina (non i gruppi) e si vedono per intero nel menu, dall'alto in basso (data-visita). */
     const vociIntere = () => valuta(`(() => {
       const v = document.querySelector('#voci'), c = v.getBoundingClientRect();
-      return [...v.querySelectorAll('.voce')].filter(x => { const r = x.getBoundingClientRect(); return r.top >= c.top && r.bottom <= c.bottom; }).map(x => x.dataset.nome);
+      return [...v.querySelectorAll('a.voce, a.voce-sotto')].filter(x => { const r = x.getBoundingClientRect(); return r.top >= c.top && r.bottom <= c.bottom; }).map(x => x.dataset.visita);
     })()`);
 
     await cdp('Runtime.enable');
@@ -126,7 +127,7 @@ async function main() {
     passo('Le voci non ci stanno: nessuna barra grigia, il bordo sfuma solo sotto');
 
     // ------------------------------------------------------------- 2. La rotellina scorre il menu; in fondo sfuma solo sopra
-    const pDash = await centro('Casa');
+    const pDash = await centro('nav-dashboard');
     for (let i = 0; i < 12; i++) await cdp('Input.dispatchMouseEvent', { type: 'mouseWheel', x: pDash.x, y: pDash.y + 120, deltaX: 0, deltaY: 200 });
     await aspetta(800);
     m = await menu();
@@ -136,20 +137,32 @@ async function main() {
 
     // ------------------------------------------------------------- 3. Il clic su una voce in fondo non riporta in cima
     const inFondo = await vociIntere();
-    const ultima = inFondo[inFondo.length - 1], penultima = inFondo[inFondo.length - 2];
+    const ultima = inFondo[inFondo.length - 1];
     const prima = m.cima;
     await cliccaVoce(ultima);
     m = await menu();
     assert.equal(m.attiva, ultima, 'si è aperta ' + ultima);
     assert.ok(Math.abs(m.cima - prima) <= 1, 'il menu resta dov\'era (' + prima + ' → ' + m.cima + ')');
+    // 06/12/2026 (menu.md): un gruppo in fondo (Altro) si apre e si vede (il menu scorre quanto basta); la sua voce apre
+    // la pagina e il menu resta lì.
+    await cliccaVoce('nav-altro');
+    m = await menu();
+    const dopoGruppo = m.cima;
+    const diAltro = (await vociIntere()).filter(x => ['nav-clienti', 'nav-impostazioni-fatture', 'nav-documenti', 'nav-comunicazioni', 'nav-portale'].indexOf(x) >= 0);
+    assert.equal(diAltro.length, 5, 'aperto, Altro si vede tutto: ' + diAltro.join(', '));
+    const penultima = diAltro[diAltro.length - 1];
     await cliccaVoce(penultima);
     m = await menu();
     assert.equal(m.attiva, penultima);
-    assert.ok(Math.abs(m.cima - prima) <= 1, 'anche al secondo clic il menu resta dov\'era (' + prima + ' → ' + m.cima + ')');
+    assert.ok(Math.abs(m.cima - dopoGruppo) <= 1, 'la voce del gruppo apre la pagina e il menu resta dov\'era (' + dopoGruppo + ' → ' + m.cima + ')');
     await foto('in-fondo');
-    passo('Clic su ' + ultima + ' e su ' + penultima + ': il menu resta dov\'era');
+    passo('Clic su ' + ultima + ', poi Altro si apre in vista e ' + penultima + ' apre la pagina: il menu resta dov\'era');
 
     // ------------------------------------------------------------- 4. A metà menu, il clic tiene il punto anche lì
+    // Altro è aperto (la pagina è sua): lo richiudo. Se resta aperto, il clic su una voce fuori da Altro lo chiude, il
+    // menu diventa più corto e il browser lo fa risalire fino alla nuova fine: è giusto così, ma non è questo passo.
+    await cliccaVoce('nav-altro');
+    assert.equal(await valuta("document.querySelector('[data-visita=nav-altro]').getAttribute('aria-expanded')"), 'false', 'Altro richiuso');
     await valuta("document.querySelector('#voci').scrollTop = Math.round((document.querySelector('#voci').scrollHeight - document.querySelector('#voci').clientHeight) / 2); true");
     await aspetta(300);
     m = await menu();
@@ -170,7 +183,7 @@ async function main() {
 
     // ------------------------------------------------------------- 6. Con la tastiera: Invio apre la voce e il fuoco resta lì
     const daTastiera = (await vociIntere())[1];
-    await valuta(`[...document.querySelectorAll('#voci .voce')].find(x => x.dataset.nome === ${JSON.stringify(daTastiera)}).focus(); true`);
+    await valuta(`document.querySelector('#voci [data-visita=${daTastiera}]').focus(); true`);
     const cimaTast = (await menu()).cima;
     for (const type of ['keyDown', 'keyUp']) await cdp('Input.dispatchKeyEvent', { type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: type === 'keyDown' ? '\r' : undefined });
     await aspetta(1700);
@@ -183,7 +196,8 @@ async function main() {
     // ------------------------------------------------------------- 7. Una pagina aperta da fuori (Dashboard, collegamenti): la sua voce si vede
     await valuta("document.querySelector('#voci').scrollTop = 0; true");
     await aspetta(300);
-    const nascosta = (await valuta("[...document.querySelectorAll('#voci .voce')].map(x => ({ n: x.dataset.nome, h: x.getAttribute('href') }))")).pop();
+    // 06/12/2026 (menu.md): una voce in fondo, dentro un gruppo: Altro › Portale clienti (o Impostazioni › Integrazioni).
+    const nascosta = (await valuta('location.hash')) === '#portale' ? { n: 'nav-integrazioni', h: '#integrazioni' } : { n: 'nav-portale', h: '#portale' };
     await valuta(`location.hash = ${JSON.stringify(nascosta.h)}; true`);
     await aspetta(1700);
     m = await menu();

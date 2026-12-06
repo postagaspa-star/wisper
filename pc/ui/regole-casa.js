@@ -22,7 +22,8 @@
     attivita: { breve: 'Calendario', f: '#DCE8FF', t: '#1849A9', d: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4' },
     rapportini: { breve: 'Rapportini', f: '#FFF0C2', t: '#7A5600', d: 'M9 3h6v3H9zM7 4.5H5V21h14V4.5h-2M9 14l2 2 4-4' },
     spese: { breve: 'Spese', f: '#FFE4DE', t: '#B93815', d: 'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6M9 16h3' },
-    fatturazione: { breve: 'Invoice', f: '#D9F4FA', t: '#0E7090', d: 'M6 3h12v18H6zM9 8h6M9 12h6M9 16h4' },
+    // 06/12/2026 (menu.md): era Invoice; nel menu della mappa il gruppo si chiama Fatturazione.
+    fatturazione: { breve: 'Fatturazione', f: '#D9F4FA', t: '#0E7090', d: 'M6 3h12v18H6zM9 8h6M9 12h6M9 16h4' },
     banche: { breve: 'Banche', f: '#DDF3EF', t: '#107569', d: 'M3 10l9-6 9 6M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18' },
     // 30/11/2026 (fiscalita.md): Fiscalità, ocra, il cerchio col per cento.
     fiscalita: { breve: 'Fiscalità', f: '#FBEFD5', t: '#8A5A00', d: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18M15.2 8.8l-6.4 6.4M9.2 8.2a1 1 0 1 0 0 2 1 1 0 0 0 0-2M14.8 13.8a1 1 0 1 0 0 2 1 1 0 0 0 0-2' },
@@ -37,6 +38,9 @@
     collaboratori: { breve: 'Collaboratori', f: '#EAF8D7', t: '#3B7C0F', d: 'M10 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8M3 20a7 7 0 0 1 12-4.9M19 14v6M16 17h6' },
     integrazioni: { breve: 'Integrazioni', f: '#F2F4F7', t: '#475467', d: 'M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4' },
     amministrazione: { breve: 'Impostazioni', f: '#F2F4F7', t: '#16171B', d: 'M4 7h10M18 7h2M4 17h4M12 17h8M16 5v4M10 15v4', staccata: true },
+    // 06/12/2026 (menu.md): le voci nuove della mappa. Previdenza (Work in Progress), rossa, l'ombrello; Altro, i quattro quadrati.
+    previdenza: { breve: 'Previdenza', f: '#FEE4E2', t: '#B42318', d: 'M3 12a9 9 0 0 1 18 0zM12 12v6.5a2.5 2.5 0 0 1-5 0' },
+    altro: { breve: 'Altro', f: '#EEF2F6', t: '#364152', d: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z' },
   };
 
   /** Le sei azioni, nell'ordine del prototipo: chiave, testo, modulo con cui si scrive, tasto del computer, colore. */

@@ -46,8 +46,8 @@
     { modulo: 'servizi', nome: 'Prodotti e servizi', spiega: 'Il listino dello studio, per preventivi, rapportini e fatture', icona: 'libro' },
     // 03/12/2026 (Andrea: "Invoice deve essere al terzo posto, mentre fiscalità al quarto, e le banche sopra le spese";
     // Casa non conta): Casa, Commesse, Progetti, Invoice, Fiscalità, Calendario, Rapportini, Banche, Spese, Persone…
-    // 1.8.0 (invoice.md §2): la voce si chiama Invoice; il modulo e i permessi restano "fatturazione".
-    { modulo: 'fatturazione', nome: 'Invoice', spiega: 'Da fatturare, fatture, vendite, acquisti, pro-forma', icona: 'fatturazione' },
+    // 1.8.0 (invoice.md §2): la voce si chiamava Invoice; dal 06/12/2026 (menu.md) di nuovo Fatturazione, come nella mappa.
+    { modulo: 'fatturazione', nome: 'Fatturazione', spiega: 'Da fatturare, fatture, vendite, acquisti, pro-forma', icona: 'fatturazione' },
     // 30/11/2026 (fiscalita.md): Fiscalità non è un permesso, la vede chi vede Banche e i soldi; dal 03/12 dopo Invoice.
     { modulo: 'fiscalita', nome: 'Fiscalità', spiega: 'Spese personali, pagamenti e tasse, dichiarazione dei redditi', icona: 'scudo' },
     { modulo: 'attivita', nome: 'Attività e calendario', spiega: 'Le attività di tutti o solo le sue', icona: 'calendario' },
@@ -85,71 +85,115 @@
     fiscalita: ['banche'] };
 
   /**
-   * 1.8.0 (invoice.md §2): Invoice prende il posto di Fatturazione nel menu laterale e, quando si è in una delle sue
-   * pagine, apre sotto di sé il sottomenu. Preventivi, Clienti e fornitori e Prodotti e servizi non sono più voci a sé:
-   * stanno solo qui sotto (le loro pagine, i loro indirizzi e i loro permessi restano quelli di sempre). modulo = il
-   * permesso che serve per vedere la voce (con le stesse regole delle voci del menu: soldi, VEDE_CON, funzioni spente).
+   * 06/12/2026 (Andrea, con la mappa "Funzionalità" di Manuel: "Ora questa deve [essere] la disposizione del menù laterale,
+   * e tutte le voci che per ora non esistono devono essere presenti, ma se cliccate devono mostrare solo Work in Progress;
+   * per tutto quello che c'è ora nell'app ma che non c'è nella foto mettilo dentro ad una Tab [...] chiamata Altro").
+   * docs/gestionale/menu.md. Il menu laterale è quest'albero: voci sole ({ chiave, nome, href, modulo }) e gruppi a
+   * tendina ({ chiave, nome, sotto: [voci] }). modulo = il permesso che serve per vedere la voce (con le regole delle voci
+   * di VOCI_MENU: soldi, VEDE_CON, funzioni spente); wip = la pagina c'è solo come "Work in Progress" (#wip/<chiave>);
+   * fai = il colore e l'icona del design Fai (regole-casa.js). Le chiavi sono uniche in tutto l'albero ("nav-<chiave>"
+   * per la visita e le prove). Risposte di Andrea del 06/12: Vendite, Preventivi e Parcelle pro-forma restano divise come
+   * in Invoice; Fatturazione › Fiscalità è Work in Progress; Calendario › Scadenze apre il calendario; la pagina delle
+   * impostazioni dello studio è la prima voce di Impostazioni ("Studio e utenti"). Casi condivisi col telefono:
+   * pc/prove/casi-menu.json (ui/Navigazione.kt).
    */
-  const SOTTO_INVOICE = [
-    // 03/12/2026 (Andrea: "dentro ad Invoice ci deve essere anche la voce Fatture, che è quella che si apre di default
-    // appena clicchi su Invoice"): la pagina di sempre della fatturazione (Da fatturare, Fatture, Ricevute…).
-    { chiave: 'fatture', nome: 'Fatture', href: '#fatturazione', modulo: 'fatturazione' },
-    { chiave: 'vendite', nome: 'Vendite', href: '#invoice/vendite', modulo: 'fatturazione' },
-    { chiave: 'acquisti', nome: 'Acquisti', href: '#invoice/acquisti', modulo: 'fatturazione' },
-    { chiave: 'preventivi', nome: 'Preventivi', href: '#invoice/preventivi', modulo: 'preventivi' },
-    { chiave: 'proforma', nome: 'Parcelle pro-forma', href: '#invoice/proforma', modulo: 'fatturazione' },
-    { chiave: 'clienti', nome: 'Clienti e fornitori', href: '#clienti', modulo: 'clienti' },
-    { chiave: 'servizi', nome: 'Prodotti e servizi', href: '#servizi', modulo: 'servizi' },
-    { chiave: 'impostazioni', nome: 'Impostazioni', href: '#invoice/impostazioni', modulo: 'fatturazione' },
+  const MENU_MAPPA = [
+    { chiave: 'dashboard', nome: 'Dashboard', href: '#dashboard', modulo: 'dashboard', fai: 'dashboard' },
+    // 1.8.0-1.8.3: era Invoice (il modulo e i permessi restano "fatturazione").
+    { chiave: 'fatturazione', nome: 'Fatturazione', fai: 'fatturazione', sotto: [
+      { chiave: 'fatture', nome: 'Fatture', href: '#fatturazione', modulo: 'fatturazione' },
+      { chiave: 'vendite', nome: 'Vendite', href: '#invoice/vendite', modulo: 'fatturazione' },
+      { chiave: 'acquisti', nome: 'Acquisti', href: '#invoice/acquisti', modulo: 'fatturazione' },
+      { chiave: 'preventivi', nome: 'Preventivi', href: '#invoice/preventivi', modulo: 'preventivi' },
+      { chiave: 'proforma', nome: 'Parcelle pro-forma', href: '#invoice/proforma', modulo: 'fatturazione' },
+      { chiave: 'spese', nome: 'Spese', href: '#spese', modulo: 'spese' },
+      { chiave: 'fiscalita-fatture', nome: 'Fiscalità', href: '#wip/fiscalita-fatture', modulo: 'fatturazione', wip: true },
+    ] },
+    { chiave: 'gestione', nome: 'Project management', fai: 'commesse', sotto: [
+      { chiave: 'commesse', nome: 'Commesse', href: '#commesse', modulo: 'commesse' },
+      { chiave: 'progetti', nome: 'Progetti', href: '#progetti', modulo: 'progetti' },
+      { chiave: 'servizi', nome: 'Prodotti e servizi', href: '#servizi', modulo: 'servizi' },
+      { chiave: 'rapportini', nome: 'Rapportini', href: '#rapportini', modulo: 'rapportini' },
+    ] },
+    { chiave: 'ticket', nome: 'Ticket', href: '#ticket', modulo: 'ticket', fai: 'ticket' },
+    { chiave: 'fiscalita', nome: 'Fiscalità', fai: 'fiscalita', sotto: [
+      { chiave: 'spese-personali', nome: 'Spese personali', href: '#fiscalita/spese', modulo: 'fiscalita' },
+      { chiave: 'tasse', nome: 'Pagamenti / tasse | F24', href: '#fiscalita/tasse', modulo: 'fiscalita' },
+      { chiave: 'banche', nome: 'Banche', href: '#banche', modulo: 'banche' },
+      { chiave: 'dichiarazione', nome: 'Dichiarazione dei redditi', href: '#fiscalita/dichiarazione', modulo: 'fiscalita' },
+    ] },
+    { chiave: 'calendario', nome: 'Calendario', fai: 'attivita', sotto: [
+      { chiave: 'scadenze', nome: 'Scadenze', href: '#attivita/calendario', modulo: 'attivita' },
+    ] },
+    // Partita IVA, Immobili e Previdenza sono cose del titolare: si vedono con Fiscalità (Banche e i soldi).
+    { chiave: 'documentale', nome: 'Documenti', fai: 'documenti', sotto: [
+      { chiave: 'partita-iva', nome: 'Partita IVA', href: '#wip/partita-iva', modulo: 'fiscalita', wip: true },
+      { chiave: 'immobili', nome: 'Immobili', href: '#wip/immobili', modulo: 'fiscalita', wip: true },
+    ] },
+    { chiave: 'previdenza', nome: 'Previdenza', href: '#wip/previdenza', modulo: 'fiscalita', wip: true, fai: 'previdenza' },
+    { chiave: 'impostazioni', nome: 'Impostazioni', fai: 'amministrazione', sotto: [
+      { chiave: 'studio', nome: 'Studio e utenti', href: '#amministrazione', modulo: 'amministrazione' },
+      { chiave: 'persone', nome: 'Persone', href: '#persone', modulo: 'persone' },
+      { chiave: 'modelli', nome: 'Modelli', href: '#modelli', modulo: 'modelli' },
+      { chiave: 'mezzi', nome: 'Mezzi', href: '#mezzi', modulo: 'mezzi' },
+      { chiave: 'collaboratori', nome: 'Collaboratori', href: '#collaboratori', modulo: 'collaboratori' },
+      { chiave: 'integrazioni', nome: 'Integrazioni', href: '#integrazioni', modulo: 'integrazioni' },
+      // Due Banche nella mappa: in Fiscalità lo scadenziario e i movimenti, qui i conti dello studio.
+      { chiave: 'conti', nome: 'Banche', href: '#banche/conti', modulo: 'banche' },
+    ] },
+    { chiave: 'altro', nome: 'Altro', fai: 'altro', staccata: true, sotto: [
+      { chiave: 'clienti', nome: 'Clienti e fornitori', href: '#clienti', modulo: 'clienti' },
+      { chiave: 'impostazioni-fatture', nome: 'Impostazioni fatture', href: '#invoice/impostazioni', modulo: 'fatturazione' },
+      { chiave: 'documenti', nome: 'Documenti', href: '#documenti', modulo: 'documenti' },
+      { chiave: 'comunicazioni', nome: 'WhatsApp', href: '#comunicazioni', modulo: 'comunicazioni' },
+      { chiave: 'portale', nome: 'Portale clienti', href: '#portale', modulo: 'portale' },
+    ] },
   ];
-  /** Le voci di VOCI_MENU che nel menu laterale stanno sotto Invoice. */
-  const DENTRO_INVOICE = ['clienti', 'preventivi', 'servizi'];
 
-  /** Le voci del sottomenu che si vedono, dai moduli delle voci del menu che si vedono (vociMenu, senza le spente). */
-  function sottoInvoice(moduli) {
-    const m = new Set(moduli || []);
-    return SOTTO_INVOICE.filter(s => m.has(s.modulo));
+  /** La voce dell'albero con questa chiave (anche un gruppo), o null. */
+  function vocePer(chiave) {
+    for (const v of MENU_MAPPA) {
+      if (v.chiave === chiave) return v;
+      const s = (v.sotto || []).find(x => x.chiave === chiave);
+      if (s) return s;
+    }
+    return null;
+  }
+
+  /** Il gruppo che contiene la voce ('' se è una voce sola o non c'è). */
+  function gruppoDi(chiave) {
+    const g = MENU_MAPPA.find(v => (v.sotto || []).some(s => s.chiave === chiave));
+    return g ? g.chiave : '';
   }
 
   /**
-   * Il menu laterale dalle voci che si vedono: senza quelle che stanno sotto Invoice; Invoice c'è se se ne vede almeno
-   * una (al posto di Fatturazione). Senza Fatturazione un clic su Invoice apre la prima voce che si vede.
-   * Ogni voce: { modulo, nome, spiega, icona, href, sotto? } (sotto: le voci del sottomenu, solo per Invoice).
+   * Il menu laterale dalle voci di VOCI_MENU che si vedono (vociMenu, senza le funzioni spente): l'albero senza le voci
+   * dei moduli che non si vedono e senza i gruppi rimasti vuoti. Per l'esterno Collaboratori è "La tua scheda".
    */
-  function menuLaterale(voci) {
-    const lista = voci || [];
-    const sotto = sottoInvoice(lista.map(v => v.modulo));
+  function menuLaterale(voci, esterno) {
+    const m = new Set((voci || []).map(v => v.modulo));
+    const nome = s => esterno && s.modulo === 'collaboratori' ? 'La tua scheda' : s.nome;
     const out = [];
-    let messa = false;
-    lista.forEach(v => {
-      if (DENTRO_INVOICE.indexOf(v.modulo) >= 0) return;
-      if (v.modulo === 'fatturazione') { out.push(Object.assign({}, v, { href: '#fatturazione', sotto })); messa = true; return; }
-      out.push(Object.assign({}, v, { href: '#' + v.modulo }));
+    MENU_MAPPA.forEach(v => {
+      if (!v.sotto) { if (m.has(v.modulo)) out.push(Object.assign({}, v, { nome: nome(v) })); return; }
+      const sotto = v.sotto.filter(s => m.has(s.modulo)).map(s => Object.assign({}, s, { nome: nome(s) }));
+      if (sotto.length) out.push(Object.assign({}, v, { sotto }));
     });
-    if (!messa && sotto.length) {
-      const inv = VOCI_MENU.find(v => v.modulo === 'fatturazione');
-      const ordine = m => VOCI_MENU.findIndex(v => v.modulo === m);
-      let pos = out.findIndex(v => ordine(v.modulo) > ordine('fatturazione'));
-      if (pos < 0) pos = out.length;
-      out.splice(pos, 0, Object.assign({}, inv, { href: sotto[0].href, sotto, senzaPagina: true }));
-    }
     return out;
   }
 
-  /** La voce del sottomenu di Invoice della pagina aperta ('' se la pagina non è una sua). */
-  function sottoAttiva(percorso) {
+  /** La voce del menu della pagina aperta: "fatturazione/fatture" -> "fatture", "banche/conti" -> "conti". */
+  function voceAttiva(percorso) {
     const p = String(percorso || '').replace(/^#/, '').split('/');
-    if (p[0] === 'invoice') return SOTTO_INVOICE.some(s => s.chiave === p[1] && s.href.indexOf('#invoice/') === 0) ? p[1] : 'vendite';
-    if (p[0] === 'clienti' || p[0] === 'preventivi' || p[0] === 'servizi') return p[0];
-    // 03/12/2026: la pagina della fatturazione è la voce Fatture.
-    if (p[0] === 'fatturazione') return 'fatture';
-    return '';
-  }
-
-  /** La pagina aperta è Invoice o una delle sue voci: il sottomenu resta aperto. */
-  function inInvoice(percorso) {
-    const nome = String(percorso || '').replace(/^#/, '').split('/')[0];
-    return nome === 'fatturazione' || sottoAttiva(percorso) !== '';
+    const nome = p[0] || 'dashboard';
+    if (nome === 'wip') return vocePer(p[1]) && vocePer(p[1]).wip ? p[1] : '';
+    if (nome === 'fatturazione') return 'fatture';
+    if (nome === 'invoice') return ({ acquisti: 'acquisti', preventivi: 'preventivi', proforma: 'proforma', impostazioni: 'impostazioni-fatture' })[p[1]] || 'vendite';
+    if (nome === 'fiscalita') return p[1] === 'tasse' ? 'tasse' : p[1] === 'dichiarazione' ? 'dichiarazione' : 'spese-personali';
+    if (nome === 'banche') return p[1] === 'conti' ? 'conti' : 'banche';
+    if (nome === 'attivita') return 'scadenze';
+    if (nome === 'amministrazione') return 'studio';
+    return vocePer(nome) && !vocePer(nome).sotto ? nome : '';
   }
 
   /** Le righe di Ruoli e permessi: i moduli del menu più i soldi. */
@@ -210,6 +254,8 @@
     if (nome === 'comunicazioni' && pezzi[1] === 'notifiche') return null;
     // 1.8.0 (invoice.md §2): le pagine di Invoice. I preventivi col loro permesso, il resto con quello delle fatture.
     if (nome === 'invoice') return pezzi[1] === 'preventivi' ? 'preventivi' : 'fatturazione';
+    // 06/12/2026 (menu.md): una pagina Work in Progress si vede col permesso della sua voce.
+    if (nome === 'wip') { const v = vocePer(pezzi[1]); return v && v.wip ? v.modulo : 'dashboard'; }
     return VOCI_MENU.some(v => v.modulo === nome) ? nome : 'dashboard';
   }
 
@@ -1059,7 +1105,7 @@
 
   const Regole = {
     RUOLI, ORDINE_RUOLI, ORDINE_RUOLI_PERMESSI, VIETATI_ESTERNO, VOCI_MENU, VEDE_CON, RIGHE_PERMESSI, LIVELLI,
-    SOTTO_INVOICE, DENTRO_INVOICE, sottoInvoice, menuLaterale, sottoAttiva, inInvoice,
+    MENU_MAPPA, menuLaterale, voceAttiva, gruppoDi, vocePer,
     permessiTutti, livello, puo, vociMenu, moduloDi, paginaPermessa, primaPagina, titolareDi, ultimoTitolare, quantiAttivi, descriviRuolo,
     saluto, dataTitolo, giornoRegistro, quando, raggruppaPerGiorno, periodo, isoGiorno, oggiIso,
     errorePartitaIva, erroreCodiceFiscale, erroreSdi, erroreEmail, erroreCap, erroreProvincia, validaSoggetto,

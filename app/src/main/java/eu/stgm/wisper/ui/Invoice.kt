@@ -133,7 +133,8 @@ fun SchermataInvoice(dati: Dati, nav: Navigatore, parte: ParteInvoice) {
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             Testata(onIndietro = { nav.indietro() })
-            TitoloPagina(parte.titolo, sopra = "Invoice")
+            // 06/12/2026 (menu.md): il gruppo del menu si chiama di nuovo Fatturazione (era Invoice).
+            TitoloPagina(parte.titolo, sopra = "Fatturazione")
             if (parte == ParteInvoice.PREVENTIVI) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 PulsanteRiga("Contratti", { nav.vai("contratti") })
             }
@@ -430,7 +431,7 @@ fun SchermataImpostazioniInvoice(dati: Dati, nav: Navigatore) {
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             Testata(onIndietro = { nav.indietro() })
-            TitoloPagina("Impostazioni", sopra = "Invoice")
+            TitoloPagina("Impostazioni", sopra = "Fatturazione")
             TitoloSezione("Acquisti dalla PEC")
             val p = pec
             val m0 = modulo

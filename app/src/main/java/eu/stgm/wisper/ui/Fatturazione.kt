@@ -110,7 +110,8 @@ fun SchermataFatturazione(dati: Dati, nav: Navigatore) {
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             TestataMenu { PulsanteTondo(Icone.altro, "Altre azioni", { menu = true }) }
-            TitoloPagina("Fatture", sopra = "Invoice")
+            // 06/12/2026 (menu.md): il gruppo del menu si chiama di nuovo Fatturazione (era Invoice).
+            TitoloPagina("Fatture", sopra = "Fatturazione")
             if (!regole.confermate) FasciaRegole(if (vedeAmm) ({ nav.vai("amm/fiscale") }) else null)
             SegmentiScorrevoli(
                 listOf(SegmentoFatture.DA_FATTURARE to "Da fatturare", SegmentoFatture.FATTURE to "Fatture", SegmentoFatture.RICEVUTE to "Ricevute", SegmentoFatture.RIEPILOGO to "Riepilogo"),

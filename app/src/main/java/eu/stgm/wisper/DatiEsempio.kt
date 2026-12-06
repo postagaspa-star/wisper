@@ -1619,7 +1619,7 @@ internal fun nomeModulo(modulo: String): String = when (modulo) {
     Moduli.PREVENTIVI -> "Preventivi e contratti"
     Moduli.ATTIVITA -> "Attività e calendario"
     Moduli.RAPPORTINI -> "Rapportini"
-    Moduli.FATTURAZIONE -> "Invoice"
+    Moduli.FATTURAZIONE -> "Fatturazione"
     Moduli.BANCHE -> "Banche e scadenze"
     Moduli.SPESE -> "Spese e trasferte"
     Moduli.AMMINISTRAZIONE -> "Amministrazione"

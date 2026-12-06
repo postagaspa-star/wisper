@@ -415,6 +415,13 @@ volta cliccata la voce specifica (es. Fatture, Preventivi, Impostazioni) si apre
   disegno serve per qualunque voce con `sotto`; sul telefono è `VoceCassetto` con `aperto`. Un gruppo nuovo dovrà avere
   le sue voci in `regole.js` e in `Navigazione.kt` come `SOTTO_INVOICE` e `VoceInvoice`.
 
+## §11. Invoice diventa Fatturazione (06/12/2026, 1.9.0)
+
+Il menu laterale ora è quello della mappa "Funzionalità" di Manuel: `menu.md`. Il gruppo Invoice si chiama
+**Fatturazione** e ha Fatture, Vendite, Acquisti, Preventivi, Parcelle pro-forma, Spese e Fiscalità (Work in Progress);
+Clienti e fornitori e le Impostazioni di Invoice ("Impostazioni fatture") stanno in Altro, Prodotti e servizi in
+Project management. La tendina di §10 resta com'è, per tutti i gruppi.
+
 ## Cosa resta fuori
 
 - Il canale SDI diretto (SDICoop): dopo, se Andrea e Manuel lo vogliono (§Le risposte, punto 4).

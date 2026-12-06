@@ -14,7 +14,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 const assert = require('node:assert/strict');
-const { portaDevtools, chiudiEdge } = require('./edge-prova.js');
+const { portaDevtools, chiudiEdge, menuIntero } = require('./edge-prova.js');
 
 const C = require('../ui/conti.js');
 
@@ -120,17 +120,17 @@ async function main() {
     await valuta("localStorage.setItem('wisper-visita-2', '1'); true");
     await entra('manuel@esempio.it');
     assert.match(await valuta("document.querySelector('h1').textContent"), /Manuel/);
-    const voci = await valuta("[...document.querySelectorAll('#voci .voce')].map(x => x.dataset.nome)");
-    // Dal 03/11/2026 (progetti.md §4) Commesse e Progetti sono due voci.
-    // 1.4.0 (servizi.md §1): Servizi subito dopo Preventivi.
-    // 1.8.0 (invoice.md §2): Clienti, Preventivi e Prodotti e servizi stanno sotto Invoice.
-    // 03/12/2026 (Andrea): Invoice terza (Casa non conta) e Fiscalità quarta, Banche sopra le Spese.
-    assert.deepEqual(voci.slice(0, 9), ['Casa', 'Commesse', 'Progetti', 'Invoice', 'Fiscalità', 'Calendario', 'Rapportini', 'Banche', 'Spese']);
+    // 06/12/2026 (menu.md): il menu della mappa di Manuel, coi gruppi a tendina (si aprono tutti per leggerlo).
+    const voci = await valuta(menuIntero());
+    assert.deepEqual(voci.slice(0, 15), ['Dashboard', 'Fatturazione', 'Fatture', 'Vendite', 'Acquisti', 'Preventivi', 'Parcelle pro-forma', 'Spese', 'Fiscalità',
+      'Project management', 'Commesse', 'Progetti', 'Prodotti e servizi', 'Rapportini', 'Ticket'], 'il menu: ' + voci.join(', '));
+    assert.deepEqual(voci.slice(voci.indexOf('Calendario'), voci.indexOf('Calendario') + 2), ['Calendario', 'Scadenze']);
     await vai('#invoice/preventivi');
+    // Cambiata la pagina resta aperto solo il gruppo della pagina.
     const sotto = await valuta("[...document.querySelectorAll('#voci .voce-sotto')].map(x => x.dataset.nome)");
-    assert.deepEqual(sotto, ['Fatture', 'Vendite', 'Acquisti', 'Preventivi', 'Parcelle pro-forma', 'Clienti e fornitori', 'Prodotti e servizi', 'Impostazioni']);
+    assert.deepEqual(sotto, ['Fatture', 'Vendite', 'Acquisti', 'Preventivi', 'Parcelle pro-forma', 'Spese', 'Fiscalità']);
     assert.equal(await valuta("document.querySelector('#voci .voce-sotto.attiva').dataset.nome"), 'Preventivi');
-    passo('menu: Preventivi e Prodotti e servizi sotto Invoice, Attività e calendario al loro posto');
+    passo('menu: Preventivi in Fatturazione, Prodotti e servizi in Project management, Calendario › Scadenze');
 
     // ------------------------------------------------------------ preventivo nuovo, dal listino
     await vai('#preventivi');
@@ -348,9 +348,9 @@ async function main() {
 
     // ------------------------------------------------------------ il collaboratore
     await entra('marco@esempio.it');
-    const vociMarco = await valuta("[...document.querySelectorAll('#voci .voce')].map(x => x.dataset.nome)");
-    assert.ok(!vociMarco.includes('Preventivi e contratti'), 'niente preventivi');
-    assert.ok(vociMarco.includes('Calendario'));
+    const vociMarco = await valuta(menuIntero());
+    assert.ok(!vociMarco.includes('Preventivi'), 'niente preventivi: ' + vociMarco.join(', '));
+    assert.ok(vociMarco.includes('Calendario') && vociMarco.includes('Scadenze'));
     await vai('#preventivi');
     assert.match(await testoPagina(), /Non hai il permesso/);
     await vai('#attivita');
