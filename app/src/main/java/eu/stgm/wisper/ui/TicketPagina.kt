@@ -689,7 +689,12 @@ private fun FoglioChiudiTicket(dati: Dati, t: Ticket, onChiudi: () -> Unit, onFa
             dati.fase5.chiudi(t.chiave, modo, p, motivo, confermato)
                 .onSuccess { (_, voce) ->
                     onChiudi(); onFatto()
-                    val testo = if (voce != null) "Chiuso: va in Da fatturare (" + Numeri.euro(voce.optDouble("importo", 0.0)) + ")" else "Chiuso: " + ParoleTicket.MODI[modo].orEmpty().lowercase()
+                    // 08/12/2026 (vendite.md §5): la pagina Da fatturare non c'è più; la voce si fattura con una parcella pro-forma.
+                    val testo = when {
+                        voce == null -> "Chiuso: " + ParoleTicket.MODI[modo].orEmpty().lowercase()
+                        voce.optBoolean("pronta", true) -> "Chiuso: da fatturare con una parcella pro-forma (" + Numeri.euro(voce.optDouble("importo", 0.0)) + ")"
+                        else -> "Chiuso: da fatturare quando " + voce.optString("perche").ifBlank { "è pronto" }
+                    }
                     avvisi.mostra(testo) {
                         scope.launch { dati.fase5.azione("riapriTicket", t.chiave, JSONObject().put("motivo", "chiusura annullata")).onSuccess { onFatto() } }
                     }

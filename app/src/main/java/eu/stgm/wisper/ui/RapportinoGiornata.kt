@@ -82,9 +82,10 @@ import kotlinx.coroutines.launch
  *
  * Salva rapportino controlla i lavori uno per uno, come il computer: il primo con qualcosa che manca si sceglie e
  * l'avviso dice quale ("Lavoro 2: scrivi che lavoro hai fatto"). Un lavoro aggiunto e lasciato vuoto non si salva.
- * Riaperto (non cambiato) il pulsante giallo e' **Invia ai clienti** se c'e' qualcosa da inviare; nel menu ⋯ Segna
- * inviato senza email, Segna fatturato, Riporta da inviare, Elimina. Mentre si scrive (tastiera aperta) la parte in
- * basso si nasconde, per lasciare posto ai campi.
+ * Riaperto (non cambiato) il pulsante giallo e' **Invia ai clienti** se c'e' qualcosa da inviare. Dall'08/12/2026
+ * (vendite.md §4.1) niente menu ⋯: le azioni del rapportino stanno sulla sua pagina ([SchermataRapportinoAperto]); qui,
+ * in fondo, resta solo **Elimina il rapportino** (rosso, come "Togli questo lavoro"). Mentre si scrive (tastiera aperta)
+ * la parte in basso si nasconde, per lasciare posto ai campi.
  *
  * @param onInvia gli idLocale dei lavori da mandare: si apre l'Invio, diviso per destinatario.
  * @param onSalvata dopo Salva rapportino (fase 5: un lavoro col ticket chiede "Il lavoro è finito?").
@@ -149,11 +150,8 @@ fun SchermataGiornata(
 
     var chiediUscita by remember { mutableStateOf(false) }
     var chiediElimina by remember { mutableStateOf(false) }
-    var chiediDaInviare by remember { mutableStateOf(false) }
-    var chiediSenzaOre by remember { mutableStateOf<String?>(null) }
     // 21/11/2026: salvando un lavoro senza ore, prima l'avviso (la frase che dice quale).
     var chiediSalvaSenzaOre by remember { mutableStateOf<String?>(null) }
-    var menu by remember { mutableStateOf(false) }
 
     fun esci() {
         if (!dati.esempio) stato.fotoNuove.values.flatten().forEach { it.delete() }
@@ -259,7 +257,6 @@ fun SchermataGiornata(
             Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 10.dp).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
                 PulsanteTondo(Icone.chiudi, "Chiudi", { uscita() })
                 Spacer(Modifier.weight(1f))
-                if (!stato.nuova && scrive && lavori.isNotEmpty()) PulsanteTondo(Icone.altro, "Altre azioni", { menu = true })
             }
             // Con la tastiera aperta la parte in basso si nasconde e i campi scorrono sopra la tastiera.
             Box(Modifier.weight(1f).fillMaxWidth().imePadding()) {
@@ -296,6 +293,11 @@ fun SchermataGiornata(
                         })
                     } else if (scrive && lavori.isEmpty()) {
                         PulsanteBordo("Aggiungi un lavoro", { aggiungi() }, Modifier.fillMaxWidth().bersaglio("aggiungi"), icona = Icone.piu, altezza = 56.dp, tratteggiato = true)
+                    }
+                    // 08/12/2026 (vendite.md §4.1): Elimina sta qui, in fondo a Modifica, alle stesse condizioni di prima
+                    // (nessun lavoro fatturato o dentro una parcella).
+                    if (!stato.nuova && scrive && Giornate.puoEliminare(lavori)) {
+                        PulsanteTesto("Elimina il rapportino", { chiediElimina = true }, Modifier.fillMaxWidth().padding(top = 8.dp).bersaglio("elimina-rapportino"), colore = c.rossoTesto)
                     }
                 }
                 StratoAvvisi(avvisi, Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp))
@@ -383,33 +385,6 @@ fun SchermataGiornata(
         )
     }
 
-    // ---------------------------------------------------------- il menu ⋯ del rapportino
-    if (menu) {
-        FoglioDalBasso({ menu = false }) {
-            if (daInviare.isNotEmpty()) {
-                VoceMenu(Icone.invia, "Invia ai clienti", {
-                    menu = false
-                    // Se c'e' da salvare e non si salva (manca qualcosa, o c'e' l'avviso delle ore) ci si ferma li'.
-                    if (!stato.cambiata || salva()) onInvia(daInviare.map { it.idLocale })
-                })
-                VoceMenu(Icone.invia, "Segna inviato senza email", {
-                    menu = false
-                    if (stato.cambiata && !salva()) return@VoceMenu
-                    // Un lavoro senza ore si segna inviato solo dopo una conferma.
-                    val frase = Giornate.fraseSenzaOre(daInviare)
-                    if (frase != null) chiediSenzaOre = frase
-                    else avvisaCambio(avvisi, dati, dati.cambiaStato(daInviare.map { it.idLocale }, Stato.INVIATO))
-                })
-            }
-            if (fattura && nonFatturati.isNotEmpty()) VoceMenu(Icone.spunta, "Segna fatturato", {
-                menu = false
-                if (stato.cambiata && !salva()) return@VoceMenu
-                avvisaCambio(avvisi, dati, dati.cambiaStato(nonFatturati.map { it.idLocale }, Stato.FATTURATO))
-            })
-            if (inviati.isNotEmpty()) VoceMenu(Icone.indietroStato, "Riporta da inviare", { menu = false; chiediDaInviare = true })
-            if (Giornate.puoEliminare(lavori)) VoceMenu(Icone.cestino, "Elimina", { menu = false; chiediElimina = true }, pericolo = true)
-        }
-    }
     chiediSalvaSenzaOre?.let { frase ->
         FoglioConferma(
             titolo = "Mancano le ore",
@@ -421,30 +396,6 @@ fun SchermataGiornata(
                 chiediSalvaSenzaOre = null
                 Giornate.nuoviSenzaOre(stato.lavori.filter { !it.bloccato }, stato.base).firstOrNull()?.let { stato.scegli(it) }
             },
-        )
-    }
-    chiediSenzaOre?.let { frase ->
-        FoglioConferma(
-            titolo = "Mancano le ore",
-            testo = "$frase Lo segno inviato lo stesso?",
-            azione = "Segna inviato",
-            onConferma = {
-                chiediSenzaOre = null
-                avvisaCambio(avvisi, dati, dati.cambiaStato(stato.lavori.filter { it.daInviare }.map { it.idLocale }, Stato.INVIATO))
-            },
-            onAnnulla = { chiediSenzaOre = null },
-        )
-    }
-    if (chiediDaInviare) {
-        FoglioConferma(
-            titolo = if (inviati.size == 1) "Riportare da inviare il lavoro inviato?" else "Riportare da inviare ${inviati.size} lavori inviati?",
-            testo = "Come se non fosse partito: si manda di nuovo quando vuoi.",
-            azione = "Riporta da inviare",
-            onConferma = {
-                chiediDaInviare = false
-                avvisaCambio(avvisi, dati, dati.cambiaStato(inviati.map { it.idLocale }, Stato.BOZZA), "Riportato da inviare")
-            },
-            onAnnulla = { chiediDaInviare = false },
         )
     }
     if (chiediElimina) {

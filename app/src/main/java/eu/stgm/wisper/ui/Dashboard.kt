@@ -296,19 +296,33 @@ fun apriCollegamento(col: Collegamento?, nav: Navigatore, rapportini: List<Rappo
             nav.sezione(Sezione.ATTIVITA)
         }
         "calendario" -> nav.vai("calendario/" + (p["giorno"] ?: col.id).orEmpty())
-        "fatturazione" -> { RicordoFatture.segmento = SegmentoFatture.DA_FATTURARE; nav.sezione(Sezione.FATTURAZIONE) }
+        // 08/12/2026 (vendite.md §5): la pagina Fatture non c'è più. "Da fatturare" sono i Rapportini nel segmento Da fatturare.
+        "fatturazione" -> nav.sezione(Sezione.RAPPORTINI, FiltroRapportini(mese = p["mese"]?.let { runCatching { YearMonth.parse(it.take(7)) }.getOrNull() }, quali = Quali.FATTURARE))
         // 1.8.0 (invoice.md §7): Invoice › Impostazioni ("La PEC non si legge") e le pagine di Invoice.
         "invoice" -> when (val q = col.id.ifBlank { p["parte"].orEmpty() }) {
-            "impostazioni" -> nav.apriIn(Sezione.FATTURAZIONE, "invoice/impostazioni")
+            // 08/12/2026: le Impostazioni delle fatture stanno in Studio e utenti.
+            "impostazioni" -> nav.apriIn(Sezione.AMMINISTRAZIONE, "amm/fatture")
             "preventivi" -> nav.apriIn(Sezione.PREVENTIVI, "invoice/preventivi")
             else -> eu.stgm.wisper.rapportino.ParteInvoice.da(q)?.let { nav.apriIn(Sezione.FATTURAZIONE, "invoice/${it.codice}") }
                 ?: nav.sezione(Sezione.FATTURAZIONE)
         }
         // Fase 4 (§15.16): fatture, ricevute, scadenziario, movimenti, impegni, conti, situazione.
-        "fatture" -> { RicordoFatture.mostra(p["stato"].orEmpty(), p["pagamento"].orEmpty(), p["scadute"] == "true"); nav.sezione(Sezione.FATTURAZIONE) }
-        "fattura" -> if (col.id.isNotBlank()) nav.vai("fattura/${col.id}") else nav.sezione(Sezione.FATTURAZIONE)
-        "ricevute" -> { RicordoFatture.segmento = SegmentoFatture.RICEVUTE; nav.sezione(Sezione.FATTURAZIONE) }
-        "ricevuta" -> if (col.id.isNotBlank()) nav.vai("ricevuta/${col.id}") else { RicordoFatture.segmento = SegmentoFatture.RICEVUTE; nav.sezione(Sezione.FATTURAZIONE) }
+        // 08/12/2026 (vendite.md §5): le fatture in Vendite (una fattura con la sua anteprima aperta; da emettere = le Parcelle
+        // pro-forma), le ricevute in Acquisti (una ricevuta aperta sopra).
+        "fatture" -> when {
+            p["stato"] == "bozza" || p["stato"] == "da_emettere" -> nav.apriIn(Sezione.FATTURAZIONE, "invoice/proforma")
+            else -> {
+                RicordoInvoice.stato[eu.stgm.wisper.rapportino.ParteInvoice.VENDITE] = when {
+                    p["scadute"] == "true" -> "scadute"
+                    p["pagamento"].orEmpty().isNotBlank() -> "da_incassare"
+                    else -> ""
+                }
+                nav.apriIn(Sezione.FATTURAZIONE, "invoice/vendite")
+            }
+        }
+        "fattura" -> if (col.id.isNotBlank()) nav.apriPila(Sezione.FATTURAZIONE, listOf("invoice/vendite", "anteprima/fattura/${col.id}")) else nav.apriIn(Sezione.FATTURAZIONE, "invoice/vendite")
+        "ricevute" -> nav.apriIn(Sezione.FATTURAZIONE, "invoice/acquisti")
+        "ricevuta" -> if (col.id.isNotBlank()) nav.apriPila(Sezione.FATTURAZIONE, listOf("invoice/acquisti", "ricevuta/${col.id}")) else nav.apriIn(Sezione.FATTURAZIONE, "invoice/acquisti")
         "scadenziario" -> { RicordoBanche.segmento = SegmentoBanche.SCADENZIARIO; RicordoBanche.giorno = p["giorno"].orEmpty(); nav.sezione(Sezione.BANCHE) }
         "movimenti" -> { RicordoBanche.segmento = SegmentoBanche.MOVIMENTI; nav.sezione(Sezione.BANCHE) }
         // Fiscalità (fiscalita.md): tributi, F24 e proposte di Wisper stanno in Fiscalità › Pagamenti e tasse. Una voce

@@ -172,14 +172,14 @@ async function main() {
     await aspetta(3000);
 
     // ------------------------------------------------------------- 1. La voce del menu e le tre parti
-    // 06/12/2026 (menu.md): Fiscalità è un gruppo della mappa, dopo Ticket, con le sue quattro voci; il clic apre solo il gruppo.
+    // 08/12/2026 (vendite.md §3): Fiscalità è un gruppo dopo Lavoro, con le sue quattro voci; il clic apre solo il gruppo.
     const menu = await valuta("[...document.querySelectorAll('[data-visita^=nav-]')].map(x => x.dataset.visita.slice(4))");
-    assert.deepEqual(menu.slice(0, 6), ['dashboard', 'fatturazione', 'gestione', 'ticket', 'fiscalita', 'calendario'], 'il menu: ' + menu.join(', '));
+    assert.deepEqual(menu.slice(0, 6), ['dashboard', 'fatturazione', 'gestione', 'fiscalita', 'calendario', 'documentale'], 'il menu: ' + menu.join(', '));
     const prima = await hashOra();
     await premi('[data-visita=nav-fiscalita]', 800);
     assert.equal(await hashOra(), prima, 'il clic sul gruppo non cambia pagina');
     assert.deepEqual(await valuta("[...document.querySelectorAll('#sotto-fiscalita .voce-sotto')].map(x => x.dataset.nome)"),
-      ['Spese personali', 'Pagamenti / tasse | F24', 'Banche', 'Dichiarazione dei redditi']);
+      ['Spese personali', 'Pagamenti', 'Banche', 'Dichiarazioni dei redditi']);
     await premi('[data-visita=nav-spese-personali]', 1500);
     assert.equal(await hashOra(), '#fiscalita/spese');
     assert.equal(await titolo(), 'Spese personali', 'Fiscalità si apre sulle Spese personali');

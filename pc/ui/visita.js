@@ -25,18 +25,16 @@
     { bersaglio: 'nav-calendario', titolo: 'Calendario', frase: 'Le cose da fare oggi, gli appuntamenti, le scadenze e la settimana di tutti sono qui.', serve: ['attivita', 1] },
     // 30/11/2026: Fiscalità si insegna qui, non con frasi fisse nelle sue pagine (la vede chi vede Banche e i soldi).
     { bersaglio: 'nav-fiscalita', titolo: 'Fiscalità', frase: 'Spese personali, pagamenti e tasse coi loro documenti, e la dichiarazione dei redditi anno per anno.', serve: ['banche', 1] },
-    // Fase 4: il fine mese vive in Da fatturare; poi la bozza, che emette il programma delle fatture.
-    // 06/12/2026 (menu.md): il gruppo Fatturazione (era Invoice) apre solo le sue voci; la pagina delle fatture è Fatture.
-    { bersaglio: 'nav-fatturazione', titolo: 'Fatturazione', frase: 'Fatture, vendite, acquisti, preventivi e spese stanno qui sotto. Fai clic su Fatturazione per vederli.', fai: true, serve: FATTURA },
+    // 08/12/2026 (vendite.md): dai rapportini alla parcella pro-forma, poi Fattura (la emette FlexTax). Il gruppo
+    // Fatturazione apre solo le sue voci; il fine mese si fa da Parcelle pro-forma.
+    { bersaglio: 'nav-fatturazione', titolo: 'Fatturazione', frase: 'Vendite, parcelle pro-forma, preventivi, acquisti, spese e clienti stanno qui sotto. Fai clic su Fatturazione per vederli.', fai: true, serve: FATTURA },
     // Fase 3: Spese e trasferte (da leggere); dal 06/12/2026 nel gruppo Fatturazione (chi non fattura lo trova aperto).
     { bersaglio: 'nav-spese', titolo: 'Spese', frase: 'Scontrini, trasferte e rimborsi da fare stanno qui.', serve: ['spese', 1] },
-    { bersaglio: 'nav-fatture', titolo: 'Fatture', frase: 'Il fine mese è qui: quello che c\'è da fatturare, le fatture e le ricevute. Fai clic su Fatture.', fai: true, serve: FATTURA },
-    { bersaglio: 'da-fatturare', titolo: 'Da fatturare', frase: 'Qui vedi quanto c\'è di pronto: rapportini, spese e scadenze dei contratti.', serve: FATTURA },
-    { bersaglio: 'prepara-riepilogo', titolo: 'Il riepilogo', frase: 'I rapportini di un mese sono una voce. Fai clic su Prepara riepilogo.', fai: true, serve: FATTURA },
-    { bersaglio: 'invia-email', titolo: 'Invia', frase: 'Il PDF parte per email con un clic. È un esempio: non parte niente.', fai: true, serve: FATTURA },
-    { bersaglio: 'scegli-tutto', titolo: 'Cosa va in fattura', frase: 'Spunta quello che va nella stessa fattura. Fai clic su Scegli tutto.', fai: true, serve: FATTURA },
-    { bersaglio: 'prepara-bozza', titolo: 'La bozza', frase: 'Wisper prepara la bozza con contributo, IVA, ritenuta e bollo. Fai clic su Prepara la bozza.', fai: true, serve: FATTURA },
-    { bersaglio: 'passa-al-programma', titolo: 'Al tuo programma', frase: 'La fattura la emette il tuo programma: qui copi i campi, poi importi l\'XML che ti dà.', serve: FATTURA },
+    { bersaglio: 'nav-proforma', titolo: 'Parcelle pro-forma', frase: 'Il fine mese è qui: prepari la parcella pro-forma, la mandi e la fatturi. Fai clic su Parcelle pro-forma.', fai: true, serve: FATTURA },
+    { bersaglio: 'nuova-proforma', titolo: 'Nuova parcella pro-forma', frase: 'Qui scegli i rapportini da fatturare, con la ricerca e i filtri. Fai clic su Nuova parcella pro-forma.', fai: true, serve: FATTURA },
+    { bersaglio: 'scegli-tutto', titolo: 'Cosa va nella parcella', frase: 'Spunta i rapportini da mettere nella parcella. Fai clic su Scegli tutti.', fai: true, serve: FATTURA },
+    { bersaglio: 'prepara-bozza', titolo: 'La parcella pro-forma', frase: 'Wisper la prepara con contributo, IVA, ritenuta e bollo, una per cliente. Fai clic su Prepara la parcella pro-forma.', fai: true, serve: FATTURA },
+    { bersaglio: 'passa-al-programma', titolo: 'Fattura', frase: 'Invia la manda al cliente; Fattura la passa a FlexTax e la mette in Vendite da incassare.', serve: FATTURA },
     // 06/11/2026 (rapportino-lavori.md): un rapportino al giorno con i suoi lavori, anche di clienti diversi; niente firma.
     // 07/11/2026: niente più Ore né timer; la voce del menu è Rapportini e si apre già sull'elenco.
     { bersaglio: 'nav-rapportini', titolo: 'I rapportini', frase: 'Un rapportino per giorno, con i lavori sotto. Fai clic su Rapportini.', fai: true, serve: ['rapportini', 1] },

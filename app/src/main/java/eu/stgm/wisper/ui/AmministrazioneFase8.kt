@@ -146,6 +146,9 @@ internal fun ElencoAmministrazione8(dati: Dati, nav: Navigatore) {
                 if (eu.stgm.wisper.rapportino.RegoleFiscali.da(ana.impostazioni).confermate) "Confermate dal commercialista" else "Da confermare col commercialista",
                 Icone.fatturazione, { vai("fiscale") },
             ).takeIf { perm.vede(Moduli.FATTURAZIONE) },
+            // 08/12/2026 (vendite.md §3): le Impostazioni fatture (era una voce del menu, in Altro) sono una riga di qui.
+            VoceAmm8("Impostazioni fatture", "Gli acquisti dalla PEC, le attività ATECO", Icone.fatturazione, { vai("fatture") }, rotta = "fatture")
+                .takeIf { perm.vede(Moduli.FATTURAZIONE) && perm.costi && Moduli.FATTURAZIONE !in sessione.interfaccia.funzioniSpente },
             VoceAmm8("Numerazioni", "Prossima commessa $prossimaCommessa", Icone.numero, { vai("numerazioni") }, rotta = "numerazioni"),
             VoceAmm8("Categorie dei documenti", "Approvazione, chi le vede, scadenza proposta", Icone.documento, { vai("categorie") }, rotta = "categorie").takeIf { perm.vede(Moduli.DOCUMENTI) },
             VoceAmm8("Tipi di formazione", "PES, PAV, PEI, primo soccorso", Icone.formazione, { vai("formazione") }, rotta = "formazione").takeIf { perm.vede(Moduli.PERSONE) },

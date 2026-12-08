@@ -562,7 +562,7 @@
             const quando = sc.quando === 'data' ? (sc.data ? 'il ' + C.data(sc.data) : 'a una data') : ({ firma: 'alla firma', avanzamento: 'ad avanzamento', fine: 'a fine lavori' }[sc.quando] || '');
             return riga({ titolo: sc.descrizione, sotto: quando + ' · ' + C.euro(sc.importo),
               destra: pillola(parola, sc.stato === 'prevista' ? 'grigio' : RF.coloreStato(parola)),
-              onclick: sc.idFattura ? () => (sc.stato === 'in_bozza' && /^W-/.test(sc.fattura || '') ? W.vai('#fatturazione/bozza/' + sc.idFattura) : W.Fatture.apriPannello(sc.idFattura)) : null });
+              onclick: sc.idFattura ? () => (sc.stato === 'in_bozza' && /^W-/.test(sc.fattura || '') ? W.vai('#invoice/proforma/' + sc.idFattura) : W.Fatture.anteprima(sc.idFattura)) : null });
           })) : h('div', { class: 'calmo' }, icona('fatturazione', 20, 2.2), x.modoFatturazione === 'corpo' ? 'Nessuna scadenza nel contratto.' : 'Si fattura a ore: rapportini e spese.'))]);
       }).catch(e => { if (e && e.accesso === false) return; aggiungi(svuota(zona), [h('div', { class: 'banda calma' }, icona('avviso', 20), h('span', { class: 'spazio' }, (e && e.message) || String(e)))]); });
       return zona;

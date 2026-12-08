@@ -404,7 +404,8 @@
     Fiscalita.daRileggere();
     // 1.8.0: anche Invoice (vendite, acquisti, preventivi, pro-forma, la PEC).
     Invoice.daRileggere();
-    if (percorso().indexOf('fatturazione/fatture') !== 0) Fatture.M.aperta = null;
+    // 08/12/2026: l'anteprima di un documento (pop-up) non resta aperta sulla pagina dopo.
+    Fatture.chiudiAnteprima();
     // Fase 5: Documenti e Ticket si rileggono entrando da un'altra voce; i loro pannelli si chiudono cambiando pagina.
     const modulo5 = percorso().split('/')[0];
     if (modulo5 !== S.moduloPrima) { if (modulo5 === 'documenti') Archivio.daRileggere(); if (modulo5 === 'ticket') Ticket.daRileggere(); }
@@ -428,8 +429,8 @@
     mostra();
     const nome = percorso().split('/')[0];
     if (nome === 'rapportini') Visita.azione('nav-rapportini');
-    // 06/12/2026: i gruppi aprono solo le loro voci (apriGruppo); la pagina delle fatture è la voce Fatture.
-    if (nome === 'fatturazione') Visita.azione('nav-fatture');
+    // 08/12/2026: la visita va avanti quando si arriva su Parcelle pro-forma.
+    if (percorso() === 'invoice/proforma') Visita.azione('nav-proforma');
   });
 
   /** Cambio di pagina: si chiude il pannello e si ridisegna da capo. */
@@ -526,7 +527,7 @@
     const p = percorso();
     const [nome, a1, a2] = p.split('/');
     // I vecchi indirizzi della 0.4.0.
-    if (nome === 'finemese') { location.replace('#fatturazione'); return; }
+    if (nome === 'finemese') { location.replace('#rapportini'); return; }
     if (nome === 'impostazioni') { location.replace('#amministrazione'); return; }
     chiudiMenu();
     document.body.classList.toggle('fuori', S.entrato === false && !S.esempio);
@@ -579,7 +580,7 @@
     else if (nome === 'banche') { const f = S.filtroBanche; S.filtroBanche = null; Banche.vista(pagina, a1 || '', f); }
     else if (nome === 'fiscalita') { const f = S.filtroFiscalita; S.filtroFiscalita = null; Fiscalita.vista(pagina, a1 || '', a2 ? decodeURIComponent(a2) : '', f); }
     // 1.8.0 (invoice.md): Vendite, Acquisti, Preventivi, Parcelle pro-forma e Impostazioni di Invoice.
-    else if (nome === 'invoice') { const f = S.filtroInvoice; S.filtroInvoice = null; Invoice.vista(pagina, a1 || '', f); }
+    else if (nome === 'invoice') { const f = S.filtroInvoice; S.filtroInvoice = null; Invoice.vista(pagina, a1 || '', f, a2 || ''); }
     else if (nome === 'amministrazione') Amministrazione.vista(pagina, a1 || '', a2 ? decodeURIComponent(a2) : '');
     else if (nome === 'preventivi') Preventivi.vista(pagina, a1 ? decodeURIComponent(a1) : '', a2 || '');
     else if (nome === 'servizi') Servizi.vista(pagina);
@@ -778,11 +779,12 @@
 
   /**
    * Il numerino di una voce del menu (il numero, da scrivere con Q8.numerino): lo porta solo la voce che è la pagina del
-   * suo modulo (Fatture per la fatturazione), non le altre pagine dello stesso permesso.
+   * suo modulo (08/12/2026: Parcelle pro-forma per la fatturazione, dove si prepara la parcella), non le altre pagine dello
+   * stesso permesso.
    */
   function numeroVoce(v, numerini8, esterno) {
     const m = v.modulo;
-    if (!S.caricato || !(v.chiave === m || (v.chiave === 'fatture' && m === 'fatturazione'))) return 0;
+    if (!S.caricato || !(v.chiave === m || (v.chiave === 'proforma' && m === 'fatturazione'))) return 0;
     if (numerini8) return Number(numerini8[m]) || 0;
     if (m === 'fatturazione') return clientiDaFatturare();
     if (m === 'documenti' || m === 'ticket') return numerinoFase5(m);
@@ -1905,13 +1907,13 @@
           h('span', null, [RL.nLavori(sel.length), RL.nClienti(RL.contaClienti(sel))].join(' · ') + (soldi() ? ' · ' + C.euro(somma(sel)) : ''))),
         // Scelto qualcosa ma non tutto: "Scegli tutti" a portata di mano (quelli che passano i filtri).
         sel.length < lista.length ? h('button', { type: 'button', class: 'btn piccolo', 'data-azione': 'scegli-tutti-barra', onclick: scegliTutti }, 'Scegli tutti') : null,
-        h('button', { type: 'button', class: 'btn piccolo', 'data-azione': 'da-inviare', onclick: () => preparaInvio(sel) }, 'Da inviare'),
-        // I fatturati restano fatturati: "inviato" viene prima.
-        h('button', { type: 'button', class: 'btn piccolo', onclick: () => cambiaStato(sel.filter(r => r.stato !== 'FATTURATO'), 'INVIATO') }, 'Segna inviati'),
+        // 08/12/2026 (vendite.md §4.1): Invia (la finestra d'invio, anche con clienti diversi), Segna da inviare, Avviso di
+        // parcella. "Segna inviati" sta nella finestra d'invio; "Segna fatturati a mano" non c'è più: si fattura dalla pro-forma.
+        h('button', { type: 'button', class: 'btn piccolo', 'data-azione': 'da-inviare', onclick: () => preparaInvio(sel) }, 'Invia'),
         // 13/11/2026: gli inviati scelti (fuori dalle fatture) tornano da inviare anche da qui, tutti insieme.
         sel.some(r => RL.statoVisto(r.stato) === 'INVIATO' && !r.fattura) ? h('button', { type: 'button', class: 'btn piccolo', 'data-azione': 'riporta-scelti',
-          onclick: () => riportaDaInviare(sel.filter(r => RL.statoVisto(r.stato) === 'INVIATO' && !r.fattura)) }, 'Riporta da inviare') : null,
-        fattura ? h('button', { type: 'button', class: 'btn piccolo', onclick: () => segnaFatturatiAMano(sel) }, 'Segna fatturati a mano') : null,
+          onclick: () => riportaDaInviare(sel.filter(r => RL.statoVisto(r.stato) === 'INVIATO' && !r.fattura)) }, 'Segna da inviare') : null,
+        fattura && sel.some(fatturabile) ? h('button', { type: 'button', class: 'btn piccolo', 'data-azione': 'avviso-parcella-scelti', onclick: () => Fatture.avvisoDaRapportini(sel) }, 'Avviso di parcella') : null,
         h('button', { type: 'button', class: 'btn piccolo solo-icona', 'aria-label': 'Deseleziona', title: 'Deseleziona', onclick: () => { S.scelti.clear(); ridisegnaElenco(); } }, icona('chiudi', 16, 2.6)))]);
     }
   }
@@ -2055,11 +2057,9 @@
     return [
       invia && st !== 'FATTURATO' ? { testo: st === 'INVIATO' ? 'Invia di nuovo al cliente' : 'Invia solo questo lavoro', fn: () => preparaInvio([r]) } : null,
       invia && st === 'BOZZA' ? { testo: 'Segna inviato senza email', fn: () => cambiaStato([r], 'INVIATO') } : null,
-      scrive && st === 'INVIATO' && !r.fattura ? { testo: 'Riporta da inviare', fn: () => riportaDaInviare([r]) } : null,
+      scrive && st === 'INVIATO' && !r.fattura ? { testo: 'Segna da inviare', fn: () => riportaDaInviare([r]) } : null,
       scrive ? { testo: 'Aggiungi uno scontrino', fn: () => aggiungiFoto(r) } : null,
-      // Fase 4: diventa fatturato da solo quando torna l'XML; a mano solo quello fatturato fuori da Wisper, con conferma.
-      fattura && !r.fattura && RL.daFatturare(r) ? { testo: 'Prepara la bozza', fn: () => { chiudiPannello(true); S.filtroFatture = { preseleziona: 'rapportino:' + r.id }; vai('#fatturazione'); } } : null,
-      fattura && !r.fattura && RL.daFatturare(r) ? { testo: 'Segna fatturato a mano', fn: () => segnaFatturatiAMano([r]) } : null,
+      // 08/12/2026: diventa fatturato da solo quando torna l'XML; si fattura con l'Avviso di parcella del rapportino.
       fattura && st === 'FATTURATO' && !r.fattura ? { testo: 'Non ancora fatturato', fn: () => cambiaStato([r], 'INVIATO') } : null,
       r.fattura && puo('fatturazione') ? { testo: 'Apri ' + (r.fattura.riferimento || 'la fattura'), fn: () => apriSuaFattura(r) } : null,
       // Fase 5 (§3.3): legare un lavoro scritto dalla strada solita a un ticket, o toglierlo.
@@ -2082,7 +2082,7 @@
     // Un lavoro che aspetta l'approvazione non si manda e non si segna inviato (fase 3).
     const mandabili = daInviare.filter(l => !RO.bloccoInvio(l));
     const inviati = g.lavori.filter(l => RL.statoVisto(l.stato) === 'INVIATO' && !l.fattura);
-    const fatturabili = g.lavori.filter(l => RL.daFatturare(l) && !l.fattura && !RO.bloccoInvio(l));
+    const fatturabili = g.lavori.filter(fatturabile);
     // Uno solo si apre da sé; altrimenti quello scelto nella tabella (o nessuno).
     const aperto = g.lavori.some(l => chiaveLavoro(l) === S.lavoroAperto) ? S.lavoroAperto : g.lavori.length === 1 ? chiaveLavoro(g.lavori[0]) : null;
     const t = C.totali(g.lavori);
@@ -2116,25 +2116,21 @@
       if (destinatari.length === 1) { pdfRapportino({ id: g.id, data: g.data, tecnico: g.tecnico, lavori: destinatari[0].lavori }, { apri: true }); return; }
       apriMenu(pdf, destinatari.map(d => ({ testo: 'PDF per ' + d.nome, modello: D.modelloRapportino(d.lavori, g.data), fn: () => pdfRapportino({ id: g.id, data: g.data, tecnico: g.tecnico, lavori: d.lavori }, { apri: true }) })));
     });
-    // 13/11/2026: "Riporta da inviare" non sta più nel menu ⋯ ma in vista, sotto Invia ai clienti (Andrea non lo trovava).
+    // 08/12/2026 (vendite.md §4.1, Andrea: Inviare, Modificare "tramite una matitina", il PDF, Segnare da Inviare, Avviso
+    // di Parcella, "e poi basta"): niente menu ⋯. Elimina sta dentro Modifica, in fondo all'editor; "Segna inviato senza
+    // email" nella finestra d'invio. Segna da inviare (era "Riporta da inviare", 13/11/2026) per gli inviati fuori da una fattura.
     const riporta = scrive && inviati.length ? h('button', { type: 'button', class: 'btn grande', 'data-azione': 'riporta-da-inviare', onclick: () => riportaDaInviare(inviati) },
-      inviati.length === g.lavori.length || inviati.length === 1 ? 'Riporta da inviare' : 'Riporta da inviare i ' + inviati.length + ' inviati') : null;
-    const voci = [
-      scrive && mandabili.length ? { testo: 'Segna inviato senza email', fn: () => cambiaStato(mandabili, 'INVIATO') } : null,
-      fattura && fatturabili.length ? { testo: 'Segna fatturato', fn: () => segnaFatturatiAMano(fatturabili) } : null,
-      // Elimina: il rapportino coi suoi lavori, se nessuno è fatturato o in una fattura (dal 13/11/2026 anche con lavori inviati).
-      scrive && !g.lavori.some(RL.fermo) ? '-' : null,
-      scrive && !g.lavori.some(RL.fermo) ? { testo: 'Elimina', fn: () => eliminaRapportino(g), pericolo: true } : null,
-    ].filter(Boolean);
-    if (voci[0] === '-') voci.shift();
-    const altro = voci.length ? h('button', { type: 'button', class: 'btn grande', 'aria-label': 'Altre azioni', title: 'Altre azioni', style: { width: '52px', padding: '0' } }, icona('altro', 20)) : null;
-    if (altro) altro.addEventListener('click', () => apriMenu(altro, voci));
+      inviati.length === g.lavori.length || inviati.length === 1 ? 'Segna da inviare' : 'Segna da inviare i ' + inviati.length + ' inviati') : null;
+    // Avviso di parcella: i lavori che si possono fatturare diventano una parcella pro-forma per cliente.
+    const avvisoP = fattura && funzioneAccesa('fatturazione') && fatturabili.length ? h('button', { type: 'button', class: 'btn grande', 'data-azione': 'avviso-parcella',
+      onclick: () => { chiudiPannello(true); Fatture.avvisoDaRapportini(fatturabili); } }, 'Avviso di parcella', W.Modelli.nota('FAT-01')) : null;
     // UN pulsante giallo: Invia ai clienti, quando c'è qualcosa da inviare (ogni cliente riceve solo i suoi lavori).
     const invia = scrive ? h('button', { type: 'button', class: 'btn grande' + (mandabili.length ? ' giallo' : ''), 'data-visita': 'azione-gialla', 'data-azione': 'invia-ai-clienti',
       onclick: () => preparaInvio(daInviare.length ? (mandabili.length ? mandabili : daInviare) : g.lavori) },
     'Invia ai clienti') : null;
-    const modifica = scrive ? h('button', { type: 'button', class: 'btn grande', onclick: () => moduloRapportino(g.lavori.find(l => chiaveLavoro(l) === aperto) || g.lavori[0]) }, 'Modifica') : null;
-    const piede = h('div', { class: 'piede piede-rap' }, invia, riporta, h('div', { class: 'fila-piede' }, modifica, pdf, altro));
+    const modifica = scrive ? h('button', { type: 'button', class: 'btn grande', 'data-azione': 'modifica-rapportino', onclick: () => moduloRapportino(g.lavori.find(l => chiaveLavoro(l) === aperto) || g.lavori[0]) },
+      icona('matita', 18, 2.2), 'Modifica') : null;
+    const piede = h('div', { class: 'piede piede-rap' }, invia, h('div', { class: 'fila-piede' }, modifica, pdf), riporta, avvisoP);
 
     const p = h('aside', { class: 'pannello', 'aria-label': 'Il rapportino ' + g.id }, corpo, piede);
     if (vecchio) { p.style.animation = 'none'; vecchio.replaceWith(p); } else aggiungi($('#sovrapposti'), [p]);
@@ -2185,27 +2181,17 @@
     return !!fatto;
   }
 
-  /**
-   * "Segna fatturati a mano" (fase4.md §13.1): solo per i lavori fatturati fuori da Wisper.
-   * Quelli in una bozza o fattura di Wisper il server li rifiuta con la sua frase; qui si chiede conferma.
-   */
-  async function segnaFatturatiAMano(lista0) {
-    const lista = lista0.filter(r => r.stato !== 'FATTURATO');
-    if (!lista.length) { avviso('Sono già fatturati', true); return false; }
-    const inFattura = lista.filter(r => r.fattura);
-    if (inFattura.length) { avviso('Il lavoro per ' + inFattura[0].cliente + ' è già in ' + inFattura[0].fattura.etichetta + ': diventa fatturato da solo quando torna l\'XML', true); return false; }
-    const ok = await conferma('Fatturati fuori da Wisper?', (lista.length === 1 ? 'Il lavoro diventa fatturato' : 'I ' + lista.length + ' lavori diventano fatturati') +
-      ' senza una fattura in Wisper. Fallo solo per quelli fatturati fuori da Wisper; gli altri si fatturano da Fatturazione › Fatture › Da fatturare.', 'Sì, segna fatturati');
-    if (!ok) return false;
-    return cambiaStato(lista, 'FATTURATO');
+  /** Un lavoro che può andare in una parcella pro-forma (Avviso di parcella): da inviare o inviato, fuori da ogni fattura, approvato. */
+  function fatturabile(l) {
+    return RL.daFatturare(l) && !l.fattura && !RO.bloccoInvio(l) && !l.nonSiFattura && !(l.idTicket && l.ticketAperto);
   }
 
-  /** La bozza o la fattura in cui sta un lavoro. */
+  /** La parcella pro-forma o la fattura in cui sta un lavoro (08/12/2026: la pro-forma nella sua pagina, la fattura in Vendite). */
   function apriSuaFattura(r) {
     if (!r.fattura) return;
     chiudiPannello(true);
-    if (r.fattura.stato === 'bozza') vai('#fatturazione/bozza/' + r.fattura.id);
-    else { Fatture.M.aperta = r.fattura.id; vai('#fatturazione/fatture'); }
+    if (r.fattura.stato === 'bozza') vai('#invoice/proforma/' + r.fattura.id);
+    else vaiA({ pagina: 'fattura', id: r.fattura.id });
   }
 
   /** Lega a un ticket: i ticket aperti di quel cliente (fase5.md §3.3). */
@@ -2240,10 +2226,10 @@
     ridisegna();
   }
 
-  /** "Riporta da inviare": un lavoro mandato per sbaglio torna Da inviare senza cambiarlo (per cambiarlo basta Modifica). */
+  /** "Segna da inviare" (era "Riporta da inviare"): un lavoro mandato per sbaglio torna Da inviare senza cambiarlo (per cambiarlo basta Modifica). */
   async function riportaDaInviare(lista) {
-    const ok = await conferma('Riportare da inviare?', (lista.length === 1 ? 'Il lavoro torna Da inviare' : 'I ' + lista.length + ' lavori tornano Da inviare') +
-      ', come se non fosse partito: si manda di nuovo quando vuoi.', 'Riporta da inviare');
+    const ok = await conferma('Segnare da inviare?', (lista.length === 1 ? 'Il lavoro torna Da inviare' : 'I ' + lista.length + ' lavori tornano Da inviare') +
+      ', come se non fosse partito: si manda di nuovo quando vuoi.', 'Segna da inviare');
     if (ok) cambiaStato(lista, 'BOZZA');
   }
 
@@ -2260,17 +2246,18 @@
   async function eliminaRapportino(g) {
     const ok = await conferma('Eliminare il rapportino?', (g.lavori.length === 1 ? 'Il rapportino sparisce' : 'Il rapportino e i suoi ' + g.lavori.length + ' lavori spariscono') +
       ' dagli elenchi. Restano nell\'archivio, segnati come annullati.', 'Elimina', true);
-    if (!ok) return;
+    if (!ok) return false;
     const fatto = await lavora('Elimino il rapportino', async () => {
       const ris = await Rete.post('/server/stato', { ids: [], idGiornata: g.id, stato: 'ANNULLATO' });
       accogli(ris.rapportini);
       return true;
     });
-    if (!fatto) return;
+    if (!fatto) return false;
     avviso('Rapportino eliminato', false, null, { testo: 'Annulla', fn: () => ripristinaRapportino(g.id) });
     chiudiPannello();
     S.scelti.clear();
     ridisegna();
+    return true;
   }
 
   async function ripristinaRapportino(id) {
@@ -2531,7 +2518,7 @@
     const scrive = puo('rapportini', 2);
     let f;
     const sblocca = !ctx || !scrive ? null
-      : l.fattura ? (l.fattura.stato === 'bozza' && puo('fatturazione') ? h('button', { type: 'button', class: 'btn piccolo', 'data-azione': 'apri-bozza-lavoro', onclick: () => { ctx.chiudi(); apriSuaFattura(l); } }, 'Apri la bozza') : null)
+      : l.fattura ? (l.fattura.stato === 'bozza' && puo('fatturazione') ? h('button', { type: 'button', class: 'btn piccolo', 'data-azione': 'apri-bozza-lavoro', onclick: () => { ctx.chiudi(); apriSuaFattura(l); } }, 'Apri la parcella pro-forma') : null)
       : st === 'FATTURATO' && puo('fatturazione', 2) && soldi() ? h('button', { type: 'button', class: 'btn piccolo', 'data-azione': 'non-ancora-fatturato', onclick: () => ctx.riporta(f) }, 'Non ancora fatturato')
       : null;
     const el = h('div', { class: 'lavoro-fermo' },
@@ -3432,7 +3419,11 @@
     // rapportino e a destra di Annulla (poco dopo: "di fianco (sinistra) al tasto per chiudere il rapportino").
     const chiudi = finestra({
       titolo: G.id ? 'Rapportino ' + G.id : 'Nuovo rapportino', larghezza: 'piena editor', corpo: corpoF, fuoco: false, testaExtra: zonaData,
-      pulsanti: [h('button', { type: 'button', class: 'btn testo grande', 'data-azione': 'copia-lavoro', onclick: copiaLavoro }, 'Copia il lavoro scelto'),
+      // 08/12/2026 (vendite.md §4.1): Elimina sta qui, in fondo a Modifica (rosso, come "Togli questo lavoro"), alle stesse
+      // condizioni di prima: nessun lavoro fatturato o dentro una parcella.
+      pulsanti: [g0 && puo('rapportini', 2) && !g0.lavori.some(RL.fermo) ? h('button', { type: 'button', class: 'btn testo grande pericolo', 'data-azione': 'elimina-rapportino',
+        onclick: async () => { if (await eliminaRapportino(g0)) chiudi(); } }, 'Elimina il rapportino') : null,
+        h('button', { type: 'button', class: 'btn testo grande', 'data-azione': 'copia-lavoro', onclick: copiaLavoro }, 'Copia il lavoro scelto'),
         'spazio', h('button', { type: 'button', class: 'btn testo grande', onclick: () => chiudi() }, 'Annulla'),
         h('button', { type: 'button', class: 'btn grande aggiungi-lavoro', 'data-azione': 'aggiungi-lavoro', onclick: aggiungiLavoro }, icona('piu', 18, 2.6), 'Aggiungi un lavoro'),
         h('button', { type: 'button', class: 'btn giallo grande', 'data-azione': 'salva-rapportino', onclick: salva }, 'Salva rapportino')],
@@ -3495,6 +3486,8 @@
   W.Commesse = Commesse;
   const Amministrazione = window.WisperAmministrazione(W);
   const Preventivi = window.WisperPreventivi(W);
+  // 08/12/2026: l'anteprima del preventivo si apre anche da Fatturazione › Preventivi.
+  W.Preventivi = Preventivi;
   // 1.4.0 (servizi.md): i Servizi hanno la loro voce; la finestra Indennità del rapportino sta lì.
   const Servizi = window.WisperServizi(W);
   W.Servizi = Servizi;
@@ -3669,7 +3662,7 @@
     Object.assign(Spese.M, { spese: null, trasferte: null, rimborsi: null, veicoli: null, riep: null, persona: '', segmento: 'spese' });
     // fase 4: fatture, banche e scadenze
     Fatture.daRileggere();
-    Object.assign(Fatture.M, { scelte: new Map(), cliente: null, aperta: null, conti: null, preselezione: null });
+    Object.assign(Fatture.M, { scelte: new Map(), cliente: null, conti: null });
     Banche.daRileggere();
     Fiscalita.daRileggere();
     Invoice.daRileggere();

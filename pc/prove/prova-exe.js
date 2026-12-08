@@ -120,12 +120,12 @@ async function main() {
 
     // 6. Le pagine, una per una, senza errori; Laura (amministrazione in lettura) non vede i pulsanti per cambiare utenti.
     // Dalla fase 2 anche preventivi, listino, contratti, attività, calendario e pianificazione.
-    for (const hash of ['#clienti', '#clienti/C002', '#commesse', '#commesse/26ST001', '#rapportini', '#fatturazione', '#amministrazione', '#amministrazione/utenti', '#amministrazione/permessi', '#amministrazione/registro', '#amministrazione/copie',
+    for (const hash of ['#clienti', '#clienti/C002', '#commesse', '#commesse/26ST001', '#rapportini', '#invoice/vendite', '#amministrazione', '#amministrazione/utenti', '#amministrazione/permessi', '#amministrazione/registro', '#amministrazione/copie',
       '#preventivi', '#preventivi/' + encodeURIComponent('PR/' + new Date().getFullYear() + '/012'), '#preventivi/listino', '#preventivi/contratti', '#attivita', '#attivita/calendario', '#attivita/pianificazione',
       // fase 3: ore, timer, approvazioni, statistiche, spese e trasferte, veicoli
       '#rapportini/ore', '#rapportini/elenco', '#rapportini/approvare', '#rapportini/statistiche', '#spese', '#spese/riepiloghi', '#amministrazione/veicoli',
-      // fase 4: fatturazione, banche e scadenze
-      '#fatturazione/fatture', '#fatturazione/bozza/15', '#fatturazione/ricevute', '#fatturazione/scadenze', '#fatturazione/riepilogo',
+      // fase 4: fatturazione, banche e scadenze (08/12/2026: Fatture non c'è più, gli indirizzi di prima portano a Vendite e Acquisti)
+      '#invoice/proforma', '#invoice/proforma/15', '#invoice/acquisti', '#amministrazione/fatture', '#fatturazione/fatture', '#fatturazione/ricevute',
       '#banche', '#banche/entrate', '#banche/movimenti', '#banche/conti', '#banche/situazione', '#amministrazione/fiscale', '#commesse/26ST003',
       // Fiscalità (30/11/2026): le tre parti, e un indirizzo di prima che ci porta
       '#fiscalita', '#fiscalita/tasse', '#fiscalita/dichiarazione', '#banche/tributi',

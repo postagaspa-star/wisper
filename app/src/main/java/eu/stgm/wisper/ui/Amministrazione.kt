@@ -133,6 +133,8 @@ fun PaginaAmministrazione(
         quale == "controlli" -> PaginaListaControllo(dati, indietro)
         quale == "formato-commessa" -> PaginaFormatoCommessa(dati, indietro)
         quale == "fiscale" -> PaginaImpostazioniFiscali(dati, puo, indietro)
+        // 08/12/2026 (vendite.md §3, Manuel: "spostare Impostazioni fatture nelle impostazioni dello studio"): la PEC e l'ATECO.
+        quale == "fatture" -> SchermataImpostazioniInvoice(dati, nav)
         quale == "tariffe" -> PaginaTariffe(dati, puo, indietro)
         quale == "app" -> PaginaApp(archivio, tema, onTema, onVisita, indietro)
         quale == "utenti" -> PaginaUtenti(dati, nav, puo)
@@ -492,7 +494,7 @@ private val SPIEGA_MODULI = mapOf(
     Moduli.RAPPORTINI to "I rapportini di tutti o solo i suoi",
     // Le stesse frasi di Ruoli e permessi sul computer (pc/ui/regole.js VOCI_MENU).
     Moduli.SPESE to "Spese, trasferte, rimborsi",
-    Moduli.FATTURAZIONE to "Da fatturare, riepiloghi",
+    Moduli.FATTURAZIONE to "Parcelle pro-forma, vendite, acquisti",
     Moduli.BANCHE to "Scadenziario, movimenti, tributi, conti",
     Moduli.PERSONE to "Organico, ferie e permessi, presenze, formazione",
     Moduli.DOCUMENTI to "Archivio, revisioni, scadenze, modelli",

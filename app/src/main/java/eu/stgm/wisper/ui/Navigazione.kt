@@ -141,9 +141,8 @@ class AspettoVoce(val fondo: Long, val tratto: Long, val icona: ImageVector) {
         fun di(s: Sezione) = AspettoVoce(s.fondo, s.tratto, s.icona)
 
         // 06/12/2026 (menu.md): le voci nuove della mappa, come sul computer (pc/ui/regole-casa.js, VOCI_FAI). Previdenza,
-        // rossa, l'ombrello; Altro, i quattro quadrati.
+        // rossa, l'ombrello. (Altro, coi quattro quadrati, non c'è più dall'08/12/2026: vendite.md §3.)
         val PREVIDENZA by lazy { AspettoVoce(0xFFFEE4E2, 0xFFB42318, Icone.voce("PREVIDENZA", "M3 12a9 9 0 0 1 18 0zM12 12v6.5a2.5 2.5 0 0 1-5 0")) }
-        val ALTRO by lazy { AspettoVoce(0xFFEEF2F6, 0xFF364152, Icone.voce("ALTRO", "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z")) }
     }
 }
 
@@ -179,10 +178,11 @@ data class VoceMappa(
     fun rottaPer(p: Permessi): String? = if (chiave == "preventivi" && !p.costi) null else rotta
 
     /**
-     * Il numerino lo porta solo la voce che è la pagina del suo modulo (Fatture per la fatturazione), non le altre pagine
-     * dello stesso permesso (Vendite, Impostazioni fatture, la Banche dei conti): come sul computer (numeroVoce).
+     * Il numerino lo porta solo la voce che è la pagina del suo modulo, non le altre pagine dello stesso permesso (Vendite,
+     * Acquisti, i Conti bancari): come sul computer (numeroVoce). Dall'08/12/2026 (vendite.md §3) quello della fatturazione
+     * (i clienti con qualcosa da fatturare) sta su Parcelle pro-forma, dove si prepara la parcella (era su Fatture).
      */
-    val conNumerino: Boolean get() = sezione != null && !wip && (chiave == modulo || (chiave == "fatture" && modulo == Moduli.FATTURAZIONE))
+    val conNumerino: Boolean get() = sezione != null && !wip && (chiave == modulo || (chiave == "proforma" && modulo == Moduli.FATTURAZIONE))
 }
 
 /**
@@ -208,45 +208,48 @@ object MenuMappa {
     val ALBERO: List<VoceMappa> by lazy {
         listOf(
             voce("dashboard", "Dashboard", Sezione.DASHBOARD, aspetto = AspettoVoce.di(Sezione.DASHBOARD)),
-            // 1.8.0-1.8.3: era Invoice (il modulo e i permessi restano "fatturazione"). Fatturazione › Fiscalità è Work in
-            // Progress e si vede con la fatturazione (risposte di Andrea del 06/12).
+            // 1.8.0-1.8.3: era Invoice (il modulo e i permessi restano "fatturazione"). Dall'08/12/2026 (vendite.md §3, i punti
+            // di Manuel) la pagina Fatture non c'è più, né Fatturazione › Fiscalità; Clienti e fornitori viene da Altro.
             gruppo(
                 "fatturazione", "Fatturazione", AspettoVoce.di(Sezione.FATTURAZIONE),
-                voce("fatture", "Fatture", Sezione.FATTURAZIONE),
                 voce("vendite", "Vendite", Sezione.FATTURAZIONE, "invoice/vendite"),
-                voce("acquisti", "Acquisti", Sezione.FATTURAZIONE, "invoice/acquisti"),
-                voce("preventivi", "Preventivi", Sezione.PREVENTIVI, "invoice/preventivi"),
                 voce("proforma", "Parcelle pro-forma", Sezione.FATTURAZIONE, "invoice/proforma"),
+                voce("preventivi", "Preventivi", Sezione.PREVENTIVI, "invoice/preventivi"),
+                voce("acquisti", "Acquisti", Sezione.FATTURAZIONE, "invoice/acquisti"),
                 voce("spese", "Spese", Sezione.SPESE),
-                wip("fiscalita-fatture", "Fiscalità", Sezione.FATTURAZIONE),
+                voce("clienti", "Clienti e fornitori", Sezione.CLIENTI),
             ),
+            // Era Project management (06/12); dall'08/12 Lavoro, anche coi Ticket. La chiave resta "gestione" (menu-gestione).
             gruppo(
-                "gestione", "Project management", AspettoVoce.di(Sezione.COMMESSE),
+                "gestione", "Lavoro", AspettoVoce.di(Sezione.COMMESSE),
                 voce("commesse", "Commesse", Sezione.COMMESSE),
                 voce("progetti", "Progetti", Sezione.PROGETTI),
                 voce("servizi", "Prodotti e servizi", Sezione.SERVIZI),
                 voce("rapportini", "Rapportini", Sezione.RAPPORTINI),
+                voce("ticket", "Ticket", Sezione.TICKET),
             ),
-            voce("ticket", "Ticket", Sezione.TICKET, aspetto = AspettoVoce.di(Sezione.TICKET)),
-            // Le parti della pagina di Fiscalità; Banche apre la pagina delle banche sullo Scadenziario.
+            // Le parti della pagina di Fiscalità; Banche apre la pagina delle banche sullo Scadenziario (la gestione).
             gruppo(
                 "fiscalita", "Fiscalità", AspettoVoce.di(Sezione.FISCALITA),
                 voce("spese-personali", "Spese personali", Sezione.FISCALITA, parte = ParteFiscalita.SPESE),
-                voce("tasse", "Pagamenti / tasse | F24", Sezione.FISCALITA, parte = ParteFiscalita.TASSE),
+                voce("tasse", "Pagamenti", Sezione.FISCALITA, parte = ParteFiscalita.TASSE),
                 voce("banche", "Banche", Sezione.BANCHE, banche = SegmentoBanche.SCADENZIARIO),
-                voce("dichiarazione", "Dichiarazione dei redditi", Sezione.FISCALITA, parte = ParteFiscalita.DICHIARAZIONE),
+                voce("dichiarazione", "Dichiarazioni dei redditi", Sezione.FISCALITA, parte = ParteFiscalita.DICHIARAZIONE),
             ),
             // Scadenze apre il calendario di sempre (la voce Calendario fino alla 1.8.3).
             gruppo("calendario", "Calendario", AspettoVoce.di(Sezione.ATTIVITA), voce("scadenze", "Scadenze", Sezione.ATTIVITA)),
-            // Partita IVA, Immobili e Previdenza sono cose del titolare: si vedono con Fiscalità (Banche e i soldi).
+            // Documenti partita IVA e Immobili sono cose del titolare: si vedono con Fiscalità (Banche e i soldi). L'archivio
+            // dei documenti (il Documenti di Altro) col suo permesso.
             gruppo(
                 "documentale", "Documenti", AspettoVoce.di(Sezione.DOCUMENTI),
-                wip("partita-iva", "Partita IVA", Sezione.FISCALITA),
+                wip("partita-iva", "Documenti partita IVA", Sezione.FISCALITA),
                 wip("immobili", "Immobili", Sezione.FISCALITA),
+                voce("documenti", "Archivio documenti", Sezione.DOCUMENTI),
             ),
             wip("previdenza", "Previdenza", Sezione.FISCALITA, AspettoVoce.PREVIDENZA),
-            // La pagina delle impostazioni dello studio è la prima voce ("Studio e utenti"). Due Banche nella mappa: in
-            // Fiscalità lo scadenziario e i movimenti, qui i conti dello studio.
+            // La pagina delle impostazioni dello studio è la prima voce ("Studio e utenti", dove dall'08/12 c'è anche Impostazioni
+            // fatture). WhatsApp e Portale clienti (erano in Altro) dopo Integrazioni (Andrea, 08/12). Conti bancari = la
+            // configurazione dei conti (era la seconda "Banche"): la gestione sta in Fiscalità › Banche.
             gruppo(
                 "impostazioni", "Impostazioni", AspettoVoce.di(Sezione.AMMINISTRAZIONE),
                 voce("studio", "Studio e utenti", Sezione.AMMINISTRAZIONE),
@@ -255,17 +258,9 @@ object MenuMappa {
                 voce("mezzi", "Mezzi", Sezione.MEZZI),
                 voce("collaboratori", "Collaboratori", Sezione.COLLABORATORI),
                 voce("integrazioni", "Integrazioni", Sezione.INTEGRAZIONI),
-                voce("conti", "Banche", Sezione.BANCHE, banche = SegmentoBanche.CONTI),
-            ),
-            // Quello che c'è nell'app ma non nella mappa.
-            gruppo(
-                "altro", "Altro", AspettoVoce.ALTRO,
-                voce("clienti", "Clienti e fornitori", Sezione.CLIENTI),
-                voce("impostazioni-fatture", "Impostazioni fatture", Sezione.FATTURAZIONE, "invoice/impostazioni"),
-                voce("documenti", "Documenti", Sezione.DOCUMENTI),
                 voce("comunicazioni", "WhatsApp", Sezione.COMUNICAZIONI),
                 voce("portale", "Portale clienti", Sezione.PORTALE),
-                staccata = true,
+                voce("conti", "Conti bancari", Sezione.BANCHE, banche = SegmentoBanche.CONTI),
             ),
         )
     }
@@ -323,7 +318,7 @@ object MenuMappa {
         return when (val s = sezioneDiRotta(pila.lastOrNull(), sezione)) {
             Sezione.FISCALITA -> voce("fiscalita")!!.sotto.first { it.parteFiscalita == parte }.chiave
             Sezione.BANCHE -> if (segmento == SegmentoBanche.CONTI) "conti" else "banche"
-            // La prima voce della sezione, nell'ordine dell'albero: Fatture prima di Vendite, Studio e utenti, Scadenze...
+            // La prima voce della sezione, nell'ordine dell'albero: Vendite per la fatturazione, Studio e utenti, Scadenze...
             else -> ALBERO.flatMap { if (it.gruppo) it.sotto else listOf(it) }
                 .firstOrNull { it.sezione == s && !it.wip && it.parteFiscalita == null && it.segmentoBanche == null }?.chiave.orEmpty()
         }
@@ -358,21 +353,34 @@ class Navigatore(
     private val onFirmaPreventivo: (String) -> Unit = {},
     private val onRapportinoDaTicket: (eu.stgm.wisper.rapportino.Rapportino) -> Unit = {},
     private val onNuovoRapportinoProgetto: (String) -> Unit = {},
-    /** 1.8.0: una sezione aperta direttamente su una sua pagina (le voci del menu con una rotta, i collegamenti "invoice"). */
-    private val onApriIn: (Sezione, String) -> Unit = { _, _ -> },
+    /**
+     * 1.8.0: una sezione aperta direttamente su una sua pagina (le voci del menu con una rotta, i collegamenti "invoice").
+     * Dall'08/12/2026 anche con più pagine nella pila (Vendite e sopra l'anteprima di una fattura, Parcelle pro-forma e
+     * sopra la parcella appena preparata), così Indietro torna alla pagina di sotto.
+     */
+    private val onApriPila: (Sezione, List<String>) -> Unit = { _, _ -> },
+    /** 08/12/2026 (vendite.md §4.1): Modifica (la matita) di un rapportino aperto: l'editor, coi suoi lavori. */
+    private val onModificaRapportino: (String, Boolean) -> Unit = { _, _ -> },
 ) {
     fun vai(rotta: String) = onVai(rotta)
     fun indietro() = onIndietro()
 
     /** Va alla sezione [s] con la sola pagina [rotta] nella pila (una voce del menu: Vendite, una Work in Progress...). */
-    fun apriIn(s: Sezione, rotta: String) = onApriIn(s, rotta)
+    fun apriIn(s: Sezione, rotta: String) = onApriPila(s, listOf(rotta))
+
+    /** Va alla sezione [s] con queste pagine nella pila, l'ultima in vista ("invoice/vendite", "anteprima/fattura/12"). */
+    fun apriPila(s: Sezione, rotte: List<String>) = onApriPila(s, rotte)
+
+    /** L'editor del rapportino del lavoro [idLocale] (Modifica, la matita); con [lavoro] anche quel lavoro scelto. */
+    fun modificaRapportino(idLocale: String, lavoro: Boolean = false) = onModificaRapportino(idLocale, lavoro)
 
     /** Va a una sezione dalla sua prima pagina; per Rapportini si può dare il filtro. */
     fun sezione(s: Sezione, filtro: FiltroRapportini? = null) = onSezione(s, filtro)
 
     /**
-     * Il rapportino a tutto schermo, coi suoi lavori, dal lavoro [idLocale] (06/11/2026). Con [lavoro] (l'elenco dei
-     * Rapportini) si apre anche quel lavoro, se il rapportino ne ha piu' d'uno.
+     * Il rapportino del lavoro [idLocale] (06/11/2026). Dall'08/12/2026 (vendite.md §4.1) si apre la sua pagina con le
+     * azioni (Invia, Modifica, PDF, Segna da inviare, Avviso di parcella); l'editor si apre da Modifica. Con [lavoro]
+     * (l'elenco dei Rapportini) la pagina mostra anche quel lavoro, se il rapportino ne ha piu' d'uno.
      */
     fun apriRapportino(idLocale: String, lavoro: Boolean = false) = onApriRapportino(idLocale, lavoro)
 
@@ -415,7 +423,9 @@ fun rottaCompito(rotta: String?): Boolean =
         // 30/11/2026 (scadenziario.md): il modulo di una voce di Spese ed entrate (nuova o da cambiare).
         rotta.startsWith("banche-voce-nuova") || rotta.startsWith("banche-voce-modifica/") ||
         // 30/11/2026 (fiscalita.md): il modulo di una spesa personale o di un pagamento (nuovo o da cambiare).
-        rotta.startsWith("fiscalita-voce-nuova") || rotta.startsWith("fiscalita-voce-modifica/"))
+        rotta.startsWith("fiscalita-voce-nuova") || rotta.startsWith("fiscalita-voce-modifica/") ||
+        // 08/12/2026 (vendite.md §4.3): Nuova parcella pro-forma, la scelta dei rapportini a tutto schermo.
+        rotta.startsWith("proforma-nuova"))
 
 /** La sezione di una pagina interna: dice il nome piccolo accanto a "indietro" e il permesso che serve. */
 fun sezioneDiRotta(rotta: String?, base: Sezione): Sezione = when {
@@ -427,9 +437,16 @@ fun sezioneDiRotta(rotta: String?, base: Sezione): Sezione = when {
     rotta.startsWith("integrazion") -> Sezione.INTEGRAZIONI
     // 06/12/2026 (menu.md): una pagina Work in Progress si vede col permesso della sua voce.
     rotta.startsWith("wip/") -> MenuMappa.voce(rotta.removePrefix("wip/"))?.takeIf { it.wip }?.sezione ?: base
-    // 1.8.0 (invoice.md §2): le pagine di Invoice; i Preventivi col permesso dei preventivi.
+    // 1.8.0 (invoice.md §2): le pagine di Invoice; i Preventivi col permesso dei preventivi. Dall'08/12/2026 (vendite.md §3)
+    // le Impostazioni fatture sono una riga di Studio e utenti.
     rotta == "invoice/preventivi" -> Sezione.PREVENTIVI
+    rotta == "invoice/impostazioni" -> Sezione.AMMINISTRAZIONE
     rotta.startsWith("invoice/") -> Sezione.FATTURAZIONE
+    // 08/12/2026 (vendite.md §4, §6): l'anteprima di un documento, Nuova parcella pro-forma, l'invio della pro-forma, la
+    // pagina di un rapportino.
+    rotta.startsWith("anteprima/preventivo") -> Sezione.PREVENTIVI
+    rotta.startsWith("anteprima/") || rotta.startsWith("proforma-nuova") || rotta.startsWith("invio/proforma/") -> Sezione.FATTURAZIONE
+    rotta.startsWith("rapportino-aperto/") -> Sezione.RAPPORTINI
     rotta.startsWith("client") || rotta.startsWith("fornitor") || rotta.startsWith("soggett") -> Sezione.CLIENTI
     rotta.startsWith("commess") -> Sezione.COMMESSE
     rotta.startsWith("progett") -> Sezione.PROGETTI

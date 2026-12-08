@@ -1,11 +1,13 @@
 /*
  * Wisper Ufficio: Invoice (docs/gestionale/invoice.md, 02/12/2026; prototipo docs/prototipo/Invoice.html).
  *
- * Le pagine del sottomenu di Invoice che sono nuove: Vendite (#invoice/vendite), Acquisti (#invoice/acquisti),
- * Preventivi (#invoice/preventivi), Parcelle pro-forma (#invoice/proforma), con in cima il riepilogo dell'anno (sei
- * tessere) e sotto l'elenco coi filtri; il codice SdI di una riga apre la finestra delle notifiche, da lì "Codici SdI"
- * la legenda. Impostazioni (#invoice/impostazioni): gli acquisti dalla PEC, le attività ATECO, i collegamenti alle
- * regole e ai dati che restano dove sono. Clienti e fornitori e Prodotti e servizi restano le loro pagine.
+ * Le pagine del sottomenu di Fatturazione: Vendite (#invoice/vendite), Acquisti (#invoice/acquisti), Preventivi
+ * (#invoice/preventivi), Parcelle pro-forma (#invoice/proforma), con in cima il riepilogo dell'anno (sei tessere) e sotto
+ * l'elenco coi filtri; il codice SdI di una riga apre la finestra delle notifiche, da lì "Codici SdI" la legenda.
+ * 08/12/2026 (vendite.md): una riga, o il suo occhio, apre l'anteprima a pop-up (una ricevuta la sua finestra); la
+ * parcella pro-forma si modifica in #invoice/proforma/<id>; il giallo di Parcelle pro-forma è "Nuova parcella pro-forma".
+ * Le impostazioni delle fatture (la PEC degli acquisti, le attività ATECO) sono una riga di Studio e utenti
+ * (#amministrazione/fatture; #invoice/impostazioni ci porta).
  *
  * Le regole senza DOM (colonne, colori, riepilogo, stato della PEC) stanno in regole-invoice.js.
  */
@@ -32,8 +34,8 @@
       M.pec = null;
     }
 
-    function testata(titolo, destra) {
-      return h('div', { class: 'testata alta' }, h('div', { class: 'titoli' }, h('span', { class: 'dove' }, 'Fatturazione'), h('h1', null, titolo)),
+    function testata(titolo, destra, dove) {
+      return h('div', { class: 'testata alta' }, h('div', { class: 'titoli' }, h('span', { class: 'dove' }, dove || 'Fatturazione'), h('h1', null, titolo)),
         destra ? h('div', { class: 'azioni-testa' }, destra) : null);
     }
 
@@ -45,15 +47,19 @@
 
     // ===================================================================== la pagina
 
-    /** "#invoice/vendite", "#invoice/acquisti", "#invoice/preventivi", "#invoice/proforma", "#invoice/impostazioni". */
-    function vista(pagina, a1, filtro) {
+    /** "#invoice/vendite", "#invoice/acquisti", "#invoice/preventivi", "#invoice/proforma", "#invoice/proforma/<id>". */
+    function vista(pagina, a1, filtro, a2) {
       const parte = a1 || 'vendite';
-      if (parte === 'impostazioni') { paginaImpostazioni(pagina); return; }
+      // 08/12/2026: le impostazioni delle fatture stanno in Studio e utenti; la parcella pro-forma ha la sua pagina.
+      if (parte === 'impostazioni') { location.replace('#amministrazione/fatture'); return; }
+      if (parte === 'proforma' && a2) { W.Fatture.paginaBozza(pagina, decodeURIComponent(a2)); return; }
       if (RI.NOMI_PARTI.indexOf(parte) < 0) { location.replace('#invoice/vendite'); return; }
       // Senza il permesso dei soldi il riepilogo non si vede (il server lo rifiuta): i preventivi nella loro pagina di sempre.
       if (parte === 'preventivi' && !W.soldi()) { location.replace('#preventivi'); return; }
       const f = M.filtri[parte];
       if (filtro) ['anno', 'stato', 'idSoggetto', 'mese', 'testo'].forEach(k => { if (filtro[k] !== undefined) f[k] = String(filtro[k]); });
+      // Da un collegamento ("fattura", "ricevuta"): la sua anteprima si apre appena c'è la pagina.
+      M.apri = filtro && (filtro.apri || filtro.id) ? String(filtro.apri || filtro.id) : null;
       paginaElenco(pagina, parte);
     }
 
@@ -62,12 +68,17 @@
     function azioneGialla(parte) {
       const P = RI.PARTI[parte];
       if (parte === 'vendite' || parte === 'acquisti') {
-        return scriveFatture() ? h('button', { type: 'button', class: 'btn giallo', 'data-azione': 'importa-xml', onclick: () => W.Fatture.importaXml() }, icona('importa', 18, 2.4), P.azione) : null;
+        const importa = scriveFatture() ? h('button', { type: 'button', class: 'btn giallo', 'data-azione': 'importa-xml', onclick: () => W.Fatture.importaXml() }, icona('importa', 18, 2.4), P.azione) : null;
+        // Una fattura ricevuta senza XML (era nella pagina Fatture › Ricevute).
+        if (parte === 'acquisti' && importa) return [h('button', { type: 'button', class: 'btn', 'data-azione': 'ricevuta-a-mano', onclick: () => W.Fatture.moduloRicevuta(null) }, 'Nuova senza XML'), importa];
+        return importa;
       }
       if (parte === 'preventivi') {
         return W.puo('preventivi', 2) ? h('button', { type: 'button', class: 'btn giallo', 'data-azione': 'nuovo-preventivo', onclick: () => W.vai('#preventivi/nuovo') }, icona('piu', 18, 2.6), P.azione) : null;
       }
-      return h('button', { type: 'button', class: 'btn giallo', 'data-azione': 'da-fatturare', onclick: () => W.vai('#fatturazione') }, P.azione);
+      // 08/12/2026 (vendite.md §4.3): al posto di "Da fatturare" la finestra per preparare una parcella pro-forma.
+      return scriveFatture() ? h('button', { type: 'button', class: 'btn giallo', 'data-azione': 'nuova-proforma', 'data-visita': 'nuova-proforma', onclick: () => W.Fatture.nuovaProforma() },
+        icona('piu', 18, 2.6), P.azione) : null;
     }
 
     function paginaElenco(pagina, parte) {
@@ -104,6 +115,7 @@
         disegnaBarra(parte, zone);
       }
       disegnaElenco(parte, zone.elenco);
+      if (M.apri && !soloElenco) { const id = M.apri; M.apri = null; apri(parte, { id }); }
     }
 
     function disegnaRiepilogo(parte, zona) {
@@ -170,7 +182,8 @@
     function cella(parte, c, r, d) {
       switch (c.k) {
         case 'tipo': return h('td', null, r.tipoNome || r.tipo || '');
-        case 'numero': return h('td', { class: 'forte' }, r.numero || '');
+        // 08/12/2026: fatturata in Wisper e in attesa dell'XML di FlexTax: il riferimento (W-8), il numero arriva con l'XML.
+        case 'numero': return h('td', { class: 'forte' }, r.numero || '', r.inAttesaXml ? h('span', { class: 'da-flextax' }, 'numero da FlexTax') : null);
         case 'data': return h('td', null, RI.data(r.data));
         case 'soggetto': return h('td', { class: 'forte sogg' }, r.soggetto || '', r.etichetta ? h('span', { class: 'etic' + (r.etichetta === 'PA' ? ' pa' : ''), title: { PA: 'Pubblica amministrazione', AZ: 'Azienda', PF: 'Privato' }[r.etichetta] || '' }, r.etichetta) : null);
         case 'ateco': return h('td', null, r.ateco || '');
@@ -190,18 +203,20 @@
             onclick: e => { e.stopPropagation(); finestraSdi(r); } }, RI.codiceSdi(s));
           return h('td', null, b);
         }
+        case 'occhio': return h('td', null, h('button', { type: 'button', class: 'tondo piccolo occhio-inv', 'aria-label': 'Anteprima', title: 'Anteprima', 'data-azione': 'anteprima',
+          onclick: e => { e.stopPropagation(); apri(parte, r); } }, icona('occhio', 18, 2.2)));
         default: return h('td');
       }
     }
 
-    /** Un tocco su una riga apre la cosa dove si apre oggi (§3). */
+    /**
+     * Un clic su una riga (o sul suo occhio) apre l'anteprima a pop-up (08/12/2026, vendite.md §6): la fattura, la parcella
+     * pro-forma, il preventivo. Una ricevuta apre la sua finestra.
+     */
     function apri(parte, r) {
-      if (parte === 'vendite') { W.vaiA({ pagina: 'fattura', id: r.id }); return; }
-      if (parte === 'acquisti') { W.vaiA({ pagina: 'ricevuta', id: r.id }); return; }
-      if (parte === 'preventivi') { W.vai('#preventivi/' + encodeURIComponent(r.id)); return; }
-      // Pro-forma: la bozza si apre nel suo editor, la pronta nell'elenco delle fatture.
-      if (r.pronta) W.vaiA({ pagina: 'fattura', id: r.id });
-      else W.vai('#fatturazione/bozza/' + encodeURIComponent(r.id));
+      if (parte === 'acquisti') { W.Fatture.apriRicevuta(r.id); return; }
+      if (parte === 'preventivi') { W.Preventivi.anteprima(r.id); return; }
+      W.Fatture.anteprima(r.id);
     }
 
     // ===================================================================== la finestra SdI e la legenda (§4.2, §4.3)
@@ -242,7 +257,7 @@
       const zonaPec = h('div', { class: 'scheda scheda-inv', 'data-zona': 'pec' }, segnaposto(3, 48));
       const zonaAtt = h('div', { class: 'scheda scheda-inv', 'data-zona': 'ateco' });
       const zonaRegole = h('div', { class: 'scheda scheda-inv', 'data-zona': 'regole' });
-      aggiungi(pagina, [testata('Impostazioni', salva), zonaPec, zonaAtt, zonaRegole]);
+      aggiungi(pagina, [testata('Impostazioni fatture', salva, 'Amministrazione'), zonaPec, zonaAtt, zonaRegole]);
 
       const carica = async () => {
         try { M.pec = (await Rete.get('/server/pec')).pec || {}; } catch (e) { errore(zonaPec, e); return; }
@@ -353,7 +368,7 @@
       function disegnaRegole() {
         const vede = hash => radice.WisperRegole.paginaPermessa(W.perm(), hash) && W.funzioneAccesa(radice.WisperRegole.moduloDi(hash));
         const link = (testo, hash, ic) => (vede(hash) ? h('button', { type: 'button', class: 'btn', onclick: () => W.vai(hash) }, icona(ic, 18, 2.2), testo) : null);
-        const pulsanti = [link('Regole fiscali', '#amministrazione/fiscale', 'fatturazione'), link('Dati dello studio', '#amministrazione/studio', 'studio'), link('Conti', '#banche/conti', 'banca')].filter(Boolean);
+        const pulsanti = [link('Regole fiscali', '#amministrazione/fiscale', 'fatturazione'), link('Dati dello studio', '#amministrazione/studio', 'studio'), link('Conti bancari', '#banche/conti', 'banca')].filter(Boolean);
         aggiungi(svuota(zonaRegole), [h('h2', null, 'Regole e dati'),
           pulsanti.length ? h('div', { class: 'azioni-regole' }, pulsanti) : h('p', { class: 'tenue' }, 'Le regole fiscali, i dati dello studio e i conti li cambia chi ha l\'Amministrazione o le Banche.')]);
       }
@@ -390,6 +405,6 @@
       carica();
     }
 
-    return { vista, M, daRileggere, finestraSdi, legenda };
+    return { vista, M, daRileggere, finestraSdi, legenda, paginaImpostazioni };
   };
 })(window);

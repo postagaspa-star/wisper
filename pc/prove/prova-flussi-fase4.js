@@ -1,4 +1,5 @@
 // I flussi della fase 4 (fatturazione, banche e scadenze) fatti con l'interfaccia vera, cliccando
+// (08/12/2026, vendite.md: niente pagina Fatture; Nuova parcella pro-forma, Fattura, Vendite con l'anteprima a pop-up)
 // come una persona, contro il server di prova; dopo ogni passo si controlla col server che sia
 // successo davvero. Edge senza finestra, profilo temporaneo (mai il browser di chi lavora).
 //
@@ -103,7 +104,8 @@ async function main() {
       : `fetch('/server/${azione}').then(r => r.json())`);
     const vai = async hash => { await valuta(`location.hash = ${JSON.stringify(hash)}; true`); await aspetta(1500); };
     const testoPagina = () => valuta("document.querySelector('#principale').innerText");
-    const testoPannello = () => valuta("(document.querySelector('.pannello-fattura') || {}).innerText || ''");
+    // 08/12/2026: la fattura si guarda nell'anteprima a pop-up (prima nel pannello della pagina Fatture).
+    const testoPannello = () => valuta("(document.querySelector('.finestra.documento') || {}).innerText || ''");
     const testoAvvisi = () => valuta("document.querySelector('#avvisi').innerText");
     const testoFinestra = () => valuta("(document.querySelector('.velo:last-child .finestra') || {}).innerText || ''");
     const passo = msg => { passi++; console.log('ok  ' + msg); };
@@ -132,22 +134,24 @@ async function main() {
     const elettro = prima.gruppi.find(g => g.idCliente === 'C001');
     const settembre = elettro.voci.filter(v => v.tipo === 'rapportino' && String(v.data).startsWith('2026-09'));
     assert.equal(settembre.length, 6, 'i sei rapportini di settembre di Elettrodinamica sono da fatturare');
-    await vai('#fatturazione');
-    let testo = await testoPagina();
+    // 08/12/2026: da Parcelle pro-forma, Nuova parcella pro-forma, coi filtri cliente e mese e Scegli tutti.
+    await vai('#invoice/proforma');
+    await clicca('Nuova parcella pro-forma', '#principale', 1500);
+    let testo = await testoFinestra();
+    assert.match(testo, /Nuova parcella pro-forma/);
     assert.match(testo, /Elettrodinamica/);
-    assert.match(testo, /Settembre 2026 · 6 rapportini/, 'i rapportini di un mese sono una voce');
-    assert.match(testo, /Riepilogo inviato il 30\/09/, 'il fine mese di prima resta: riepilogo inviato');
-    passo('Da fatturare: Elettrodinamica, settembre come una voce col riepilogo inviato il 30/09');
-    // Una riga per il mese (di base per i clienti a tariffa fissa) e la voce di settembre scelta.
-    await valuta(`(() => { const s = [...document.querySelectorAll('.scheda-cliente-df')].find(x => /Elettrodinamica/.test(x.querySelector('.chi b').textContent));
-      const r = [...s.querySelectorAll('.riga-mese')].find(x => /Settembre 2026/.test(x.textContent)); r.querySelector('input.casella-df').click(); return true; })()`);
-    await aspetta(400);
-    testo = await testoPagina();
-    assert.match(testo, /Prepara la bozza \(6\) · 1\.393,92 €/, 'il pulsante dice quante cose e quanto: ' + testo.slice(0, 200));
-    await foto('1-da-fatturare');
-    await clicca('Prepara la bozza', '#principale', 2200);
+    const filtra = async (k, v) => { await valuta(`(() => { const s = document.querySelector('.finestra.nuova-pf [data-filtro=${k}]'); s.value = ${JSON.stringify(v)}; s.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`); await aspetta(300); };
+    await filtra('cliente', 'C001');
+    await filtra('mese', '2026-09');
+    assert.equal(await valuta("document.querySelectorAll('.finestra.nuova-pf .riga-pf:not(.testa)').length"), 6, 'coi filtri: i sei rapportini di settembre di Elettrodinamica');
+    passo('Nuova parcella pro-forma: filtri cliente e mese, i sei rapportini di settembre di Elettrodinamica');
+    await clicca('Scegli tutti', '.finestra.nuova-pf', 400);
+    testo = await testoFinestra();
+    assert.match(testo, /6 scelte · 1\.393,92 €/, 'il piede dice quante cose e quanto: ' + testo.slice(-300));
+    await foto('1-nuova-proforma');
+    await clicca('Prepara la parcella pro-forma', '.finestra.nuova-pf', 2500);
     const hashBozza = await valuta('location.hash');
-    assert.match(hashBozza, /^#fatturazione\/bozza\/\d+$/, 'si apre la bozza');
+    assert.match(hashBozza, /^#invoice\/proforma\/\d+$/, 'si apre la parcella pro-forma: ' + hashBozza);
     const idBozza = Number(hashBozza.split('/').pop());
     const bozza = (await server('fattura?id=' + idBozza)).fattura;
     assert.equal(bozza.stato, 'bozza');
@@ -160,15 +164,17 @@ async function main() {
     assert.match(testo, new RegExp(euro(caso5.netto).replace(/\./g, '\\.')));
     assert.match(testo, /Da confermare/, 'regole non confermate: la pillola c\'è');
     assert.match(testo, /Rif\. W-\d+ · non è ancora una fattura/);
+    assert.match(testo, /Parcella pro-forma per Elettrodinamica/);
+    assert.equal(await valuta("[...document.querySelectorAll('#principale .btn.giallo')].map(b => b.textContent.trim()).join('|')"), 'InviaMod. FAT-01', 'non ancora mandata: il giallo è Invia');
     const locale = RF.contiFattura(Object.assign({}, CASI.base, { ritenuta: true, righe: bozza.righe.filter(r => r.tipo !== 'bollo') }));
     assert.equal(locale.totale, bozza.conti.totale, 'l\'anteprima del computer ritrova il conto del server');
-    passo('Bozza ' + bozza.riferimento + ': 3 righe del mese, totale ' + euro(bozza.conti.totale) + ', netto ' + euro(bozza.conti.netto) + ' (caso 5)');
+    passo('Parcella pro-forma ' + bozza.riferimento + ': 3 righe del mese, totale ' + euro(bozza.conti.totale) + ', netto ' + euro(bozza.conti.netto) + ' (caso 5)');
     await foto('2-bozza');
 
-    // ------------------------------------------------------------- 2. Passa al programma: prospetto e XML salvati
-    await clicca('Passa al programma', '#principale', 1800);
+    // ------------------------------------------------------------- 2. Fattura (era Passa al programma): prospetto e XML salvati
+    await clicca('Fattura', '#principale', 1800);
     testo = await testoFinestra();
-    assert.match(testo, /Passa al programma: Elettrodinamica/);
+    assert.match(testo, /Fattura: Elettrodinamica/);
     assert.match(testo, /Non collegato/, 'Invio allo SDI · Non collegato');
     assert.match(testo, /Regole non ancora confermate/);
     const nomePdf = path.join(STAMPE, 'Prospetto ' + bozza.riferimento + ' Elettrodinamica.pdf');
@@ -187,24 +193,30 @@ async function main() {
     const xmlBozza64 = fs.readFileSync(nomeXml).toString('base64');
     assert.match(xml, /<Numero>BOZZA<\/Numero>/, 'nell\'XML il numero è BOZZA');
     assert.match(xml, new RegExp('Rif\\. Wisper ' + bozza.riferimento));
-    passo('Passa al programma: prospetto PDF e "' + path.basename(nomeXml) + '" salvati (Numero = BOZZA)');
-    await foto('3-passa');
-    await clicca('Segna come passata al programma', '.finestra', 1000);
+    passo('Fattura: prospetto PDF e "' + path.basename(nomeXml) + '" salvati (Numero = BOZZA)');
+    await foto('3-fattura');
+    await clicca('Fattura', '.finestra', 1000);
     testo = await testoFinestra();
-    assert.match(testo, /passala lo stesso/i, 'regole non confermate: chiede una conferma in più');
-    await clicca('Passala lo stesso', '.velo:last-child .finestra', 2200);
+    assert.match(testo, /la fatturi lo stesso/i, 'regole non confermate: chiede una conferma in più');
+    await clicca('Fattura lo stesso', '.velo:last-child .finestra', 3000);
     assert.equal((await server('fattura?id=' + idBozza)).fattura.stato, 'pronta');
+    assert.equal(await valuta('location.hash'), '#invoice/vendite', 'fatturata: si va in Vendite');
     testo = await testoPannello();
-    assert.match(testo, /Pronta W-\d+/, 'si apre il pannello della pronta');
-    assert.match(testo, /Importa l'XML emesso/, 'il giallo della pronta è Importa l\'XML emesso');
-    passo(bozza.riferimento + ' pronta (con la conferma delle regole non confermate)');
+    assert.match(testo, new RegExp('W-\\d+'), 'si apre l\'anteprima della fatturata: ' + testo.slice(0, 200));
+    assert.match(testo, /Lo dà FlexTax/, 'il numero arriva con l\'XML');
+    assert.match(testo, /Importa l'XML emesso/, 'il giallo della fatturata è Importa l\'XML emesso');
+    const riga = await valuta(`(() => { const r = document.querySelector('.elenco-inv tr[data-id="${idBozza}"]'); return r ? r.innerText : ''; })()`);
+    assert.match(riga, /numero da FlexTax/, 'in Vendite, col riferimento e "numero da FlexTax": ' + riga);
+    assert.match(riga, /Da incassare/, 'in Vendite da incassare');
+    await foto('3b-vendite-anteprima');
+    passo(bozza.riferimento + ' fatturata (con la conferma delle regole non confermate): in Vendite da incassare, anteprima aperta');
 
     // ------------------------------------------------------------- 3. Importa l'XML di ritorno (47/2026, trascinato)
     // L'XML da completare, importato per sbaglio, si scarta con la frase del server (correzioni del 22/10).
     const lascia = async (nome, b) => valuta(`(() => { const bin = atob(${JSON.stringify(b)}); const a = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i);
       const dt = new DataTransfer(); dt.items.add(new File([a], ${JSON.stringify(nome)}, { type: 'application/xml' }));
       document.querySelector('.zona-xml').dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true })); return true; })()`);
-    await clicca('Importa l\'XML emesso', '.pannello-fattura', 900);
+    await clicca('Importa l\'XML emesso', '.finestra.documento', 900);
     await lascia(path.basename(nomeXml), xmlBozza64);
     await aspetta(2000);
     testo = await testoFinestra();
@@ -213,7 +225,8 @@ async function main() {
     await foto('4a-xml-da-completare-scartato');
     await clicca('Annulla', '.finestra', 500);
     passo('L\'XML da completare importato per sbaglio: scartato con la frase del server');
-    await clicca('Importa l\'XML emesso', '.pannello-fattura', 900);
+    // L'anteprima si è chiusa aprendo l'importazione: si riparte dal giallo di Vendite.
+    await clicca('Importa XML', '#principale', 900);
     // L'XML di prova è del 21/10/2026: la data si porta a oggi, perché il server propone l'abbinamento solo con la data
     // dell'XML vicina al giorno in cui la fattura è diventata pronta (qui oggi), e la prova deve passare in ogni giorno.
     const oggiIso = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
@@ -247,12 +260,12 @@ async function main() {
     passo('XML 47/2026 abbinato alla ' + bozza.riferimento + ': emessa col numero vero, 6 rapportini FATTURATO');
 
     // ------------------------------------------------------------- 4. Incasso in parte → pagata in parte
-    await vai('#fatturazione/fatture');
-    await valuta(`document.querySelector('.tab .r[data-id="${idBozza}"]').click(); true`);
-    await aspetta(1200);
+    await vai('#invoice/vendite');
+    await valuta(`document.querySelector('.elenco-inv tr[data-id="${idBozza}"]').click(); true`);
+    await aspetta(1500);
     testo = await testoPannello();
-    assert.match(testo, /Fattura 47\/2026/);
-    await clicca('Segna un incasso', '.pannello-fattura', 900);
+    assert.match(testo, /Fattura n\. 47\/2026/);
+    await clicca('Segna un incasso', '.finestra.documento .piede-f', 900);
     await clicca('In parte', '.finestra', 200);
     await scrivi('Importo', '500');
     await foto('5-incasso');
@@ -262,17 +275,14 @@ async function main() {
     assert.equal(inParte.statoVisto, 'Pagata in parte');
     assert.equal(inParte.incassato, 500);
     assert.equal(inParte.residuo, Math.round((caso5.netto - 500) * 100) / 100);
-    await valuta(`document.querySelector('.tab .r[data-id="${idBozza}"]').click(); true`);
-    await aspetta(1200);
+    await valuta(`document.querySelector('.elenco-inv tr[data-id="${idBozza}"]').click(); true`);
+    await aspetta(1500);
     testo = await testoPannello();
-    assert.match(testo, /Pagata in parte/);
-    assert.match(testo, new RegExp('Restano\\s+' + euro(inParte.residuo).replace(/\./g, '\\.')));
+    assert.match(testo, new RegExp('restano ' + euro(inParte.residuo).replace(/\./g, '\\.')), 'l\'anteprima dice quanto resta: ' + testo.slice(0, 400));
     passo('Incasso di 500,00 €: Pagata in parte, restano ' + euro(inParte.residuo));
 
     // ------------------------------------------------------------- 5. Nota di credito che libera le righe
-    await valuta("document.querySelector('.pannello-fattura .tondo[aria-label=\"Altre azioni\"]').click(); true");
-    await aspetta(300);
-    await clicca('Prepara una nota di credito', '.menu', 600);
+    await clicca('Nota di credito', '.finestra.documento .piede-f', 600);
     testo = await testoFinestra();
     assert.match(testo, /Tornano da fatturare/, 'dice cosa torna da fatturare');
     await scrivi('Motivo', 'Fatturati due volte per prova');
@@ -282,12 +292,11 @@ async function main() {
     const nota = (await server('fattura?id=' + idNota)).fattura;
     assert.equal(nota.tipo, 'nota');
     assert.equal(nota.conti.totale, emessa.conti.totale, 'tutta la fattura: stesso totale');
-    await clicca('Passa al programma', '#principale', 1800);
-    await clicca('Segna come passata al programma', '.finestra', 1000);
-    await clicca('Passala lo stesso', '.velo:last-child .finestra', 2200);
-    await valuta("document.querySelector('.pannello-fattura .tondo[aria-label=\"Altre azioni\"]').click(); true");
-    await aspetta(300);
-    await clicca('Segna emessa senza XML', '.menu', 600);
+    assert.match(hashNota, /^#invoice\/proforma\/\d+$/, 'la nota si apre nella sua pagina: ' + hashNota);
+    await clicca('Passa a FlexTax', '#principale', 1800);
+    await clicca('Passa a FlexTax', '.finestra', 1000);
+    await clicca('Fattura lo stesso', '.velo:last-child .finestra', 3000);
+    await clicca('Segna emessa senza XML', '.finestra.documento .piede-f', 600);
     await scrivi('Numero', '5/2026');
     await clicca('Segna emessa', '.finestra', 1000);
     await clicca('Segna emessa', '.velo:last-child .finestra', 2200);
@@ -326,14 +335,17 @@ async function main() {
     passo('Nota di credito 5/2026: settembre torna da fatturare, rapportini ' + dopoNota[0].stato + ', la 47/2026 è ' + annullata.statoVisto);
 
     // ------------------------------------------------------------- 6. Doppia fatturazione rifiutata dal server
-    await vai('#fatturazione');
-    await valuta(`(() => { const s = [...document.querySelectorAll('.scheda-cliente-df')].find(x => /Rossi/.test(x.querySelector('.chi b').textContent));
-      const r = [...s.querySelectorAll('.tab-df .r')].find(x => /Diritti di segreteria/.test(x.textContent)); r.querySelector('input.casella-df').click(); return true; })()`);
+    await vai('#invoice/proforma');
+    await clicca('Nuova parcella pro-forma', '#principale', 1500);
+    await filtra('cliente', 'C002');
+    testo = await testoFinestra();
+    assert.match(testo, /Altre cose da fatturare per lo stesso cliente/i, 'col cliente scelto, le sue altre cose: ' + testo.slice(0, 600));
+    await valuta(`(() => { const r = [...document.querySelectorAll('.finestra.nuova-pf .voce-pf')].find(x => /Diritti di segreteria/.test(x.textContent)); r.querySelector('input.casella-df').click(); return true; })()`);
     await aspetta(300);
     // Nel frattempo un'altra persona prepara una bozza con la stessa spesa.
     const altra = await server('preparaFattura', { idCliente: 'C002', voci: [{ tipo: 'spesa', id: 6 }] });
     assert.ok(altra.ok, 'l\'altra bozza nasce');
-    await clicca('Prepara la bozza', '#principale', 1500);
+    await clicca('Prepara la parcella pro-forma', '.finestra.nuova-pf', 2000);
     const avvisi = await testoAvvisi();
     assert.match(avvisi, new RegExp('è già nella bozza ' + altra.fattura.riferimento + ' per Rossi Impianti Srl'), 'la frase del server: ' + avvisi);
     passo('Doppia fatturazione rifiutata: "' + avvisi.split('\n').find(x => /già nella bozza/.test(x)) + '"');
@@ -355,7 +367,7 @@ async function main() {
     const voci = await valuta(menuIntero());
     // 30/11/2026: Fiscalità la vede chi vede Banche e i soldi, quindi nemmeno lei (06/12: né la voce in Fatturazione).
     assert.ok(voci.indexOf('Fatture') < 0 && voci.indexOf('Banche') < 0 && voci.indexOf('Fiscalità') < 0, 'nel menu di Marco: ' + voci.join(', '));
-    await vai('#fatturazione');
+    await vai('#invoice/proforma');
     assert.match(await testoPagina(), /Non hai il permesso/);
     const rifiuto = await server('daFatturare');
     assert.equal(rifiuto.permesso, false, 'il server lo rifiuta');
@@ -363,12 +375,12 @@ async function main() {
 
     // ------------------------------------------------------------- 9. Lettura: vede, non scrive
     await entra('lettura@esempio.it');
-    await vai('#fatturazione/fatture');
+    await vai('#invoice/vendite');
     testo = await testoPagina();
     assert.match(testo, /47\/2026|45\/2026/);
     const gialli = await valuta("document.querySelectorAll('#principale .btn.giallo').length");
     assert.equal(gialli, 0, 'lettura: nessun giallo');
-    assert.doesNotMatch(testo, /Importa XML|Nuova fattura/);
+    assert.doesNotMatch(testo, /Importa XML|Nuova parcella pro-forma/);
     passo('Lettura: vede le fatture, nessun pulsante per scrivere');
 
     if (errori.length) throw new Error('Errori di JavaScript nella pagina:\n' + errori.join('\n'));

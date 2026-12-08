@@ -384,9 +384,9 @@ async function main() {
     // ------------------------------------------------------------- 8. Luca, esterno: vede solo il suo
     await entra('luca@esempio.it');
     const menuLuca = await valuta(menuIntero());
-    // 06/12/2026 (menu.md): il menu della mappa, con le sole voci dell'esterno.
-    assert.deepEqual(menuLuca, ['Dashboard', 'Fatturazione', 'Spese', 'Project management', 'Commesse', 'Progetti', 'Rapportini', 'Ticket', 'Calendario', 'Scadenze',
-      'Impostazioni', 'La tua scheda', 'Altro', 'Documenti'], 'il menu ridotto dell\'esterno');
+    // 08/12/2026 (vendite.md §3): il menu coi punti di Manuel, con le sole voci dell'esterno.
+    assert.deepEqual(menuLuca, ['Dashboard', 'Fatturazione', 'Spese', 'Lavoro', 'Commesse', 'Progetti', 'Rapportini', 'Ticket', 'Calendario', 'Scadenze',
+      'Documenti', 'Archivio documenti', 'Impostazioni', 'La tua scheda'],'il menu ridotto dell\'esterno');
     testo = await testoPagina();
     assert.match(testo, /Esterno · Impianti Veneti di Sartori Luca/, 'la pillola dell\'esterno');
     assert.match(testo, /Scrivi un rapportino/);

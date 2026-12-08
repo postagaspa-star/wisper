@@ -60,7 +60,7 @@ class Fase5(private val t: TrasportoFase5) {
         return conTicket(r) to r.optJSONObject("attivita")?.let(Attivita::daJson)
     }
 
-    /** Torna il ticket chiuso e la voce che va in Da fatturare (null per gli altri modi). */
+    /** Torna il ticket chiuso e la voce da fatturare con una parcella pro-forma (null per gli altri modi). */
     suspend fun chiudiTicket(id: String, fatturazione: String, prezzoCorpo: Double?, motivo: String, conferma: Boolean): Pair<Ticket, JSONObject?> {
         val c = corpo("chiudiTicket").put("id", idJson(id)).put("fatturazione", fatturazione)
         if (prezzoCorpo != null) c.put("prezzoCorpo", prezzoCorpo)

@@ -120,17 +120,17 @@ async function main() {
     await valuta("localStorage.setItem('wisper-visita-2', '1'); true");
     await entra('manuel@esempio.it');
     assert.match(await valuta("document.querySelector('h1').textContent"), /Manuel/);
-    // 06/12/2026 (menu.md): il menu della mappa di Manuel, coi gruppi a tendina (si aprono tutti per leggerlo).
+    // 08/12/2026 (vendite.md §3): il menu coi punti di Manuel, coi gruppi a tendina (si aprono tutti per leggerlo).
     const voci = await valuta(menuIntero());
-    assert.deepEqual(voci.slice(0, 15), ['Dashboard', 'Fatturazione', 'Fatture', 'Vendite', 'Acquisti', 'Preventivi', 'Parcelle pro-forma', 'Spese', 'Fiscalità',
-      'Project management', 'Commesse', 'Progetti', 'Prodotti e servizi', 'Rapportini', 'Ticket'], 'il menu: ' + voci.join(', '));
+    assert.deepEqual(voci.slice(0, 14), ['Dashboard', 'Fatturazione', 'Vendite', 'Parcelle pro-forma', 'Preventivi', 'Acquisti', 'Spese', 'Clienti e fornitori',
+      'Lavoro', 'Commesse', 'Progetti', 'Prodotti e servizi', 'Rapportini', 'Ticket'], 'il menu: ' + voci.join(', '));
     assert.deepEqual(voci.slice(voci.indexOf('Calendario'), voci.indexOf('Calendario') + 2), ['Calendario', 'Scadenze']);
     await vai('#invoice/preventivi');
     // Cambiata la pagina resta aperto solo il gruppo della pagina.
     const sotto = await valuta("[...document.querySelectorAll('#voci .voce-sotto')].map(x => x.dataset.nome)");
-    assert.deepEqual(sotto, ['Fatture', 'Vendite', 'Acquisti', 'Preventivi', 'Parcelle pro-forma', 'Spese', 'Fiscalità']);
+    assert.deepEqual(sotto, ['Vendite', 'Parcelle pro-forma', 'Preventivi', 'Acquisti', 'Spese', 'Clienti e fornitori']);
     assert.equal(await valuta("document.querySelector('#voci .voce-sotto.attiva').dataset.nome"), 'Preventivi');
-    passo('menu: Preventivi in Fatturazione, Prodotti e servizi in Project management, Calendario › Scadenze');
+    passo('menu: Preventivi in Fatturazione, Prodotti e servizi in Lavoro, Calendario › Scadenze');
 
     // ------------------------------------------------------------ preventivo nuovo, dal listino
     await vai('#preventivi');

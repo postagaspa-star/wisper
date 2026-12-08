@@ -139,10 +139,10 @@ async function main() {
     await entra('manuel@esempio.it');
     const vociManuel = await menu();
     const nomi = vociManuel.map(v => v.replace(/ \d+$/, ''));
-    // 06/12/2026 (menu.md): WhatsApp e Portale clienti sono in fondo, in Altro; Collaboratori in Impostazioni dopo Mezzi.
+    // 08/12/2026 (vendite.md §3): WhatsApp e Portale clienti in Impostazioni dopo Integrazioni, poi Conti bancari; Altro non c'è più.
     const iM = nomi.indexOf('Mezzi');
     assert.deepEqual(nomi.slice(iM, iM + 2), ['Mezzi', 'Collaboratori'], 'l\'ordine del menu: ' + nomi.join(', '));
-    assert.deepEqual(nomi.slice(-2), ['WhatsApp', 'Portale clienti'], 'l\'ordine del menu: ' + nomi.join(', '));
+    assert.deepEqual(nomi.slice(-4), ['Integrazioni', 'WhatsApp', 'Portale clienti', 'Conti bancari'],'l\'ordine del menu: ' + nomi.join(', '));
     const campanella = await valuta("(() => { const b = document.getElementById('campanella'); return b && !b.classList.contains('nascosto') ? b.innerText : null; })()");
     assert.ok(campanella && /Notifiche/.test(campanella), 'la campanella in fondo al menu');
     const dash = await server('dashboard');

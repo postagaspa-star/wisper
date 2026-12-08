@@ -9,12 +9,15 @@ const I = require('../ui/regole-invoice.js');
 
 test('le colonne delle quattro pagine, come §3 (preventivi e pro-forma senza SdI)', () => {
   const t = p => I.colonne(p).map(c => c.t);
-  assert.deepEqual(t('vendite'), ['Tipo', 'Numero', 'Data', 'Cliente', 'ATECO', 'Imponibile', 'IVA', 'Totale', 'Incassata', 'Scadenza', 'Email', 'SdI']);
+  assert.deepEqual(t('vendite'), ['Tipo', 'Numero', 'Data', 'Cliente', 'ATECO', 'Imponibile', 'IVA', 'Totale', 'Incassata', 'Scadenza', 'Email', 'SdI', '']);
   assert.deepEqual(t('acquisti'), ['Tipo', 'Numero', 'Data', 'Fornitore', 'Imponibile', 'IVA', 'Totale', 'Pagata', 'Scadenza', 'Arrivata', 'SdI']);
-  assert.deepEqual(t('preventivi'), ['Numero', 'Data', 'Cliente', 'Oggetto', 'Imponibile', 'IVA', 'Totale', 'Stato', 'Validità', 'Email']);
-  assert.deepEqual(t('proforma'), ['Numero', 'Data', 'Cliente', 'Imponibile', 'IVA', 'Totale', 'Stato', 'Scadenza', 'Email']);
+  assert.deepEqual(t('preventivi'), ['Numero', 'Data', 'Cliente', 'Oggetto', 'Imponibile', 'IVA', 'Totale', 'Stato', 'Validità', 'Email', '']);
+  assert.deepEqual(t('proforma'), ['Numero', 'Data', 'Cliente', 'Imponibile', 'IVA', 'Totale', 'Stato', 'Scadenza', 'Email', '']);
+  // 08/12/2026 (vendite.md §6): l'ultima colonna è l'occhio dell'anteprima (non negli acquisti: lì si apre la ricevuta).
+  assert.deepEqual(I.NOMI_PARTI.filter(p => I.colonne(p).some(c => c.k === 'occhio')), ['vendite', 'preventivi', 'proforma']);
   assert.deepEqual(I.colonne('vendite').filter(c => c.n).map(c => c.k), ['imponibile', 'iva', 'totale']);
-  assert.deepEqual(I.NOMI_PARTI.map(p => I.PARTI[p].azione), ['Importa XML', 'Importa XML', 'Nuovo preventivo', 'Da fatturare']);
+  assert.deepEqual(I.NOMI_PARTI.map(p => I.PARTI[p].azione), ['Importa XML', 'Importa XML', 'Nuovo preventivo', 'Nuova parcella pro-forma']);
+  assert.deepEqual(I.STATI.proforma.map(s => s[1]), ['Tutte', 'Da mandare', 'Mandate']);
   assert.deepEqual(I.STATI.preventivi.map(s => s[1]), ['Tutti', 'Bozze', 'In attesa', 'Accettati', 'Rifiutati']);
 });
 

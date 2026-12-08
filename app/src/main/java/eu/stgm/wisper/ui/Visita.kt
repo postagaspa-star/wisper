@@ -107,11 +107,12 @@ class Visita {
         Passo("azione-gialla", "I rapportini", "Tutti i rapportini, ognuno coi suoi lavori. Il pulsante giallo è sempre la cosa da fare adesso.", false, "rapportini"),
         // 06/11/2026: ogni riga ha la sua casella; la riga apre, la casella sceglie.
         Passo("casella-0", "Più lavori insieme", "Tocca la casella del rapportino per sceglierne tutti i lavori: la riga invece lo apre.", true, "rapportini"),
-        Passo("cosa-faccio", "Cosa faccio", "Con almeno un lavoro scelto, da qui li mandi ai clienti o li segni.", false, "rapportini"),
+        Passo("cosa-faccio", "Cosa faccio", "Con almeno un rapportino scelto, da qui li mandi ai clienti, li segni da inviare o prepari l'avviso di parcella.", false, "rapportini"),
         // Fase 3, come i passi nuovi del computer (pc/ui/visita.js).
         Passo("nuova-spesa", "Spese", "Scontrini, trasferte e rimborsi stanno qui: una spesa comincia dalla foto dello scontrino.", false, "spese"),
         // Fase 4: Fatturazione e Banche e scadenze (fase4.md §13).
-        Passo("prepara-bozza", "Fatturazione", "Quello che è pronto da fatturare, per cliente: scegli le voci e prepara la bozza. Vendite, acquisti e preventivi sono sotto Fatturazione, nel menu.", false, "fatturazione"),
+        // 08/12/2026 (vendite.md §4.3): la fatturazione della visita è Parcelle pro-forma, col giallo Nuova parcella pro-forma.
+        Passo("nuova-proforma", "Fatturazione", "Nuova parcella pro-forma sceglie i rapportini da fatturare e prepara una parcella pro-forma per cliente. Vendite, acquisti e preventivi sono sotto Fatturazione, nel menu.", false, "fatturazione"),
         Passo("scadenziario", "Banche", "Quando entrano ed escono i soldi: tocca una scadenza per segnare l'incasso, anche in parte.", false, "banche"),
         // Fiscalità (fiscalita.md): spese, tasse e dichiarazione hanno la loro sezione; si insegna qui, non con frasi
         // fisse nelle sue pagine. Prende il posto del passo "Spese ed entrate" di Banche (scadenziario.md).

@@ -71,8 +71,10 @@ class DatiEsempioFase4Test {
         val d = DatiEsempio(oggi)
         val i = d.fase4.invoice
         val vendite = i.pagina(eu.stgm.wisper.rapportino.ParteInvoice.VENDITE).getOrThrow()
-        assertEquals(listOf("38/2026", "39/2026", "45/2026").sorted(), vendite.righe.map { it.numero }.sorted())
-        assertTrue(vendite.righe.all { it.sdi?.sigla == "RC" })
+        // 1.10.0 (vendite.md §4.5): la W-14 è fatturata in Wisper e aspetta l'XML; il numero è il riferimento.
+        assertEquals(listOf("38/2026", "39/2026", "45/2026", "W-14").sorted(), vendite.righe.map { it.numero }.sorted())
+        assertTrue(vendite.righe.filter { !it.inAttesaXml }.all { it.sdi?.sigla == "RC" })
+        assertEquals(listOf("W-14"), vendite.righe.filter { it.inAttesaXml }.map { it.numero })
         assertEquals(vendite.righe.sumOf { it.totale }, vendite.riepilogo.totale, 0.005)
         assertEquals("scaduta", vendite.righe.first { it.numero == "39/2026" }.stato)
         // Lo stato filtra solo l'elenco: il riepilogo resta dell'anno.
@@ -83,7 +85,8 @@ class DatiEsempioFase4Test {
         assertEquals("PEC", acquisti.righe.first().arrivata)
         assertEquals("RIC", acquisti.righe.first().sdi!!.sigla)
         val proforma = i.pagina(eu.stgm.wisper.rapportino.ParteInvoice.PROFORMA).getOrThrow()
-        assertEquals(setOf("W-14", "W-15"), proforma.righe.map { it.numero }.toSet())
+        // 1.10.0: in Parcelle pro-forma solo le bozze.
+        assertEquals(setOf("W-15"), proforma.righe.map { it.numero }.toSet())
         // I preventivi sono gli stessi della pagina Preventivi (senza i modelli e le revisioni sostituite).
         val preventivi = i.pagina(eu.stgm.wisper.rapportino.ParteInvoice.PREVENTIVI).getOrThrow()
         assertEquals(setOf("P5", "P6", "P3", "P2"), preventivi.righe.map { it.id }.toSet())

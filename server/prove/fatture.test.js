@@ -408,7 +408,7 @@ test('passaAlProgramma: cosa manca blocca, le regole non confermate chiedono una
   // La W-15: regole non confermate.
   const chiede = await manuel('passaAlProgramma', { id: 'W-15' });
   assert.deepEqual([chiede.ok, chiede.serveConferma], [false, true]);
-  assert.equal(chiede.errore, 'Le regole delle fatture non sono ancora confermate dal commercialista: passala lo stesso?');
+  assert.equal(chiede.errore, 'Le regole delle fatture non sono ancora confermate dal commercialista: la fatturi lo stesso?');
   const r = await manuel('passaAlProgramma', { id: 'W-15', conferma: true });
   assert.equal(r.ok, true, r.errore);
   assert.deepEqual([r.fattura.stato, r.fattura.statoVisto, r.fattura.etichetta, r.fattura.modificabile, r.fattura.regoleConfermate], ['pronta', 'Pronta', 'Pronta W-15', false, false]);

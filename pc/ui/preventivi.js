@@ -345,6 +345,48 @@
       return ris;
     }
 
+    /**
+     * 08/12/2026 (vendite.md §6, Andrea: "come su FlexTax un tasto con un occhio", "dev'essere un pop-up"): il preventivo in
+     * anteprima. A sinistra il documento (PRE-01) com'è stampato; a destra cliente, totale, oggetto, Anagrafica, Invia, PDF;
+     * in basso Modifica, Duplica, Nuova revisione, Rifiuta; giallo la cosa di oggi (RP.azioneGialla). La pagina del
+     * preventivo resta, con "Apri la scheda".
+     */
+    async function anteprima(id) {
+      const p = await lavora('Apro il preventivo', () => leggiPreventivo(id));
+      if (!p) return;
+      const k = C.contiPreventivo(p, C.vociDelPreventivo(p));
+      const st = RP.statoVisto(p);
+      const x = RP.STATI[st] || RP.STATI.BOZZA;
+      const voci = RP.vociMenu(p, W.perm()).map(v => v.chiave);
+      const ha = c => voci.indexOf(c) >= 0;
+      const giallo = RP.azioneGialla(p, W.perm());
+      const html = D.preventivo(p, S.ana, {});
+      const nome = nomePdf(p, false);
+      let chiudi;
+      const btn = (testo, fn, extra) => h('button', Object.assign({ type: 'button', class: 'btn' }, extra || {}, { onclick: fn }), testo);
+      const fa = (chiave, testo, extra) => btn(testo, () => { chiudi(); azione(chiave, p); }, Object.assign({ 'data-azione': chiave }, extra || {}));
+      const salva = async apri => {
+        if (S.esempio) { avviso('Nella visita il PDF non si crea'); return; }
+        const r = await lavora('Preparo il PDF', () => Rete.post('/locale/pdf', { html, nome, apri }));
+        if (r) avviso('PDF salvato in ' + r.percorso);
+      };
+      chiudi = W.Modelli.anteprima({
+        titolo: 'Preventivo n. ' + RP.numeroConRevisione(p) + (p.data ? ' del ' + C.data(p.data) : ''), codice: 'PRE-01', html,
+        righe: [['Cliente', p.idCliente ? nomeCliente(p.idCliente) : 'Da scegliere'], soldi() ? ['Totale', C.euro(k.totale)] : null, ['Oggetto', p.oggetto],
+          ['Stato', x.parola + (RP.scadenzaAParole(p) ? ' · ' + RP.scadenzaAParole(p) : '')]],
+        gruppi: [
+          { titolo: 'Anagrafica', pulsanti: [p.idCliente && W.puo('clienti') ? btn('Apri il cliente', () => { chiudi(); W.vai('#clienti/' + encodeURIComponent(p.idCliente)); }) : null] },
+          { titolo: 'Invia', pulsanti: [ha('invia') || (giallo && giallo.chiave === 'invia') ? fa('invia', 'E-mail con PDF') : null] },
+          { titolo: 'PDF', pulsanti: [btn('Scarica', () => salva(false)), btn('Apri', () => salva(true)), ha('incarico') ? fa('incarico', "L'incarico") : null] },
+          { titolo: 'Scheda', pulsanti: [btn('Apri la scheda del preventivo', () => { chiudi(); W.vai('#preventivi/' + encodeURIComponent(p.id)); }, { 'data-azione': 'apri-scheda' })] },
+        ],
+        basso: [ha('modifica') ? fa('modifica', 'Modifica', { class: 'btn grande' }) : null, ha('duplica') ? fa('duplica', 'Duplica', { class: 'btn grande' }) : null,
+          ha('nuovaRevisione') ? fa('nuovaRevisione', 'Nuova revisione', { class: 'btn grande' }) : null, ha('riapri') ? fa('riapri', 'Riapri in una nuova revisione', { class: 'btn grande' }) : null,
+          ha('rifiuta') ? fa('rifiuta', 'Rifiuta', { class: 'btn grande pericolo' }) : null],
+        giallo: giallo ? fa(giallo.chiave, giallo.testo, { class: 'btn grande giallo' }) : null,
+      });
+    }
+
     async function nuovaRevisione(p, cosa) {
       const ok = await conferma(cosa === 'riapriPreventivo' ? 'Riaprire il preventivo?' : 'Fare una nuova revisione?',
         'Si prepara la revisione ' + ((Number(p.revisione) || 0) + 1) + ' di ' + p.numero + ', da cambiare e mandare di nuovo. Quella di adesso resta consultabile, segnata come sostituita.',
@@ -951,6 +993,6 @@
             h('span', { class: 'n' }, h('button', { type: 'button', class: 'btn piccolo', onclick: async () => { const x = await leggiPreventivo(p.id).catch(e => { avviso(e.message, true); return null; }); if (x) pdf(x, true); } }, 'PDF dell\'incarico', W.Modelli.nota('PRE-02'))))))]);
     }
 
-    return { vista, M };
+    return { vista, M, anteprima };
   };
 })(window);

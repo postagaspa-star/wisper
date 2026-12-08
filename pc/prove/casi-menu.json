@@ -1,8 +1,8 @@
 {
-  "nota": "Il menu laterale della mappa \"Funzionalità\" (06/12/2026, docs/gestionale/menu.md). Dalle voci che si vedono (moduli, dopo permessi e funzioni spente) al menu: ogni riga è una voce sola o un gruppo \"Nome › voce · voce\". Uguale in pc/ui/regole.js (menuLaterale) e nel telefono (ui/Navigazione.kt, MenuMappa).",
+  "nota": "Il menu laterale della mappa \"Funzionalità\" (06/12/2026, docs/gestionale/menu.md) coi punti di Manuel dell'08/12/2026 (docs/gestionale/vendite.md §3: niente Fatture né Altro, Lavoro al posto di Project management). Dalle voci che si vedono (moduli, dopo permessi e funzioni spente) al menu: ogni riga è una voce sola o un gruppo \"Nome › voce · voce\". Uguale in pc/ui/regole.js (menuLaterale) e nel telefono (ui/Navigazione.kt, MenuMappa).",
   "casi": [
     {
-      "nota": "il titolare vede tutto: l'albero intero della mappa, con Altro in fondo",
+      "nota": "il titolare vede tutto: l'albero intero, senza Altro",
       "moduli": [
         "dashboard",
         "clienti",
@@ -30,19 +30,17 @@
       "esterno": false,
       "atteso": [
         "Dashboard",
-        "Fatturazione › Fatture · Vendite · Acquisti · Preventivi · Parcelle pro-forma · Spese · Fiscalità",
-        "Project management › Commesse · Progetti · Prodotti e servizi · Rapportini",
-        "Ticket",
-        "Fiscalità › Spese personali · Pagamenti / tasse | F24 · Banche · Dichiarazione dei redditi",
+        "Fatturazione › Vendite · Parcelle pro-forma · Preventivi · Acquisti · Spese · Clienti e fornitori",
+        "Lavoro › Commesse · Progetti · Prodotti e servizi · Rapportini · Ticket",
+        "Fiscalità › Spese personali · Pagamenti · Banche · Dichiarazioni dei redditi",
         "Calendario › Scadenze",
-        "Documenti › Partita IVA · Immobili",
+        "Documenti › Documenti partita IVA · Immobili · Archivio documenti",
         "Previdenza",
-        "Impostazioni › Studio e utenti · Persone · Modelli · Mezzi · Collaboratori · Integrazioni · Banche",
-        "Altro › Clienti e fornitori · Impostazioni fatture · Documenti · WhatsApp · Portale clienti"
+        "Impostazioni › Studio e utenti · Persone · Modelli · Mezzi · Collaboratori · Integrazioni · WhatsApp · Portale clienti · Conti bancari"
       ]
     },
     {
-      "nota": "collaboratore: senza soldi né Fiscalità; Spese resta in Fatturazione, Documenti in Altro",
+      "nota": "collaboratore: senza soldi né Fiscalità; Spese resta in Fatturazione, l'archivio in Documenti",
       "moduli": [
         "dashboard",
         "commesse",
@@ -60,11 +58,10 @@
       "atteso": [
         "Dashboard",
         "Fatturazione › Spese",
-        "Project management › Commesse · Progetti · Prodotti e servizi · Rapportini",
-        "Ticket",
+        "Lavoro › Commesse · Progetti · Prodotti e servizi · Rapportini · Ticket",
         "Calendario › Scadenze",
-        "Impostazioni › Modelli · Mezzi",
-        "Altro › Documenti"
+        "Documenti › Archivio documenti",
+        "Impostazioni › Modelli · Mezzi"
       ]
     },
     {
@@ -84,15 +81,14 @@
       "atteso": [
         "Dashboard",
         "Fatturazione › Spese",
-        "Project management › Commesse · Progetti · Rapportini",
-        "Ticket",
+        "Lavoro › Commesse · Progetti · Rapportini · Ticket",
         "Calendario › Scadenze",
-        "Impostazioni › La tua scheda",
-        "Altro › Documenti"
+        "Documenti › Archivio documenti",
+        "Impostazioni › La tua scheda"
       ]
     },
     {
-      "nota": "chi non vede i soldi: in Fatturazione solo Preventivi e Spese, Clienti in Altro",
+      "nota": "chi non vede i soldi: in Fatturazione Preventivi, Spese e Clienti e fornitori",
       "moduli": [
         "dashboard",
         "clienti",
@@ -107,14 +103,13 @@
       "esterno": false,
       "atteso": [
         "Dashboard",
-        "Fatturazione › Preventivi · Spese",
-        "Project management › Commesse · Progetti · Prodotti e servizi · Rapportini",
-        "Calendario › Scadenze",
-        "Altro › Clienti e fornitori"
+        "Fatturazione › Preventivi · Spese · Clienti e fornitori",
+        "Lavoro › Commesse · Progetti · Prodotti e servizi · Rapportini",
+        "Calendario › Scadenze"
       ]
     },
     {
-      "nota": "Banche spenta: spariscono Fiscalità, Documenti (Partita IVA, Immobili), Previdenza e i conti in Impostazioni",
+      "nota": "Banche spenta: spariscono Fiscalità, Documenti partita IVA, Immobili, Previdenza e Conti bancari",
       "moduli": [
         "dashboard",
         "clienti",
@@ -140,16 +135,15 @@
       "esterno": false,
       "atteso": [
         "Dashboard",
-        "Fatturazione › Fatture · Vendite · Acquisti · Preventivi · Parcelle pro-forma · Spese · Fiscalità",
-        "Project management › Commesse · Progetti · Prodotti e servizi · Rapportini",
-        "Ticket",
+        "Fatturazione › Vendite · Parcelle pro-forma · Preventivi · Acquisti · Spese · Clienti e fornitori",
+        "Lavoro › Commesse · Progetti · Prodotti e servizi · Rapportini · Ticket",
         "Calendario › Scadenze",
-        "Impostazioni › Studio e utenti · Persone · Modelli · Mezzi · Collaboratori · Integrazioni",
-        "Altro › Clienti e fornitori · Impostazioni fatture · Documenti · WhatsApp · Portale clienti"
+        "Documenti › Archivio documenti",
+        "Impostazioni › Studio e utenti · Persone · Modelli · Mezzi · Collaboratori · Integrazioni · WhatsApp · Portale clienti"
       ]
     },
     {
-      "nota": "Fatturazione spenta: restano Preventivi e Spese nel gruppo, sparisce Impostazioni fatture",
+      "nota": "Fatturazione spenta: restano Preventivi, Spese e Clienti e fornitori nel gruppo",
       "moduli": [
         "dashboard",
         "clienti",
@@ -176,15 +170,13 @@
       "esterno": false,
       "atteso": [
         "Dashboard",
-        "Fatturazione › Preventivi · Spese",
-        "Project management › Commesse · Progetti · Prodotti e servizi · Rapportini",
-        "Ticket",
-        "Fiscalità › Spese personali · Pagamenti / tasse | F24 · Banche · Dichiarazione dei redditi",
+        "Fatturazione › Preventivi · Spese · Clienti e fornitori",
+        "Lavoro › Commesse · Progetti · Prodotti e servizi · Rapportini · Ticket",
+        "Fiscalità › Spese personali · Pagamenti · Banche · Dichiarazioni dei redditi",
         "Calendario › Scadenze",
-        "Documenti › Partita IVA · Immobili",
+        "Documenti › Documenti partita IVA · Immobili · Archivio documenti",
         "Previdenza",
-        "Impostazioni › Studio e utenti · Persone · Modelli · Mezzi · Collaboratori · Integrazioni · Banche",
-        "Altro › Clienti e fornitori · Documenti · WhatsApp · Portale clienti"
+        "Impostazioni › Studio e utenti · Persone · Modelli · Mezzi · Collaboratori · Integrazioni · WhatsApp · Portale clienti · Conti bancari"
       ]
     },
     {

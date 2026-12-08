@@ -80,6 +80,7 @@
         ['Regole', [
           amm && v('impostazioni', 'Impostazioni generali', 'amministrazione', M.gruppi ? Q.rigaImpostazioni(M.gruppi.gruppi) : 'Tutte le regole dello studio in un posto'),
           amm && W.soldi() && v('fiscale', 'Impostazioni fiscali', 'fatturazione', conferme ? 'Confermate il ' + C.data(conferme.data) : 'Da confermare col commercialista', { colore: conferme ? null : 'ico-giallo' }),
+          amm && W.puo('fatturazione') && W.soldi() && W.funzioneAccesa('fatturazione') && v('fatture', 'Impostazioni fatture', 'email', 'Gli acquisti dalla PEC, le attività ATECO'),
           amm && v('numerazioni', 'Numerazioni', 'numero', prossimaCommessa ? 'Prossima commessa ' + prossimaCommessa : 'Codici di commesse, rapportini, preventivi'),
           amm && W.puo('documenti') && v('categorie', 'Categorie dei documenti', 'file', 'Approvazione, chi vede, scadenza proposta'),
           amm && W.puo('persone') && v('formazione', 'Tipi di formazione', 'libro', 'PES, PAV, PEI, primo soccorso'),

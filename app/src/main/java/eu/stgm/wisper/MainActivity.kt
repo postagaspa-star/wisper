@@ -378,12 +378,12 @@ private fun Wisper(archivio: Archivio, attivita: ComponentActivity) {
                     modulo = null
                     scope.launch { cassetto.close() }
                     val s = when (p) { "fatturazione" -> Sezione.FATTURAZIONE; "fiscalita" -> Sezione.FISCALITA; else -> Sezione.BANCHE }
-                    if (p == "fatturazione") eu.stgm.wisper.ui.RicordoFatture.segmento = eu.stgm.wisper.ui.SegmentoFatture.DA_FATTURARE
-                    else if (p == "fiscalita") {
+                    // 08/12/2026 (vendite.md §4.3): la fatturazione della visita è Parcelle pro-forma (Nuova parcella pro-forma).
+                    if (p == "fiscalita") {
                         // Le Spese personali, su quello che resta da fare e senza la ricerca di prima.
                         eu.stgm.wisper.ui.RicordoFiscalita.mostra(eu.stgm.wisper.ui.ParteFiscalita.SPESE)
                     } else eu.stgm.wisper.ui.RicordoBanche.segmento = eu.stgm.wisper.ui.SegmentoBanche.SCADENZIARIO
-                    mettiPila(s, emptyList())
+                    mettiPila(s, if (p == "fatturazione") listOf("invoice/proforma") else emptyList())
                     sezioneNome = s.name
                     pagina = "sezioni"
                 }
@@ -543,7 +543,13 @@ private fun Wisper(archivio: Archivio, attivita: ComponentActivity) {
                 sezioneNome = s.name
                 pagina = "sezioni"
             },
-            onApriRapportino = { id, lavoro -> apri(id, lavoro) },
+            // 08/12/2026 (vendite.md §4.1): un rapportino si apre sulla sua pagina con le azioni (Invia, Modifica, PDF, Segna da
+            // inviare, Avviso di parcella); Modifica apre l'editor di sempre.
+            onApriRapportino = { id, lavoro ->
+                avanti = true
+                mettiPila(sezione, pila(sezione) + ("rapportino-aperto/" + (if (lavoro) "1/" else "0/") + android.net.Uri.encode(id)))
+            },
+            onModificaRapportino = { id, lavoro -> apri(id, lavoro) },
             onNuovoRapportino = { g, cli, com -> nuovo(g, cli, com, aParte = true) },
             onFirmaPreventivo = { id -> pagina = "firma-preventivo:$id" },
             onRapportinoDaTicket = { r ->
@@ -554,9 +560,10 @@ private fun Wisper(archivio: Archivio, attivita: ComponentActivity) {
             },
             onNuovoRapportinoProgetto = ::nuovoDaProgetto,
             // 1.8.0 (invoice.md §2): una voce del gruppo Invoice, la sezione con la sola sua pagina.
-            onApriIn = { s, rotta ->
+            // 08/12/2026: anche più pagine (Vendite con l'anteprima di una fattura sopra), così Indietro torna all'elenco.
+            onApriPila = { s, rotte ->
                 avanti = true
-                mettiPila(s, listOf(rotta))
+                mettiPila(s, rotte)
                 sezioneNome = s.name
                 pagina = "sezioni"
             },
@@ -908,7 +915,8 @@ private fun PaginaSezione(
             Sezione.ATTIVITA -> SchermataAttivita(dati, nav)
             Sezione.RAPPORTINI -> SchermataSezioneRapportini(dati, nav, filtro, onFiltro, onNuovo, onComeIeri)
             Sezione.SPESE -> SchermataSpese(dati, nav)
-            Sezione.FATTURAZIONE -> eu.stgm.wisper.ui.SchermataFatturazione(dati, nav)
+            // 08/12/2026 (vendite.md §5): la pagina Fatture non c'è più; la fatturazione senza pagina è Vendite.
+            Sezione.FATTURAZIONE -> eu.stgm.wisper.ui.SchermataInvoice(dati, nav, eu.stgm.wisper.rapportino.ParteInvoice.VENDITE)
             Sezione.BANCHE -> eu.stgm.wisper.ui.SchermataBanche(dati, nav)
             Sezione.FISCALITA -> eu.stgm.wisper.ui.SchermataFiscalita(dati, nav)
             Sezione.DOCUMENTI -> eu.stgm.wisper.ui.SchermataDocumenti(dati, nav)
@@ -927,6 +935,15 @@ private fun PaginaSezione(
             else androidx.compose.runtime.LaunchedEffect(rotta) { nav.indietro() }
         // 1.8.0 (invoice.md §3, §6): Vendite, Acquisti, Preventivi, Parcelle pro-forma e le Impostazioni di Invoice.
         rotta == "invoice/impostazioni" -> eu.stgm.wisper.ui.SchermataImpostazioniInvoice(dati, nav)
+        // 1.10.0 (vendite.md §4, §6): il rapportino aperto con le sue azioni, Nuova parcella pro-forma, le anteprime dei
+        // documenti (fattura o parcella pro-forma, preventivo) e l'invio della parcella pro-forma.
+        rotta.startsWith("rapportino-aperto/") -> rotta.removePrefix("rapportino-aperto/").let { r ->
+            eu.stgm.wisper.ui.SchermataRapportinoAperto(dati, nav, android.net.Uri.decode(r.substringAfter('/')), lavoro = r.startsWith("1/"))
+        }
+        rotta == "proforma-nuova" -> eu.stgm.wisper.ui.SchermataNuovaProforma(dati, nav)
+        rotta.startsWith("anteprima/fattura/") -> eu.stgm.wisper.ui.SchermataAnteprimaFattura(dati, nav, rotta.removePrefix("anteprima/fattura/"))
+        rotta.startsWith("anteprima/preventivo/") -> eu.stgm.wisper.ui.SchermataAnteprimaPreventivo(dati, nav, rotta.removePrefix("anteprima/preventivo/"))
+        rotta.startsWith("invio/proforma/") -> eu.stgm.wisper.ui.SchermataInvioProforma(dati, nav, rotta.removePrefix("invio/proforma/"))
         rotta.startsWith("invoice/") -> eu.stgm.wisper.rapportino.ParteInvoice.da(rotta.removePrefix("invoice/"))
             ?.let { eu.stgm.wisper.ui.SchermataInvoice(dati, nav, it) } ?: androidx.compose.runtime.LaunchedEffect(rotta) { nav.indietro() }
         // Fase 8: integrazioni, Tutto quello che c'è da fare, il calendario in altre app, le pagine di Tu (docs/gestionale/fase8.md §15.1)
@@ -1018,7 +1035,6 @@ private fun PaginaSezione(
         rotta.startsWith("fattura-passa/") -> eu.stgm.wisper.ui.SchermataPassa(dati, nav, rotta.removePrefix("fattura-passa/"))
         rotta == "fattura-nuova" -> eu.stgm.wisper.ui.SchermataNuovaFattura(dati, nav)
         rotta == "fatture-importa" -> eu.stgm.wisper.ui.SchermataImportaXml(dati, nav)
-        rotta == "fatture-scadenze" -> eu.stgm.wisper.ui.SchermataScadenzeCommesse(dati, nav)
         rotta.startsWith("ricevuta/") -> eu.stgm.wisper.ui.SchermataRicevuta(dati, nav, rotta.removePrefix("ricevuta/"))
         rotta == "banche-situazione" -> eu.stgm.wisper.ui.SchermataSituazione(dati, nav)
         // 30/11/2026 (scadenziario.md): la scheda di una voce di Banche (un'entrata attesa) e il suo modulo.

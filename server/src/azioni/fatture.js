@@ -1063,7 +1063,8 @@ module.exports = {
     });
     const prima = scadenze.find((s, i) => coperture[i] < centesimi(numero(s.importo)) - 0.001);
     const t = oggi();
-    const scaduta = f.stato === 'emessa' && residuo > 0 && !!prima && prima.data < t;
+    // 1.10.0: anche la fatturata in attesa dell'XML (pronta) scade: per il cliente e' gia' una fattura.
+    const scaduta = (f.stato === 'emessa' || f.stato === 'pronta') && residuo > 0 && !!prima && prima.data < t;
     let daEmettereEntro = '';
     if (VIVE.indexOf(f.stato) >= 0 && incassato > 0 && residuo <= 0) {
       let somma = 0;
@@ -1512,7 +1513,7 @@ module.exports = {
     }
     const regole = this.regoleConfermate();
     if (!regole && !si(d.conferma)) {
-      return { ok: false, errore: 'Le regole delle fatture non sono ancora confermate dal commercialista: passala lo stesso?', serveConferma: true };
+      return { ok: false, errore: 'Le regole delle fatture non sono ancora confermate dal commercialista: la fatturi lo stesso?', serveConferma: true };
     }
     const ora = adesso();
     const c = this.chi();

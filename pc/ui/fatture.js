@@ -1,19 +1,17 @@
 /*
- * Wisper Ufficio: Fatturazione (docs/gestionale/fase4.md §13.1 e §13.3, prototipo
- * docs/prototipo/Gestionale-fase4.html vista Computer; risposte in architettura.md §15).
+ * Wisper Ufficio: la fatturazione dietro alle pagine di Invoice (docs/gestionale/fase4.md §13; dall'08/12/2026
+ * docs/gestionale/vendite.md).
  *
- * Segmenti Da fatturare · Fatture · Ricevute · Scadenze di pagamento · Riepilogo, con la
- * fascia "Regole delle fatture da confermare col commercialista" finché il titolare non le
- * segna confermate. Wisper prepara, il programma di Manuel emette: una bozza non è una
- * fattura (niente numero, mai la parola "fattura" da sola), "Passa al programma" dà il
- * prospetto da copiare e l'XML da completare, e il ritorno dell'XML emesso (anche .p7m e
- * .zip) si abbina alla bozza solo con una conferma esplicita, riga per riga.
+ * L'08/12/2026 Andrea: "rimuovere completamente la pagina Fatture, e rimuovere tutti i collegamenti ad essa collegati".
+ * Il percorso adesso: dal rapportino l'Avviso di parcella (o da Parcelle pro-forma "Nuova parcella pro-forma") fa una
+ * parcella pro-forma per cliente; la sua schermata è l'editor della bozza (#invoice/proforma/<id>) con Invia e Fattura;
+ * Fattura (era "Passa al programma") dà il prospetto e l'XML per FlexTax e la mette in Vendite da incassare; l'XML
+ * emesso torna con Importa XML. Preventivi, pro-forma e fatture si guardano in un'anteprima a pop-up (come FlexTax).
+ * Qui restano: l'editor della bozza, la finestra di Fattura, l'invio della pro-forma, le anteprime, la finestra della
+ * nuova pro-forma, Importa XML, le ricevute, il Da fatturare dentro la commessa.
  *
- * I conti li fa il server: qui si mostrano i suoi numeri. Le regole di regole-fatture.js
- * servono solo all'anteprima mentre si cambia una bozza; salvando tornano quelli del server.
- *
- * Il fine mese di prima (una scheda per chi paga, Prepara riepilogo) vive dentro Da fatturare:
- * i rapportini di un mese sono una voce, col suo "Prepara riepilogo" e "Riepilogo inviato il …".
+ * I conti li fa il server: qui si mostrano i suoi numeri. Le regole di regole-fatture.js servono solo all'anteprima
+ * mentre si cambia una bozza; salvando tornano quelli del server.
  */
 (function (radice) {
   'use strict';
@@ -32,13 +30,9 @@
     const meno = n => '− ' + C.euro(Math.abs(C.num(n)));
     const giornoBreve = iso => (iso ? W.dataBreve(iso) : '');
 
-    const M = {
-      df: null, dfChiave: '', scelte: new Map(), cliente: null, aperti: new Set(),
-      fatture: null, riepMese: null, filtri: { tipo: 'fattura', pill: 'tutte', testo: '' }, aperta: null,
-      ricevute: null, scadenze: null, riep: null, anno: Number(oggi().slice(0, 4)), per: 'cliente', conti: null, preselezione: null,
-    };
+    const M = { df: null, dfChiave: '', scelte: new Map(), cliente: null, aperti: new Set(), conti: null, ricevute: null };
 
-    function daRileggere() { M.df = null; M.fatture = null; M.ricevute = null; M.scadenze = null; M.riep = null; M.riepMese = null; }
+    function daRileggere() { M.df = null; M.ricevute = null; }
 
     function conDati(contenitore, prepara, disegna) {
       const zona = h('div', { class: 'sezione' }, segnaposto(4, 64));
@@ -85,45 +79,29 @@
         }));
     }
 
-    function testataFatt(titolo, destra) {
-      // 1.8.0: la voce del menu si chiama Invoice (invoice.md §2).
-      return h('div', { class: 'testata alta' }, h('div', { class: 'titoli' }, h('span', { class: 'dove' }, 'Fatturazione'), h('h1', null, titolo)),
-        destra ? h('div', { class: 'azioni-testa' }, destra) : null);
-    }
-
-    function segmentiFatt(seg) {
-      return segmenti([['dafatturare', 'Da fatturare'], ['fatture', 'Fatture'], ['ricevute', 'Ricevute'], ['scadenze', 'Scadenze di pagamento'], ['riepilogo', 'Riepilogo']], seg,
-        x => W.vai(x === 'dafatturare' ? '#fatturazione' : '#fatturazione/' + x), 'segmenti-fatt');
-    }
-
     const QUANDO = { firma: 'Alla firma', avanzamento: 'Ad avanzamento', fine: 'A fine lavori' };
     const quandoDi = v => v.tipo === 'scadenza' ? (v.quando === 'data' ? (v.data ? 'Il ' + C.data(v.data) : 'A una data') : QUANDO[v.quando] || '') : '';
 
-    // ===================================================================== la pagina
+    // ===================================================================== gli indirizzi di prima
 
+    /**
+     * 08/12/2026 (vendite.md §5): #fatturazione non è più una pagina. Un indirizzo di prima (un collegamento salvato, la
+     * Dashboard di un server vecchio) porta dove sono adesso le cose: Da fatturare nei Rapportini, le bozze fra le
+     * Parcelle pro-forma, le fatture in Vendite, le ricevute in Acquisti.
+     */
     function vista(pagina, a1, a2, filtro) {
       const f = filtro || {};
-      if (f.apri) M.aperta = f.apri;
-      if (f.stato === 'pronta' || f.stato === 'da_emettere') M.filtri.pill = 'emettere';
-      if (f.pagamento === 'aperta') M.filtri.pill = 'incassare';
-      if (f.scadute) M.filtri.pill = 'scadute';
-      if (f.preseleziona) M.preselezione = f.preseleziona;
-      if (a1 === 'bozza') { paginaBozza(pagina, decodeURIComponent(a2 || '')); return; }
-      const seg = ['fatture', 'ricevute', 'scadenze', 'riepilogo'].indexOf(a1) >= 0 ? a1 : 'dafatturare';
-      if (seg === 'fatture') paginaFatture(pagina, f);
-      else if (seg === 'ricevute') paginaRicevute(pagina, f);
-      else if (seg === 'scadenze') paginaScadenze(pagina);
-      else if (seg === 'riepilogo') paginaRiepilogo(pagina);
-      else paginaDaFatturare(pagina, f);
+      if (a1 === 'bozza' && a2) { location.replace('#invoice/proforma/' + encodeURIComponent(a2)); return; }
+      if (a1 === 'ricevute') { W.vaiA(f.apri ? { pagina: 'ricevuta', id: f.apri } : { pagina: 'ricevute' }); return; }
+      if (a1 === 'fatture' || a1 === 'scadenze' || a1 === 'riepilogo') { W.vaiA(f.apri ? { pagina: 'fattura', id: f.apri } : { pagina: 'fatture' }); return; }
+      W.vaiA({ pagina: 'fatturazione', filtro: f.mese ? { mese: f.mese } : null });
     }
 
     // ===================================================================== DA FATTURARE
 
     async function leggiDaFatturare(filtro) {
       const q = filtro && filtro.idCommessa ? '?idCommessa=' + encodeURIComponent(filtro.idCommessa) : '';
-      const lavori = [Rete.get('/server/daFatturare' + q).then(r => { M.df = r; M.dfChiave = q; })];
-      if (!q && !M.fatture) lavori.push(Rete.get('/server/fatture').then(r => { M.fatture = r; }));
-      await Promise.all(lavori);
+      await Rete.get('/server/daFatturare' + q).then(r => { M.df = r; M.dfChiave = q; });
     }
 
     /** Le voci del server dietro una chiave scelta ("rapportino:RAP/2026/0007", "spesa:6"...). */
@@ -134,30 +112,9 @@
       return m;
     }
 
-    function paginaDaFatturare(pagina, filtro) {
-      const zonaBottone = h('span');
-      aggiungi(pagina, [testataFatt('Da fatturare', zonaBottone), fasciaRegole(), segmentiFatt('dafatturare')]);
-      conDati(pagina, () => (M.df && !M.dfChiave ? Promise.resolve() : leggiDaFatturare(null)), () => {
-        if (M.preselezione) { preseleziona(M.preselezione); M.preselezione = null; }
-        corpoDaFatturare(pagina, zonaBottone, { filtro });
-      });
-    }
-
-    /** Arrivando da un rapportino ("Prepara la bozza"): la sua voce è già scelta. */
-    function preseleziona(chiave) {
-      const voci = tutteLeVoci();
-      const v = voci.get(chiave);
-      if (!v) return;
-      M.scelte.clear();
-      M.cliente = v.idCliente;
-      M.scelte.set(chiave, { tipo: v.tipo, id: v.id });
-      const mese = 'mese:' + v.idCliente + ':' + String(v.data).slice(0, 7);
-      M.aperti.add(mese);
-    }
-
     /**
-     * Il corpo di Da fatturare. opzioni.incorporata = dentro la pagina di una commessa (il
-     * giallo della pagina è già "Modifica": Prepara la bozza diventa col bordo).
+     * Il corpo di Da fatturare dentro la pagina di una commessa (dall'08/12/2026 è l'unico posto: la pagina Da fatturare è
+     * diventata la finestra "Nuova parcella pro-forma"). Il giallo della pagina è già "Modifica": il pulsante ha il bordo.
      */
     function corpoDaFatturare(contenitore, zonaBottone, opzioni) {
       const o = opzioni || {};
@@ -188,7 +145,7 @@
         let totale = RF.sommaScelte(righe, new Set(M.scelte.keys())).totale;
         // Le voci scelte da Più avanti non sono nelle schede.
         (df.piuAvanti || []).forEach(v => { if (M.scelte.has(v.tipo + ':' + v.id)) totale = Math.round((totale + C.num(v.importo)) * 100) / 100; });
-        const testo = 'Prepara la bozza (' + voci.length + ')' + (voci.length ? ' · ' + euro(totale) : '');
+        const testo = 'Prepara la parcella pro-forma (' + voci.length + ')' + (voci.length ? ' · ' + euro(totale) : '');
         return h('button', { type: 'button', class: 'btn' + (o.incorporata ? '' : ' giallo'), disabled: !voci.length, 'data-visita': 'prepara-bozza', onclick: preparaBozza }, testo);
       }
 
@@ -197,46 +154,22 @@
         if (!voci.length || !M.cliente) { avviso('Scegli almeno una cosa da fatturare', true); return; }
         // 14/11/2026: niente piu' scelta fra una riga per rapportino e una per il mese: la bozza nasce con un servizio per riga.
         const corpo = { idCliente: M.cliente, voci };
-        const ris = await lavora('Preparo la bozza', () => Rete.post('/server/preparaFattura', corpo));
+        const ris = await lavora('Preparo la parcella pro-forma', () => Rete.post('/server/preparaFattura', corpo));
         if (!ris || !ris.fattura) return;
         M.scelte.clear();
         M.cliente = null;
         daRileggere();
         W.caricaDashboard();
-        W.Visita.azione('prepara-bozza');
-        avviso('Bozza ' + ris.fattura.riferimento + ' pronta: controlla i conti');
-        W.vai('#fatturazione/bozza/' + ris.fattura.id);
+        avviso('Parcella pro-forma ' + ris.fattura.riferimento + ' pronta: controlla i conti');
+        W.vai('#invoice/proforma/' + ris.fattura.id);
       }
 
       function disegnaTutto() {
         if (scrive()) aggiungi(zonaBottone, [bottonePrepara()]);
-        if (!o.incorporata) {
-          const inBozza = df.inBozza || [];
-          const fatture = (M.fatture && M.fatture.fatture) || [];
-          const daIncassare = fatture.filter(f => f.tipo === 'fattura' && f.stato === 'emessa').reduce((a, f) => Math.round((a + C.num(f.residuo)) * 100) / 100, 0);
-          aggiungi(zona, [h('div', { class: 'tre-colonne' },
-            W.riquadro('Da fatturare', euro(df.totale), df.clienti ? (df.clienti === 1 ? '1 cliente' : df.clienti + ' clienti') : 'niente di pronto', { 'data-visita': 'da-fatturare' }),
-            h('button', { type: 'button', class: 'riquadro cliccabile', onclick: () => { M.filtri.pill = 'emettere'; W.vai('#fatturazione/fatture'); } },
-              h('span', { class: 'che' }, 'In bozza'), h('span', { class: 'quanto' }, euro(inBozza.reduce((a, x) => a + C.num(x.totale), 0))),
-              h('span', { class: 'nota' }, inBozza.length === 1 ? '1 in bozza o pronta' : inBozza.length + ' in bozza o pronte')),
-            h('button', { type: 'button', class: 'riquadro cliccabile', onclick: () => { M.filtri.pill = 'incassare'; W.vai('#fatturazione/fatture'); } },
-              h('span', { class: 'che' }, 'Da incassare'), h('span', { class: 'quanto' }, euro(daIncassare)), h('span', { class: 'nota' }, 'fatture emesse')))]);
-        }
         const gruppi = df.gruppi || [];
         if (!gruppi.length) aggiungi(zona, [h('div', { class: 'calmo' }, icona('spunta', 20, 2.8), o.incorporata ? 'Niente da fatturare per questa commessa.' : 'Niente da fatturare.')]);
         gruppi.forEach((g, i) => aggiungi(zona, [schedaCliente(g, i === 0)]));
 
-        if (o.incorporata) return;
-        const piu = (df.piuAvanti || []).length ? sezionePiuAvanti(df.piuAvanti) : null;
-        const bozze = (df.inBozza || []).length ? h('div', { class: 'sezione' }, h('span', { class: 'etichetta' }, 'In bozza · ' + df.inBozza.length),
-          h('div', { class: 'scheda righe' }, df.inBozza.map(x => riga({
-            titolo: [h('span', { class: 'tenue' }, 'Rif. ' + x.riferimento), ' · ' + x.cliente],
-            sotto: x.stato === 'pronta' ? 'passata al programma' : 'bozza' + (x.voci ? ' · ' + (x.voci === 1 ? '1 cosa' : x.voci + ' cose') + ' da fatturare' : ''),
-            destra: h('span', { class: 'pillole-destra' }, h('span', { class: 'quanto' }, euro(x.totale)), pillStato(x.stato === 'pronta' ? 'Pronta' : 'Bozza')),
-            onclick: () => (x.stato === 'bozza' ? W.vai('#fatturazione/bozza/' + x.idFattura) : apriDaElenco(x.idFattura)),
-          })))) : null;
-        // 06/11/2026 (rapportino-lavori.md): niente firma, niente sezione "Da far firmare": i lavori da inviare si fatturano.
-        if (piu || bozze) aggiungi(zona, [h('div', { class: 'due-colonne' }, h('div', { class: 'sezione' }, piu), h('div', { class: 'sezione' }, bozze))]);
       }
 
       function schedaCliente(g, prima) {
@@ -348,19 +281,6 @@
         return out;
       }
 
-      function sezionePiuAvanti(lista) {
-        const d = h('details', { class: 'scheda piu-avanti' });
-        if (lista.some(v => M.scelte.has(v.tipo + ':' + v.id))) d.open = true;
-        aggiungi(d, [h('summary', null, h('span', null, 'Più avanti · ' + lista.length), icona('giu', 18, 2.4)),
-          h('div', { class: 'righe-piu' }, lista.map(v => {
-            const k = v.tipo + ':' + v.id;
-            return h('label', { class: 'voce-piu' }, casella(k, v, v.idCliente, M.scelte.has(k)),
-              h('span', { class: 'corpo' }, h('span', { class: 't1' }, v.titolo + ' · ' + (v.cliente || '')), h('span', { class: 't2' }, [quandoDi(v), v.dettaglio, v.perche].filter(Boolean).join(' · '))),
-              h('span', { class: 'quanto' }, euro(v.importo)));
-          }))]);
-        return d;
-      }
-
       async function fatturateFuori(g) {
         const voci = Array.from(M.scelte.values());
         if (!voci.length || M.cliente !== g.idCliente) { avviso('Scegli prima le voci di ' + g.cliente + ' già fatturate fuori da Wisper', true); return; }
@@ -406,7 +326,7 @@
      */
     function editorBozza(zona, f0) {
       if (!f0) { aggiungi(zona, [h('p', { class: 'vuoto' }, 'Bozza non trovata.')]); return; }
-      if (f0.stato !== 'bozza') { M.aperta = f0.id; W.vai('#fatturazione/fatture'); return; }
+      if (f0.stato !== 'bozza') { W.vaiA({ pagina: 'fattura', id: f0.id }); return; }
       let f = f0;
       const modificabile = () => scrive() && f.modificabile !== false;
       const nota = f.tipo === 'nota';
@@ -431,24 +351,29 @@
         svuota(corpoPagina);
         zonaBanda = h('div');
         aggiornaBanda();
+        // 08/12/2026 (vendite.md §4.2): la schermata della parcella pro-forma. ⋯ (il prospetto, Elimina), Anteprima con
+        // l'occhio, Invia e Fattura (era "Passa al programma"); un solo giallo: Invia finché non è mandata, poi Fattura.
+        const mandata = !!f.avvisoInviatoIl;
         const altro = h('button', { type: 'button', class: 'btn grande', 'aria-label': 'Altre azioni', title: 'Altre azioni', style: { width: '52px', padding: '0' } }, icona('altro', 20));
         altro.addEventListener('click', () => apriMenu(altro, [
-          { testo: 'Il prospetto (anteprima)', fn: () => apriPassaggio(f, { soloVedere: true }) },
+          { testo: 'Il prospetto per FlexTax', modello: 'FAT-03', fn: () => apriPassaggio(f, { soloVedere: true }) },
           modificabile() ? '-' : null,
-          modificabile() ? { testo: 'Scarta la bozza', pericolo: true, fn: () => scarta(f, () => W.vai('#fatturazione')) } : null,
+          modificabile() ? { testo: nota ? 'Elimina la nota di credito' : 'Elimina la parcella pro-forma', pericolo: true, fn: () => scarta(f, () => W.vai('#invoice/proforma')) } : null,
         ]));
+        const prima = async () => !sporca || salva();
         aggiungi(corpoPagina, [
-          h('div', { class: 'indietro-riga' }, tondo('indietro', 'Torna alle fatture', () => W.vai('#fatturazione')), h('span', { class: 'dove' }, 'Fatturazione')),
+          h('div', { class: 'indietro-riga' }, tondo('indietro', 'Torna alle parcelle pro-forma', () => W.vai('#invoice/proforma')), h('span', { class: 'dove' }, 'Fatturazione')),
           h('div', { class: 'testata alta' },
             h('div', { class: 'titoli' },
-              h('div', { class: 'pillole-testa' }, pillStato('Bozza'), h('span', { class: 'sotto-titolo' }, 'Rif. ' + f.riferimento + ' · non è ancora una fattura')),
-              h('h1', null, (nota ? 'Nota di credito per ' : 'Bozza per ') + f.cliente)),
+              h('div', { class: 'pillole-testa' }, nota ? pillStato('Bozza') : pillola(mandata ? 'Mandata' : 'Da mandare', mandata ? 'blu' : 'giallo'),
+                h('span', { class: 'sotto-titolo' }, 'Rif. ' + f.riferimento + (mandata ? ' · mandata il ' + C.data(String(f.avvisoInviatoIl).slice(0, 10)) : '') + ' · non è ancora una fattura')),
+              h('h1', null, (nota ? 'Nota di credito per ' : 'Parcella pro-forma per ') + f.cliente)),
             h('div', { class: 'azioni-testa' }, altro,
-              // 13/11/2026 (Andrea: "durante la bozza della fattura non c'è la possibilità di metterla come parcella
-              // pro-forma"): era nel menu ⋯, ora è in vista. Prima salva, così il PDF ha quello che si vede.
-              !nota && scrive() ? h('button', { type: 'button', class: 'btn grande', 'data-azione': 'pro-forma', onclick: async () => { if (sporca && !(await salva())) return; avvisoParcella(f); } },
-                icona('file', 18, 2.2), 'Parcella pro-forma', W.Modelli.nota('FAT-01')) : null,
-              scrive() ? h('button', { type: 'button', class: 'btn giallo grande', 'data-visita': 'passa-al-programma', onclick: passa }, 'Passa al programma') : null)),
+              h('button', { type: 'button', class: 'btn grande', 'data-azione': 'anteprima', onclick: async () => { if (await prima()) anteprima(f.id); } },
+                icona('occhio', 18, 2.2), 'Anteprima'),
+              !nota && scrive() ? h('button', { type: 'button', class: 'btn grande' + (mandata ? '' : ' giallo'), 'data-azione': 'invia-proforma', onclick: async () => { if (await prima()) avvisoParcella(f); } },
+                icona('email', 18, 2.2), mandata ? 'Invia di nuovo' : 'Invia', W.Modelli.nota('FAT-01')) : null,
+              scrive() ? h('button', { type: 'button', class: 'btn grande' + (mandata || nota ? ' giallo' : ''), 'data-visita': 'passa-al-programma', 'data-azione': 'fattura', onclick: passa }, nota ? 'Passa a FlexTax' : 'Fattura') : null)),
           fasciaRegole(),
           zonaBanda,
           nota && f.fatturaCollegata ? h('div', { class: 'banda calma' }, icona('fatturazione', 20), h('span', { class: 'spazio' }, 'Corregge la fattura ' + f.fatturaCollegata.numero + ' del ' + C.data(f.fatturaCollegata.data))) : null,
@@ -593,7 +518,7 @@
           sola ? null : h('button', { type: 'button', class: 'btn piccolo', onclick: () => { campi.ritenuta = !campi.ritenuta; sporca = true; disegna(); } }, 'Cambia')),
           !nota ? h('div', { class: 'campo' }, h('label', null, 'Documento'), segmenti([['TD01', 'Fattura (TD01)'], ['TD06', 'Parcella (TD06)']], campi.tipoDocumento, x => { if (sola) return; campi.tipoDocumento = x; sporca = true; disegna(); }, 'piccoli')) : null,
           campo('Nota per te, non va al cliente', noteInt),
-          (f.mancano || []).length ? h('div', { class: 'mancano-bozza' }, h('b', null, 'Per passarla al programma manca'), f.mancano.map(x => h('span', null, x.testo))) : null);
+          (f.mancano || []).length ? h('div', { class: 'mancano-bozza' }, h('b', null, 'Per fatturarla manca'), f.mancano.map(x => h('span', null, x.testo))) : null);
         return h('div', { class: 'sezione destra-ferma' }, zonaConti, dati);
       }
 
@@ -625,20 +550,20 @@
 
       async function passa() {
         if (sporca && !(await salva())) return;
-        apriPassaggio(f, { dopo: () => { daRileggere(); M.aperta = f.id; W.vai('#fatturazione/fatture'); } });
+        apriPassaggio(f, { dopo: dopoFattura });
       }
 
       disegna();
     }
 
-    // ===================================================================== PASSA AL PROGRAMMA
+    // ===================================================================== FATTURA (era PASSA AL PROGRAMMA)
 
     /**
-     * La finestra del passaggio (fase4.md §13.3): a sinistra il prospetto per sezioni, ogni
-     * campo col suo Copia ("Copiato" per due secondi); a destra Scarica il prospetto (PDF),
-     * Scarica l'XML da completare (solo se l'uscita c'è), Copia tutto, Invio allo SDI · Non
-     * collegato, la fascia delle regole; giallo Segna come passata al programma. Con qualcosa
-     * in "mancano" non si passa: lo dice, e il giallo non c'è.
+     * La finestra di Fattura (fase4.md §13.3; dall'08/12/2026 vendite.md §4.4, Andrea: "al posto del tasto passa al
+     * programma ci deve essere quello con scritto Fattura"): a sinistra il prospetto per sezioni, ogni campo col suo Copia;
+     * a destra Scarica il prospetto (PDF), Scarica l'XML da completare, Copia tutto, Invio allo SDI · Non collegato; giallo
+     * Fattura (passaAlProgramma): la parcella va in Vendite da incassare, il numero lo dà FlexTax. Con qualcosa in
+     * "mancano" il giallo non c'è e la finestra dice cosa manca.
      */
     async function apriPassaggio(f, opzioni) {
       const o = opzioni || {};
@@ -670,33 +595,31 @@
       const k = f.conti || {};
       const passabile = scrive() && !o.soloVedere && (f.stato === 'bozza') && !mancano.length;
       const destra = h('div', { class: 'prospetto-azioni' },
-        h('span', { class: 'etichetta con-sigla' }, 'Prospetto per il programma', W.Modelli.sigla('FAT-03')),
+        h('span', { class: 'etichetta con-sigla' }, 'Prospetto per FlexTax', W.Modelli.sigla('FAT-03')),
         uscite.indexOf('prospetto') >= 0 ? h('button', { type: 'button', class: 'btn grande largo', onclick: () => pdfProspetto(f, modello) }, icona('scarica', 18, 2.2), 'Scarica il prospetto (PDF)') : null,
         uscite.indexOf('xml') >= 0 && p.xml ? h('button', { type: 'button', class: 'btn grande largo', onclick: () => salvaXml(p.xml) }, icona('file', 18, 2.2), 'Scarica l\'XML da completare') : null,
         tuttoBtn,
-        // La parcella pro-forma (era l'avviso di parcella, fase4.md §8.3, facoltativa): per chi fattura all'incasso. Non cambia lo stato.
-        scrive() && f.tipo !== 'nota' && (f.stato === 'bozza' || f.stato === 'pronta') ? h('button', { type: 'button', class: 'btn grande largo', onclick: () => avvisoParcella(f) }, icona('email', 18, 2.2), 'Parcella pro-forma per il cliente') : null,
         h('div', { class: 'scheda totali-prospetto' },
           h('div', { class: 'rc' }, h('span', null, f.tipo === 'nota' ? 'Totale della nota' : 'Totale della fattura'), h('b', null, euro(modello.totaleDocumento !== undefined ? modello.totaleDocumento : k.totale))),
           h('div', { class: 'rc' }, h('span', null, f.tipo === 'nota' ? 'Netto stornato' : 'Netto da incassare'), h('b', null, euro(modello.nettoAPagare !== undefined ? modello.nettoAPagare : k.netto)))),
-        h('div', { class: 'riga-sdi' }, h('span', { class: 'corpo' }, h('b', null, 'Invio allo SDI'), h('span', { class: 'tenue' }, 'Lo fa il tuo programma')), nonCollegato()),
-        mancano.length ? h('div', { class: 'mancano-bozza' }, h('b', null, 'Prima di passarla al programma manca'), mancano.map(x => h('span', null, x.testo))) : null,
-        passabile ? h('button', { type: 'button', class: 'btn giallo grande largo', 'data-visita': 'segna-passata', onclick: async () => {
-          const ris = await W.scriviConConferma('Segno passata al programma', '/server/passaAlProgramma', { id: f.id },
-            d => conferma('Regole non confermate', d.errore || 'Le regole delle fatture non sono ancora confermate dal commercialista: passala lo stesso?', 'Passala lo stesso'));
+        h('div', { class: 'riga-sdi' }, h('span', { class: 'corpo' }, h('b', null, 'Invio allo SDI'), h('span', { class: 'tenue' }, 'Lo fa FlexTax')), nonCollegato()),
+        mancano.length ? h('div', { class: 'mancano-bozza' }, h('b', null, 'Prima di fatturarla manca'), mancano.map(x => h('span', null, x.testo))) : null,
+        passabile ? h('button', { type: 'button', class: 'btn giallo grande largo', 'data-visita': 'segna-passata', 'data-azione': 'fattura-conferma', onclick: async () => {
+          const ris = await W.scriviConConferma('Fatturo', '/server/passaAlProgramma', { id: f.id },
+            d => conferma('Regole non confermate', d.errore || 'Le regole delle fatture non sono ancora confermate dal commercialista: la fatturi lo stesso?', 'Fattura lo stesso'));
           if (!ris || !ris.fattura) return;
           chiudi();
           W.caricaDashboard();
-          avviso(ris.fattura.riferimento + ' passata al programma: quando il programma l\'ha emessa, importa l\'XML');
+          avviso(ris.fattura.riferimento + ' fatturata: è in Vendite da incassare; quando FlexTax l\'ha emessa, importa l\'XML');
           if (o.dopo) o.dopo(ris.fattura);
-        } }, 'Segna come passata al programma') : null);
+        } }, f.tipo === 'nota' ? 'Passa a FlexTax' : 'Fattura') : null);
       const contenuto = h('div', { class: 'finestra-passaggio' },
-        h('div', { class: 'testa-f' }, h('h2', null, (o.soloVedere || f.stato !== 'bozza' ? 'Il prospetto: ' : 'Passa al programma: ') + f.cliente), tondo('chiudi', 'Chiudi', () => chiudi(), 'piccolo')),
+        h('div', { class: 'testa-f' }, h('h2', null, (o.soloVedere || f.stato !== 'bozza' ? 'Il prospetto: ' : 'Fattura: ') + f.cliente), tondo('chiudi', 'Chiudi', () => chiudi(), 'piccolo')),
         h('div', { class: 'corpo-f' },
-          h('p', { class: 'sotto-titolo', style: { margin: 0 } }, 'Copia i campi nel programma delle fatture, oppure importa l\'XML se il programma lo accetta. Rif. ' + f.riferimento + '.'),
+          h('p', { class: 'sotto-titolo', style: { margin: 0 } }, 'Copia i campi in FlexTax, oppure importa l\'XML da completare. Rif. ' + f.riferimento + '.'),
           prospetto.avviso ? h('div', { class: 'fascia-regole' }, icona('avviso', 20), h('span', { class: 'spazio' }, 'Regole non ancora confermate dal commercialista: controlla i conti prima di emetterla')) : null,
           h('div', { class: 'griglia-passaggio' }, sinistra, destra)));
-      chiudi = finestra({ contenuto, larghezza: 'larga', titolo: 'Passa al programma', fuoco: false });
+      chiudi = finestra({ contenuto, larghezza: 'larga', titolo: 'Fattura', fuoco: false });
     }
 
     async function pdfProspetto(f, modello) {
@@ -725,43 +648,70 @@
       if (ris && ris.ok) avviso('Salvato in ' + ris.percorso + ': completalo nel programma, non inviarlo così');
     }
 
-    /** La parcella pro-forma (era l'avviso di parcella): un PDF senza valore fiscale, per email al cliente (inviaAvviso) o solo il PDF. */
+    /**
+     * Invia la parcella pro-forma (era l'avviso di parcella; 08/12/2026, vendite.md §4.2: "dovrà aprire la stessa schermata
+     * della foto 2", e l'invio come quello dei rapportini): a sinistra il documento (FAT-01) com'è, a destra A, l'allegato,
+     * Oggetto e Messaggio; Annulla, Solo il PDF, Invia l'email (inviaAvviso). Non cambia lo stato: la segna mandata.
+     */
     async function avvisoParcella(f) {
       const p = await lavora('Preparo la parcella pro-forma', () => Rete.get('/server/pacchetto?id=' + f.id));
       if (!p) return;
       const c = W.cliente(f.idCliente) || {};
-      const a = h('input', { type: 'email', value: c.email || '', placeholder: 'email di ' + f.cliente });
-      const oggetto = h('input', { type: 'text', value: 'Parcella pro-forma · ' + (imp().RAGIONE_SOCIALE || '') });
+      const a = h('input', { type: 'email', value: c.email || '', placeholder: 'Scrivi l\'indirizzo', 'aria-label': 'Email di ' + f.cliente });
+      const oggetto = h('input', { type: 'text', value: 'Parcella pro-forma ' + f.riferimento + ' · ' + (imp().RAGIONE_SOCIALE || '') });
       const messaggio = h('textarea', { rows: 5 });
       messaggio.value = 'Buongiorno,\nin allegato la parcella pro-forma. La fattura arriva al pagamento.\n\nCordiali saluti\n' + (imp().TECNICO || imp().RAGIONE_SOCIALE || '');
-      const html = () => D.avvisoParcella(p.modello, { oggi: oggi(), logo: D.logoDi(S.ana.impostazioni), conNome: D.nomeAccantoAlLogo(S.ana.impostazioni), impostazioni: S.ana.impostazioni });
+      const html = D.avvisoParcella(p.modello, impDoc());
+      const nome = W.nomeFile('Parcella pro-forma ' + f.riferimento, f.cliente);
+      const netto = (p.modello || {}).nettoAPagare;
+      const doc = W.Modelli.foglioDoc(html, 'Parcella pro-forma ' + f.riferimento);
       let chiudi;
-      const zonaA = h('div', null, campo('A', a));
+      let aperto = false;
+      let errore = '';
       // Senza email in memoria si rilegge il cliente: un'email appena scritta (anche altrove) c'è già (06/11/2026).
       W.emailFresca(a, () => (W.cliente(f.idCliente) || {}).email || '');
+      a.addEventListener('input', () => { if (errore) { errore = ''; disegna(); a.focus(); } });
+      const scheda = h('div', { class: 'destinatari' });
+      function disegna() {
+        aggiungi(svuota(scheda), [h('div', { class: 'dest scelta', 'data-destinatario': f.cliente },
+          h('div', { class: 'dest-testa' }, iniziali(f.cliente, true), h('span', { class: 'testi' }, h('b', null, f.cliente), h('span', null, euro(netto !== undefined ? netto : (f.conti || {}).netto) + ' da pagare · non è una fattura'))),
+          campo('A', a, errore || null),
+          h('div', { class: 'allegato' }, icona('graffetta', 16, 2.2), h('span', null, 'Parcella pro-forma ' + f.riferimento), W.Modelli.sigla('FAT-01')),
+          aperto ? h('div', { class: 'fila', style: { display: 'flex', flexDirection: 'column', gap: '12px' } }, campo('Oggetto', oggetto), campo('Messaggio', messaggio))
+            : h('div', { class: 'oggetto-dest' }, h('span', { class: 'tenue' }, oggetto.value),
+              h('button', { type: 'button', class: 'btn collegamento', onclick: () => { aperto = true; disegna(); oggetto.focus(); } }, 'Cambia il messaggio')))]);
+      }
       const manda = async () => {
-        if (!a.value.trim()) { aggiungi(svuota(zonaA), [campo('A', a, 'Manca l\'indirizzo: scrivilo qui (lo puoi salvare in Clienti)')]); a.focus(); return; }
-        if (S.esempio) { chiudi(); avviso('Avviso inviato (esempio: non è partito niente)'); return; }
+        if (!a.value.trim()) { errore = 'Manca l\'indirizzo: scrivilo qui (lo puoi salvare in Clienti)'; disegna(); a.focus(); return; }
+        if (S.esempio) { chiudi(); avviso('Parcella pro-forma inviata (esempio: non è partito niente)'); return; }
         const ris = await lavora('Mando la parcella pro-forma', async () => {
-          const pdf = await Rete.post('/locale/pdf', { html: html(), nome: W.nomeFile('Parcella pro-forma ' + f.riferimento, f.cliente), apri: false, base64: true });
+          const pdf = await Rete.post('/locale/pdf', { html, nome, apri: false, base64: true });
           return Rete.post('/server/inviaAvviso', { id: f.id, a: a.value.trim(), oggetto: oggetto.value, messaggio: messaggio.value,
             allegati: pdf && pdf.base64 ? [{ nome: pdf.nome, mime: 'application/pdf', base64: pdf.base64 }] : [] });
         });
         if (!ris) return;
         chiudi();
-        avviso('Parcella pro-forma inviata a ' + a.value.trim());
+        avviso('Parcella pro-forma inviata a ' + a.value.trim() + ': quando è il momento, Fattura');
         W.disegnaPagina();
       };
-      chiudi = finestra({
-        titolo: 'Parcella pro-forma', testaExtra: W.Modelli.sigla('FAT-01'), corpo: [h('p', { class: 'sotto-titolo', style: { margin: 0 } }, f.cliente + ' · ' + euro((p.modello || {}).nettoAPagare) + ' da pagare · non è una fattura'), zonaA, campo('Oggetto', oggetto), campo('Messaggio', messaggio)],
-        pulsanti: ['spazio', h('button', { type: 'button', class: 'btn testo grande', onclick: () => chiudi() }, 'Annulla'),
-          h('button', { type: 'button', class: 'btn grande', onclick: async () => {
-            if (S.esempio) { avviso('Nella visita il PDF non si crea'); return; }
-            const r = await lavora('Preparo il PDF', () => Rete.post('/locale/pdf', { html: html(), nome: W.nomeFile('Parcella pro-forma ' + f.riferimento, f.cliente), apri: true }));
-            if (r) { chiudi(); avviso('PDF salvato in ' + r.percorso); }
-          } }, 'Solo il PDF'),
-          h('button', { type: 'button', class: 'btn giallo grande', onclick: manda }, 'Invia per email')],
-      });
+      disegna();
+      const contenuto = h('div', { class: 'riepilogo-f invio-f invio-pf' },
+        h('div', { class: 'anteprima' }, h('div', { class: 'mod-grande doc-invio' }, doc.el)),
+        h('div', { class: 'scelte' },
+          h('div', { class: 'titolo-r' },
+            h('div', null, h('span', { class: 'secondario' }, 'Invio parcella pro-forma · ' + f.riferimento), h('b', null, f.cliente)),
+            tondo('chiudi', 'Chiudi', () => chiudi(), 'piccolo')),
+          scheda,
+          h('div', { class: 'bottoni' },
+            h('button', { type: 'button', class: 'btn testo grande', onclick: () => chiudi() }, 'Annulla'),
+            h('button', { type: 'button', class: 'btn grande', 'data-azione': 'solo-pdf', onclick: async () => {
+              if (S.esempio) { avviso('Nella visita il PDF non si crea'); return; }
+              const r = await lavora('Preparo il PDF', () => Rete.post('/locale/pdf', { html, nome, apri: true }));
+              if (r) { chiudi(); avviso('PDF salvato in ' + r.percorso); }
+            } }, 'Solo il PDF'),
+            h('button', { type: 'button', class: 'btn grande giallo', 'data-azione': 'invia-email', onclick: manda }, 'Invia l\'email'))));
+      chiudi = finestra({ contenuto, larghezza: 'media', titolo: 'Invio parcella pro-forma', fuoco: false, allaChiusura: () => doc.togli() });
+      doc.scala();
     }
 
     async function scarta(f, dopo) {
@@ -781,210 +731,337 @@
         pulsanti: ['spazio', h('button', { type: 'button', class: 'btn testo grande', onclick: () => chiudi() }, 'Annulla'), h('button', { type: 'button', class: 'btn grande pericolo', onclick: vai }, 'Scarta')] });
     }
 
-    // ===================================================================== FATTURE
+    // ===================================================================== L'ANTEPRIMA (vendite.md §6)
 
-    async function leggiFatture() {
-      const anno = oggi().slice(0, 4);
-      await Promise.all([
-        Rete.get('/server/fatture').then(r => { M.fatture = r; }),
-        M.riepMese ? Promise.resolve() : Rete.get('/server/riepilogoFatturato?anno=' + anno + '&per=mese').then(r => { M.riepMese = r; }).catch(() => { M.riepMese = { righe: [] }; }),
-      ]);
+    // La finestra dell'anteprima aperta: si chiude prima di aprirne un'altra o quando la sua cosa cambia pagina.
+    let chiudiAnteprima = () => {};
+    const impDoc = () => ({ oggi: oggi(), logo: D.logoDi(S.ana.impostazioni), conNome: D.nomeAccantoAlLogo(S.ana.impostazioni), impostazioni: S.ana.impostazioni });
+    const nomeDoc = f => (f.tipo === 'nota' ? 'Nota di credito' : f.tipoDocumento === 'TD01' ? 'Fattura' : 'Parcella');
+    const btn = (testo, fn, extra) => h('button', Object.assign({ type: 'button', class: 'btn' }, extra || {}, { onclick: fn }), testo);
+    const cifra = n => C.num(n) > 0.004;
+
+    /**
+     * 08/12/2026 (Andrea: "se ci clicchi sopra per vedere l'anteprima [...] devi vedere le stesse cose che vedi nelle foto",
+     * "mettendo però solo i tasti di cui abbiamo le funzioni", "dev'essere un pop-up"): una bozza si vede come parcella
+     * pro-forma (FAT-01), le altre come fattura o parcella (FAT-02).
+     */
+    async function anteprima(id) {
+      const ris = await lavora('Apro il documento', () => Promise.all([Rete.get('/server/fattura?id=' + encodeURIComponent(id)), Rete.get('/server/pacchetto?id=' + encodeURIComponent(id))]));
+      if (!ris || !ris[0] || !ris[0].fattura) return;
+      chiudiAnteprima();
+      const f = ris[0].fattura;
+      if (f.stato === 'bozza') anteprimaProforma(f, ris[1] || {});
+      else anteprimaFattura(f, ris[1] || {});
     }
 
-    let bottoneImporta = null;
-
-    function paginaFatture(pagina) {
-      bottoneImporta = scrive() ? h('button', { type: 'button', class: 'btn' + (M.aperta ? '' : ' giallo'), onclick: () => importaXml() }, icona('importa', 18, 2.4), 'Importa XML') : null;
-      aggiungi(pagina, [testataFatt('Fatture', [scrive() ? h('button', { type: 'button', class: 'btn', onclick: nuovaFattura }, icona('piu', 18, 2.6), 'Nuova fattura') : null, bottoneImporta]),
-        fasciaRegole(), segmentiFatt('fatture')]);
-      conDati(pagina, leggiFatture, () => corpoFatture(pagina));
+    /** Il PDF di un documento: Scarica lo salva, Apri lo salva e lo apre. */
+    async function pdfDoc(html, nome, apri) {
+      if (S.esempio) { avviso('Nella visita il PDF non si crea'); return; }
+      const r = await lavora('Preparo il PDF', () => Rete.post('/locale/pdf', { html, nome, apri: !!apri }));
+      if (r) avviso('PDF salvato in ' + r.percorso);
     }
 
-    function filtraFatture(lista) {
-      const f = M.filtri;
-      const t = C.normalizza(f.testo || '');
-      return lista.filter(x => (f.tipo === 'nota' ? x.tipo === 'nota' : x.tipo !== 'nota'))
-        .filter(x => f.pill === 'emettere' ? (x.stato === 'bozza' || x.stato === 'pronta')
-          : f.pill === 'incassare' ? (x.stato === 'emessa' && C.num(x.residuo) > 0.004)
-            : f.pill === 'scadute' ? !!x.scaduta : true)
-        .filter(x => !t || C.normalizza([x.numero, x.riferimento, x.cliente, x.causale].join(' ')).indexOf(t) >= 0);
-    }
-
-    function corpoFatture(pagina) {
-      const tutte = (M.fatture && M.fatture.fatture) || [];
-      const fatt = tutte.filter(x => x.tipo === 'fattura');
-      const daEmettere = fatt.filter(x => x.stato === 'bozza' || x.stato === 'pronta');
-      const somma = (l, k) => l.reduce((a, x) => Math.round((a + C.num(typeof k === 'function' ? k(x) : x[k])) * 100) / 100, 0);
-      const daIncassare = fatt.filter(x => x.stato === 'emessa');
-      const scadute = fatt.filter(x => x.scaduta);
-      const mese = oggi().slice(0, 7);
-      const rigaMese = ((M.riepMese && M.riepMese.righe) || []).find(r => r.chiave === mese);
-      const box = (che, quanto, nota, pill, rosso) => h('button', { type: 'button', class: 'riquadro cliccabile' + (rosso ? ' negativo' : '') + (M.filtri.pill === pill ? ' attivo' : ''), onclick: () => { M.filtri.pill = M.filtri.pill === pill ? 'tutte' : pill; M.filtri.tipo = 'fattura'; W.disegnaPagina(); } },
-        h('span', { class: 'che' }, che), h('span', { class: 'quanto' }, quanto), nota ? h('span', { class: 'nota' }, nota) : null);
-      aggiungi(pagina, [h('div', { class: 'quattro-riquadri' },
-        box('Da emettere', String(daEmettere.length), euro(somma(daEmettere, x => x.conti && x.conti.netto)) + ' di netto', 'emettere'),
-        box('Da incassare', euro(somma(daIncassare, 'residuo')), daIncassare.filter(x => C.num(x.residuo) > 0.004).length + ' fatture emesse', 'incassare'),
-        box('Scadute', euro(somma(scadute, 'residuo')), scadute.length === 1 ? '1 fattura' : scadute.length + ' fatture', 'scadute', scadute.length > 0),
-        W.riquadro('Incassato a ' + W.meseMinuscolo(mese), euro(rigaMese ? rigaMese.incassato : 0), 'movimenti abbinati alle fatture'))]);
-
-      const area = h('div', { class: 'sezione' });
-      const ricerca = cerca(M.filtri.testo, 'Numero, cliente, causale', v => { M.filtri.testo = v; elenco(area); });
-      aggiungi(pagina, [h('div', { class: 'filtri' },
-        segmenti([['fattura', 'Fatture'], ['nota', 'Note di credito']], M.filtri.tipo, x => { M.filtri.tipo = x; W.disegnaPagina(); }),
-        ricerca,
-        h('div', { class: 'pillole' }, [['tutte', 'Tutte'], ['emettere', 'Da emettere'], ['incassare', 'Da incassare'], ['scadute', 'Scadute']].map(p =>
-          h('button', { type: 'button', class: 'pillola' + (M.filtri.pill === p[0] ? ' scelta' : ''), 'aria-pressed': M.filtri.pill === p[0] ? 'true' : 'false', onclick: () => { M.filtri.pill = p[0]; W.disegnaPagina(); } }, p[1]))),
-        h('span', { class: 'spazio' }),
-        h('button', { type: 'button', class: 'btn collegamento', onclick: esportaFatture }, 'Esporta per Excel')),
-      area]);
-      elenco(area);
-      if (M.aperta) apriPannello(M.aperta);
-    }
-
-    function esportaFatture() {
-      const f = M.filtri;
-      const filtri = { tipo: f.tipo };
-      if (f.pill === 'emettere') filtri.stato = 'da_emettere';
-      if (f.pill === 'incassare') filtri.pagamento = 'aperta';
-      if (f.pill === 'scadute') filtri.scadute = true;
-      if (f.testo) filtri.testo = f.testo;
-      W.esporta('fatture', filtri);
-    }
-
-    // Le colonne stanno in stile.css (.tab-fatture): nella tabella stretta (1024) la data va sotto il numero e la causale
-    // sotto il cliente (07/11/2026: prima a 1024 cliente e causale restavano larghi pochi pixel).
-
-    function elenco(area) {
-      svuota(area);
-      const lista = filtraFatture((M.fatture && M.fatture.fatture) || []);
-      if (!lista.length) { aggiungi(area, [h('p', { class: 'vuoto' }, M.filtri.tipo === 'nota' ? 'Nessuna nota di credito.' : 'Nessuna fattura con questi filtri.')]); return; }
-      const tab = h('div', { class: 'tab tab-fatture' }, h('div', { class: 'r testa' },
-        h('span', null, 'Stato'), h('span', null, 'Numero'), h('span', { class: 'c-data' }, 'Data'), h('span', null, 'Cliente'), h('span', { class: 'c-causale' }, 'Causale'),
-        h('span', { class: 'n' }, M.filtri.tipo === 'nota' ? 'Totale' : 'Netto'), h('span', null, 'Scade'), h('span', { class: 'n' }, 'Residuo')));
-      lista.forEach(x => {
-        const k = x.conti || {};
-        const scadenza = x.scadenze && x.scadenze[0] ? x.scadenze[0].data : '';
-        const bozza = x.stato === 'bozza' || x.stato === 'pronta' || x.stato === 'scartata';
-        aggiungi(tab, [h('div', { class: 'r cliccabile' + (String(M.aperta) === String(x.id) ? ' scelta' : ''), role: 'button', tabindex: '0', 'data-id': String(x.id),
-          onclick: () => (x.stato === 'bozza' ? W.vai('#fatturazione/bozza/' + x.id) : apriPannello(x.id)),
-          onkeydown: e => { if (e.key === 'Enter') (x.stato === 'bozza' ? W.vai('#fatturazione/bozza/' + x.id) : apriPannello(x.id)); } },
-        h('span', null, pillStato(x.statoVisto)),
-        h('span', { class: 'cella-due' }, bozza ? h('span', { class: 'tenue forte' }, x.riferimento) : h('span', { class: 'forte' }, x.numero || x.etichetta),
-          h('span', { class: 'solo-stretto' }, giornoBreve(x.data))),
-        h('span', { class: 'c-data' }, giornoBreve(x.data)),
-        h('span', { class: 'cella-due' }, h('span', { class: 'taglia' }, x.cliente), x.causale ? h('span', { class: 'solo-stretto' }, x.causale) : null),
-        h('span', { class: 'taglia t2 c-causale' }, x.causale),
-        h('span', { class: 'n' }, euro(x.tipo === 'nota' ? k.totale : k.netto)),
-        h('span', { class: x.scaduta ? 'rosso-testo' : '' }, x.tipo === 'nota' ? '—' : giornoBreve(scadenza)),
-        h('span', { class: 'n forte' + (x.scaduta ? ' rosso-testo' : '') }, x.tipo === 'nota' ? '—' : euro(x.residuo)))]);
+    /** La parcella pro-forma: chi e quanto; Anagrafica, Invia, PDF; in basso Elimina, Modifica, Fattura; giallo Invia, poi Fattura. */
+    function anteprimaProforma(f, p) {
+      const nota = f.tipo === 'nota';
+      const mandata = !!f.avvisoInviatoIl;
+      const modello = p.modello || {};
+      const html = nota ? D.parcella(modello, impDoc()) : D.avvisoParcella(modello, impDoc());
+      const nome = W.nomeFile((nota ? 'Nota di credito ' : 'Parcella pro-forma ') + f.riferimento, f.cliente);
+      let chiudi;
+      const modifica = () => { chiudi(); W.vai('#invoice/proforma/' + encodeURIComponent(f.id)); };
+      const fattura = giallo => scrive() ? btn(nota ? 'Passa a FlexTax' : 'Fattura', () => { chiudi(); apriPassaggio(f, { dopo: dopoFattura }); },
+        { class: 'btn grande' + (giallo ? ' giallo' : ''), 'data-azione': 'fattura' }) : null;
+      const invia = giallo => scrive() && !nota ? btn(giallo ? 'Invia' : 'E-mail con PDF', () => { chiudi(); avvisoParcella(f); },
+        { class: 'btn' + (giallo ? ' grande giallo' : ''), 'data-azione': giallo ? 'invia-proforma' : 'email-pdf' }) : null;
+      chiudi = W.Modelli.anteprima({
+        titolo: (nota ? 'Nota di credito ' : 'Parcella pro-forma ') + f.riferimento + (f.data ? ' del ' + C.data(f.data) : ''), codice: nota ? 'FAT-02' : 'FAT-01', html,
+        righe: [['Cliente', f.cliente], ['Da pagare', euro(modello.nettoAPagare !== undefined ? modello.nettoAPagare : (f.conti || {}).netto)], ['Causale', f.causale],
+          nota ? null : ['Inviata', mandata ? 'il ' + C.data(String(f.avvisoInviatoIl).slice(0, 10)) : 'non ancora']],
+        gruppi: [
+          { titolo: 'Anagrafica', pulsanti: [puo('clienti') ? btn('Apri il cliente', () => { chiudi(); W.vai('#clienti/' + encodeURIComponent(f.idCliente)); }) : null] },
+          { titolo: 'Invia', pulsanti: [invia(false)] },
+          { titolo: 'PDF', pulsanti: [btn('Scarica', () => pdfDoc(html, nome, false)), btn('Apri', () => pdfDoc(html, nome, true))] },
+        ],
+        basso: [scrive() ? btn('Elimina', () => { chiudi(); scarta(f, ricarica); }, { class: 'btn grande pericolo', 'data-azione': 'elimina' }) : null,
+          scrive() ? btn('Modifica', modifica, { class: 'btn grande', 'data-azione': 'modifica' }) : null,
+          mandata || nota ? null : fattura(false)],
+        giallo: mandata || nota ? fattura(true) : invia(true),
       });
-      aggiungi(area, [tab]);
+      chiudiAnteprima = chiudi;
     }
 
-    function apriDaElenco(id) { M.aperta = id; W.vai('#fatturazione/fatture'); }
-
-    // ----------------------------------------------------------------------- il pannello della fattura
-
-    function chiudiPannello() {
-      M.aperta = null;
-      const p = document.querySelector('.pannello.pannello-fattura');
-      if (p) { p.classList.add('via'); setTimeout(() => p.remove(), 200); }
-      document.querySelectorAll('.tab .r.scelta[data-id]').forEach(x => x.classList.remove('scelta'));
-      if (bottoneImporta) bottoneImporta.classList.add('giallo');
+    /** Fatturata: la parcella è in Vendite, da incassare, con la sua anteprima aperta. */
+    function dopoFattura(x) {
+      daRileggere();
+      W.vaiA({ pagina: 'fattura', id: x.id });
     }
 
-    async function apriPannello(id) {
-      M.aperta = id;
-      document.querySelectorAll('.tab .r[data-id]').forEach(x => x.classList.toggle('scelta', x.dataset.id === String(id)));
-      if (bottoneImporta) bottoneImporta.classList.remove('giallo');
-      let f = null;
-      try { f = (await Rete.get('/server/fattura?id=' + encodeURIComponent(id))).fattura; } catch (e) { if (e.accesso !== false) avviso(e.message, true); chiudiPannello(); return; }
-      if (String(M.aperta) !== String(id)) return;
-      if (f.stato === 'bozza') { W.vai('#fatturazione/bozza/' + f.id); return; }
-      disegnaPannello(f);
-    }
-
-    function passiFattura(f) {
-      const nomi = ['Bozza', 'Pronta', 'Emessa', 'Pagata'];
-      const i = f.stato === 'pronta' ? 1 : f.stato === 'emessa' ? (f.pagamento === 'pagata' ? 3 : 2) : f.stato === 'annullata' ? 2 : 0;
-      return h('div', { class: 'passi', 'aria-label': 'A che punto è' }, nomi.map((n, k) => h('span', { class: (k <= i ? 'fatto' : '') + (k === i ? ' ora' : '') }, h('i'), h('em', null, n))));
-    }
-
-    function disegnaPannello(f) {
-      const vecchio = document.querySelector('.pannello.pannello-fattura');
+    /**
+     * Una fattura o parcella fatturata (in attesa dell'XML di FlexTax, o emessa): Incassi, Anagrafica, Invia, PDF, XML; in
+     * basso Nota di credito, Torna in bozza e Scarta, Segna emessa senza XML; giallo Importa l'XML emesso o Segna un incasso.
+     */
+    function anteprimaFattura(f, p) {
       const nota = f.tipo === 'nota';
       const k = f.conti || {};
+      const pronta = f.stato === 'pronta';
+      const emessa = f.stato === 'emessa';
       const scad = f.scadenze && f.scadenze[0] ? f.scadenze[0].data : '';
-      const titolo = nota ? 'Nota di credito ' + (f.numero || f.riferimento) : f.stato === 'emessa' || f.stato === 'annullata' ? 'Fattura ' + f.numero : f.etichetta;
-      const avvisi = (f.avvisi || []).map(a => h('div', { class: a.tipo === 'scarto' ? 'banda' : 'banda giallina' }, icona('avviso', 20), h('span', { class: 'spazio' }, a.testo)));
-      if (f.scaduta) avvisi.unshift(h('div', { class: 'banda' }, icona('avviso', 20), h('span', { class: 'spazio' }, 'Scaduta da ' + f.giorniScaduta + (f.giorniScaduta === 1 ? ' giorno' : ' giorni') + ': restano ' + euro(f.residuo))));
-      // Correzione del 22/10 (architettura.md): soldi già incassati da restituire o compensare dopo una nota di credito.
-      if (C.num(f.daRestituire) > 0.004) avvisi.unshift(h('div', { class: 'banda da-restituire', role: 'alert' }, icona('avviso', 20), h('span', { class: 'spazio' }, euro(f.daRestituire) + ' da restituire o compensare')));
-      const incassi = !nota ? h('div', { class: 'sezione' }, h('span', { class: 'etichetta' }, 'Incassi'),
-        h('div', { class: 'scheda righe' },
-          (f.incassi || []).length ? f.incassi.map(x => riga({
-            sinistra: quadrato('entrata', 'ico-blu'), titolo: euro(x.importo), sotto: C.data(x.data) + (x.conto ? ' · ' + x.conto : ''),
-            destra: pillStato(x.verificato ? 'Verificato in banca' : 'Registrato'),
-          })) : h('div', { class: 'riga' }, h('span', { class: 'corpo' }, h('span', { class: 't2' }, 'Nessun incasso.'))),
-          f.stato !== 'annullata' ? h('div', { class: 'riga' }, h('span', { class: 'corpo' }, h('span', { class: 't1' }, 'Restano')), h('span', { class: 'quanto' }, euro(f.residuo))) : null)) : null;
-      const righe = h('div', { class: 'sezione' }, h('span', { class: 'etichetta' }, 'Righe'),
-        h('div', { class: 'scheda righe' }, (f.righe || []).map(r => h('div', { class: 'riga' }, h('span', { class: 'corpo' }, h('span', { class: 't1 piccolo-15' }, r.codice ? h('span', { class: 'codice' }, r.codice) : null, r.codice ? ' ' : null, r.descrizione),
-          r.tipo === 'anticipazione' || r.tipo === 'bollo' ? h('span', { class: 't2' }, 'senza IVA') : null), h('span', { class: 'quanto' }, euro(r.importo))))));
-      const sdi = h('div', { class: 'scheda righe' },
-        h('div', { class: 'riga' }, h('span', { class: 'corpo' }, h('span', { class: 't1' }, 'Invio allo SDI'), h('span', { class: 't2' }, f.esitoSdi ? { consegnata: 'Consegnata', non_consegnata: 'Non consegnata: è nell\'area riservata del cliente', scartata: 'Scartata dallo SDI' }[f.esitoSdi] + (f.esitoIl ? ' il ' + C.data(f.esitoIl) : '') : 'Lo fa il tuo programma')), nonCollegato()),
-        f.file ? h('button', { type: 'button', class: 'riga', onclick: () => W.apriFile({ id: f.file.id, nome: f.file.nome }) }, quadrato('file'), h('span', { class: 'corpo' }, h('span', { class: 't1' }, 'XML emesso'), h('span', { class: 't2' }, f.file.nome))) : null,
-        f.fatturaCollegata ? h('button', { type: 'button', class: 'riga', onclick: () => apriPannello(f.fatturaCollegata.id) }, quadrato('fatturazione'), h('span', { class: 'corpo' }, h('span', { class: 't1' }, 'Corregge la fattura ' + f.fatturaCollegata.numero), h('span', { class: 't2' }, 'del ' + C.data(f.fatturaCollegata.data)))) : null,
-        (f.note || []).map(n => h('button', { type: 'button', class: 'riga', onclick: () => apriPannello(n.id) }, quadrato('fatturazione'), h('span', { class: 'corpo' }, h('span', { class: 't1' }, 'Nota di credito ' + (n.numero || '')), h('span', { class: 't2' }, euro(n.totale) + ' · ' + (n.stato === 'emessa' ? 'emessa' : n.stato))))));
+      const html = D.parcella(p.modello || {}, impDoc());
+      const numero = f.numero || f.riferimento;
+      const nome = W.nomeFile(nomeDoc(f) + ' ' + String(numero).replace(/\//g, '-'), f.cliente);
+      const residuo = !nota && f.stato !== 'annullata' && cifra(f.residuo);
+      let chiudi;
+      const avvisi = (f.avvisi || []).map(a => a.testo);
+      if (f.scaduta) avvisi.unshift('Scaduta da ' + f.giorniScaduta + (f.giorniScaduta === 1 ? ' giorno' : ' giorni') + ': restano ' + euro(f.residuo));
+      if (cifra(f.daRestituire)) avvisi.unshift(euro(f.daRestituire) + ' da restituire o compensare');
+      const portale = W.Portale && W.Portale.puoPubblicare('fattura') && (emessa || f.stato === 'annullata');
+      const incasso = scriveBanche() && residuo && (emessa || pronta) ? giallo => btn('Segna un incasso', () => { chiudi(); W.Banche.segnaIncasso(f, ricarica); },
+        { class: 'btn' + (giallo ? ' grande giallo' : ''), 'data-azione': 'segna-incasso' }) : null;
+      const importa = scrive() && pronta ? btn('Importa l\'XML emesso', () => { chiudi(); importaXml(); }, { class: 'btn grande giallo', 'data-azione': 'importa-xml' }) : null;
+      chiudi = W.Modelli.anteprima({
+        titolo: nomeDoc(f) + (f.numero ? ' n. ' + f.numero : ' ' + f.riferimento) + (f.data ? ' del ' + C.data(f.data) : ''), codice: 'FAT-02', html,
+        avvisi,
+        righe: [['Cliente', f.cliente], [nota ? 'Totale' : 'Da incassare', euro(nota ? k.totale : k.netto)],
+          pronta ? ['Numero', 'Lo dà FlexTax: arriva con l\'XML'] : null,
+          nota ? null : ['Incassi', (f.incassi || []).length ? f.incassi.map(x => euro(x.importo) + ' il ' + C.data(x.data)).join(', ') + (residuo ? ' · restano ' + euro(f.residuo) : '') : 'nessuno'],
+          nota ? null : ['Scadenza', scad ? C.data(scad) : ''], ['Causale', f.causale],
+          f.esitoSdi ? ['SdI', { consegnata: 'Consegnata', non_consegnata: 'Non consegnata: è nell\'area riservata del cliente', scartata: 'Scartata dallo SDI' }[f.esitoSdi] + (f.esitoIl ? ' il ' + C.data(f.esitoIl) : '')] : null],
+        gruppi: [
+          { titolo: 'Incassi', pulsanti: [importa && incasso ? incasso(false) : null] },
+          { titolo: 'Anagrafica', pulsanti: [puo('clienti') ? btn('Apri il cliente', () => { chiudi(); W.vai('#clienti/' + encodeURIComponent(f.idCliente)); }) : null] },
+          { titolo: 'Invia', pulsanti: [
+            scrive() && (emessa || f.stato === 'annullata') ? btn(f.copia ? 'Cambia la copia PDF per il cliente' : 'Copia PDF per il cliente', () => allegaCopia(f)) : null,
+            f.copia && f.copia.id ? btn('Apri la copia PDF', () => W.apriFile({ id: f.copia.id, nome: f.copia.nome })) : null,
+            pagamenti7() && f.scaduta && !nota && emessa && !f.sollecitiNo && W.Comunicazioni ? btn('Promemoria di pagamento', () => { chiudi(); W.Comunicazioni.scrivi({ modello: 'promemoria_pagamento', canale: 'whatsapp', idCliente: f.idCliente, idReferente: referentePagamenti(f.idCliente), idFattura: f.id }); }) : null,
+            pagamenti7() && emessa && !nota && residuo ? (f.sollecitiNo ? btn('Torna a proporre i promemoria', () => nonSollecitare(f, '')) : btn('Non mandare promemoria', () => chiediNonSollecitare(f))) : null,
+            portale && !(f.portale && f.portale.pubblicato) ? btn('Pubblica nel portale', async () => { const r = await W.Portale.pubblica('fattura', f.id, { idCliente: f.idCliente, nomeCliente: f.cliente, titolo: nomeDoc(f) + ' ' + numero }); if (r) riapri(f); }) : null,
+            portale && f.portale && f.portale.pubblicato ? btn('Togli dal portale', () => W.Portale.togli(f.portale.pubblicazione || { tipo: 'fattura', rif: f.id, idCliente: f.idCliente }, () => riapri(f))) : null] },
+          { titolo: 'PDF', pulsanti: [btn('Scarica', () => pdfDoc(html, nome, false), { 'data-azione': 'pdf-scarica' }), btn('Apri', () => pdfDoc(html, nome, true)),
+            btn('Prospetto per FlexTax', async () => { const x = await lavora('Preparo il prospetto', () => Rete.get('/server/pacchetto?id=' + f.id)); if (x) pdfProspetto(f, x.modello); })] },
+          { titolo: 'XML', pulsanti: [f.file ? btn('Scarica l\'XML', () => W.apriFile({ id: f.file.id, nome: f.file.nome })) : null,
+            pronta ? btn('Il prospetto e l\'XML da completare', () => apriPassaggio(f, { soloVedere: true })) : null] },
+        ],
+        basso: [scrive() && emessa && !nota ? btn('Nota di credito', () => { chiudi(); notaCredito(f); }, { class: 'btn grande' }) : null,
+          scrive() && pronta ? btn('Torna in bozza', () => { chiudi(); tornaInBozza(f); }, { class: 'btn grande' }) : null,
+          scrive() && pronta ? btn('Segna emessa senza XML', () => { chiudi(); segnaEmessa(f); }, { class: 'btn grande' }) : null,
+          scrive() && pronta ? btn('Scarta', () => { chiudi(); scarta(f, ricarica); }, { class: 'btn grande pericolo' }) : null],
+        giallo: importa || (incasso ? incasso(true) : null),
+      });
+      chiudiAnteprima = chiudi;
+    }
 
-      // UN giallo secondo lo stato (§13.2): pronta → Importa l'XML emesso; emessa da incassare → Segna un incasso.
-      let principale = null;
-      if (scrive() && f.stato === 'pronta') principale = h('button', { type: 'button', class: 'btn grande giallo', onclick: () => importaXml() }, icona('importa', 18, 2.4), 'Importa l\'XML emesso');
-      else if (scriveBanche() && !nota && f.stato === 'emessa' && C.num(f.residuo) > 0.004) principale = h('button', { type: 'button', class: 'btn grande giallo', onclick: () => W.Banche.segnaIncasso(f, ricarica) }, 'Segna un incasso');
-      const voci = [
-        { testo: 'Prospetto (PDF)', modello: 'FAT-03', fn: async () => { const p = await lavora('Preparo il prospetto', () => Rete.get('/server/pacchetto?id=' + f.id)); if (p) pdfProspetto(f, p.modello); } },
-        f.stato === 'pronta' ? { testo: 'Rivedi il prospetto e l\'XML da completare', fn: () => apriPassaggio(f, { soloVedere: true }) } : null,
-        f.file ? { testo: 'XML emesso', fn: () => W.apriFile({ id: f.file.id, nome: f.file.nome }) } : null,
-        scriveBanche() && f.stato === 'pronta' && !nota && C.num(f.residuo) > 0.004 ? { testo: 'Segna un incasso (ha già pagato)', fn: () => W.Banche.segnaIncasso(f, ricarica) } : null,
-        scrive() && f.stato === 'pronta' ? { testo: 'Torna in bozza', fn: () => tornaInBozza(f) } : null,
-        scrive() && f.stato === 'pronta' ? { testo: 'Segna emessa senza XML', fn: () => segnaEmessa(f) } : null,
-        scrive() && f.stato === 'emessa' && !nota ? { testo: 'Prepara una nota di credito', fn: () => notaCredito(f) } : null,
-        // Fase 7 (§8.2, §3.15, §12.6): la copia di cortesia, il portale, i promemoria di pagamento.
-        scrive() && (f.stato === 'emessa' || f.stato === 'annullata') ? { testo: f.copia ? 'Cambia la copia PDF' : 'Allega la copia PDF', fn: () => allegaCopia(f) } : null,
-        f.copia && f.copia.id ? { testo: 'Copia PDF', fn: () => W.apriFile({ id: f.copia.id, nome: f.copia.nome }) } : null,
-        W.Portale && W.Portale.puoPubblicare('fattura') && (f.stato === 'emessa' || f.stato === 'annullata') && !(f.portale && f.portale.pubblicato) ? { testo: 'Pubblica nel portale', fn: async () => { const r = await W.Portale.pubblica('fattura', f.id, { idCliente: f.idCliente, nomeCliente: f.cliente, titolo: titolo }); if (r) ricaricaPannello(f); } } : null,
-        W.Portale && W.Portale.puoPubblicare('fattura') && f.portale && f.portale.pubblicato ? { testo: 'Togli dal portale', fn: () => W.Portale.togli(f.portale.pubblicazione || { tipo: 'fattura', rif: f.id, idCliente: f.idCliente }, () => ricaricaPannello(f)) } : null,
-        pagamenti7() && f.stato === 'emessa' && !nota && C.num(f.residuo) > 0.004 ? (f.sollecitiNo ? { testo: 'Torna a proporre i promemoria', fn: () => nonSollecitare(f, '') } : { testo: 'Non mandare promemoria', fn: () => chiediNonSollecitare(f) }) : null,
-        scrive() && f.stato === 'pronta' ? '-' : null,
-        scrive() && f.stato === 'pronta' ? { testo: 'Scarta', pericolo: true, fn: () => scarta(f, () => { chiudiPannello(); W.disegnaPagina(); }) } : null,
-      ].filter(Boolean);
-      if (voci[voci.length - 1] === '-') voci.pop();
-      const altro = h('button', { type: 'button', class: 'tondo', 'aria-label': 'Altre azioni', title: 'Altre azioni' }, icona('altro', 20));
-      altro.addEventListener('click', () => apriMenu(altro, voci));
-      // 13/11/2026: il documento per il cliente è un pulsante in vista, non una voce del menu ⋯. Passata al programma:
-      // la parcella pro-forma; emessa: la parcella (o fattura, o nota di credito) col numero. Tutte con la veste del modello.
-      const nomeDocumento = nota ? 'Nota di credito' : f.tipoDocumento === 'TD01' ? 'Fattura' : 'Parcella';
-      const documento = f.stato === 'emessa' || f.stato === 'annullata'
-        ? h('button', { type: 'button', class: 'btn grande largo', 'data-azione': 'pdf-documento', onclick: () => pdfParcella(f) }, icona('file', 18, 2.2), nomeDocumento + ' in PDF', W.Modelli.nota('FAT-02'))
-        : scrive() && f.stato === 'pronta' && !nota
-          ? h('button', { type: 'button', class: 'btn grande largo', 'data-azione': 'pro-forma', onclick: () => avvisoParcella(f) }, icona('file', 18, 2.2), 'Parcella pro-forma', W.Modelli.nota('FAT-01')) : null;
-      const corpo = h('div', { class: 'corpo' },
-        h('div', { class: 'alto' }, h('span', { class: 'dove spazio' }, nota ? 'Nota di credito' : 'Fattura'), altro, tondo('chiudi', 'Chiudi', chiudiPannello, 'piccolo')),
-        h('div', { class: 'pillole-testa' }, pillStato(f.statoVisto), f.portale && W.Portale ? W.Portale.pillola(f.portale) : null, f.sollecitiNo ? h('span', { class: 'pill p-grigio', title: f.sollecitiNo }, 'Niente promemoria') : null),
-        h('div', { class: 'titolo-pannello' }, titolo),
-        h('div', { class: 'sotto-titolo' }, [f.cliente, f.data ? (f.stato === 'emessa' || f.stato === 'annullata' ? 'del ' : 'data proposta ') + C.data(f.data) : '', !nota && scad ? 'scade il ' + C.data(scad) : ''].filter(Boolean).join(' · ')),
-        f.stato === 'pronta' && f.prontaIl ? h('div', { class: 'tenue' }, 'Passata al programma il ' + C.data(String(f.prontaIl).slice(0, 10))) : null,
-        avvisi, nota ? null : passiFattura(f),
-        h('div', { class: 'scheda' }, schedaConti(k, f)),
-        documento,
-        incassi, righe, sdi);
-      // Fase 7 (§12.6): scaduta, il bordo "Prepara un promemoria di pagamento" (con fatturazione 2 e costi; mai dopo "Non mandare promemoria").
-      const promemoria = pagamenti7() && f.scaduta && !nota && f.stato === 'emessa' && !f.sollecitiNo && W.Comunicazioni
-        ? h('button', { type: 'button', class: 'btn', onclick: () => W.Comunicazioni.scrivi({ modello: 'promemoria_pagamento', canale: 'whatsapp', idCliente: f.idCliente, idReferente: referentePagamenti(f.idCliente), idFattura: f.id }) }, 'Prepara un promemoria di pagamento') : null;
-      // Il bordo sta sotto la riga "Scaduta da …" (nel piede del pannello stretto non ci sta accanto al giallo).
-      if (promemoria) { const i = corpo.querySelector('.banda'); if (i) i.after(h('div', null, promemoria)); else corpo.insertBefore(h('div', null, promemoria), corpo.children[3] || null); }
-      const piede = principale ? h('div', { class: 'piede' }, principale) : null;
-      const p = h('aside', { class: 'pannello pannello-fattura', 'aria-label': titolo }, corpo, piede);
-      if (vecchio) { p.style.animation = 'none'; vecchio.replaceWith(p); } else aggiungi(B.$('#sovrapposti'), [p]);
+    /** Dopo una modifica dalla finestra (copia, portale, promemoria): l'anteprima si riapre coi dati nuovi. */
+    function riapri(f) {
+      chiudiAnteprima();
+      anteprima(f.id);
+    }
+
+    // ===================================================================== NUOVA PARCELLA PRO-FORMA (vendite.md §4.3)
+
+    const RL = radice.WisperRegoleLavori;
+    const TIPO_ALTRO = { scadenza: v => quandoDi(v) || 'Scadenza di pagamento', spesa: v => (v.anticipazione ? 'Spesa anticipata' : 'Spesa'), ore: () => 'Ore registrate', ticket: v => 'Intervento ' + v.id };
+
+    /**
+     * Le cose da fatturare per la finestra: i rapportini (un rapportino = i suoi lavori dello stesso cliente) e le altre
+     * voci (spese, scadenze delle commesse a corpo, ticket, anche quelle di Più avanti). Le spese di un rapportino o di un
+     * ticket non sono a parte: vanno con lui.
+     */
+    function daFatturarePerFinestra() {
+      const rap = new Map();
+      const altre = [];
+      const lavori = new Map(W.attivi().map(r => [String(r.id), r]));
+      const metti = (v, idCliente, cliente) => {
+        if (v.tipo === 'rapportino') {
+          const l = lavori.get(String(v.id)) || {};
+          const numero = (l && RL.giornataDi(l)) || String(v.id);
+          const chiave = numero + '|' + idCliente;
+          if (!rap.has(chiave)) rap.set(chiave, { chiave, numero, idCliente, cliente, data: v.data, voci: [], importo: 0, commesse: new Set(), progetti: new Set(), testi: [] });
+          const x = rap.get(chiave);
+          x.voci.push({ tipo: 'rapportino', id: v.id });
+          x.importo = Math.round((x.importo + C.num(v.totaleConSpese !== undefined ? v.totaleConSpese : v.importo)) * 100) / 100;
+          if (v.idCommessa) x.commesse.add(v.idCommessa);
+          const pr = l.progetto || '';
+          if (pr) x.progetti.add(pr);
+          x.testi.push([v.titolo, v.dettaglio, l.descrizione].filter(Boolean).join(' '));
+          return;
+        }
+        if (v.tipo === 'spesa' && (v.idRapportino || v.idTicket)) return;
+        altre.push(Object.assign({ idCliente, cliente }, v, { chiave: v.tipo + ':' + v.id }));
+      };
+      ((M.df && M.df.gruppi) || []).forEach(g => (g.voci || []).forEach(v => metti(v, g.idCliente, g.cliente)));
+      ((M.df && M.df.piuAvanti) || []).forEach(v => metti(v, v.idCliente, v.cliente));
+      const lista = Array.from(rap.values()).sort((a, b) => String(b.data).localeCompare(String(a.data)) || a.numero.localeCompare(b.numero));
+      return { rapportini: lista, altre };
+    }
+
+    /** "Nuova parcella pro-forma": la finestra grande coi rapportini da fatturare, i filtri e le altre cose da fatturare. */
+    async function nuovaProforma() {
+      const letti = await lavora('Cerco quello che c\'è da fatturare', () => leggiDaFatturare(null).then(() => true));
+      if (!letti) return;
+      const { rapportini, altre } = daFatturarePerFinestra();
+      const f = { testo: '', cliente: '', mese: '', commessa: '', progetto: '' };
+      const scelti = new Set();
+      const sceltiAltri = new Set();
+      let chiudi;
+      const opzioni = (lista, vuota) => [['', vuota]].concat(lista);
+      const clienti = Array.from(new Map(rapportini.concat(altre).map(x => [x.idCliente, x.cliente])).entries()).sort((a, b) => String(a[1]).localeCompare(String(b[1]), 'it'));
+      const mesi = Array.from(new Set(rapportini.map(x => String(x.data).slice(0, 7)))).sort().reverse().map(m => [m, W.meseMinuscolo(m).replace(/^./, c => c.toUpperCase())]);
+      const commesse = Array.from(new Set([].concat(...rapportini.map(x => Array.from(x.commesse))))).sort().map(c => [c, c]);
+      const progetti = Array.from(new Set([].concat(...rapportini.map(x => Array.from(x.progetti))))).sort().map(c => [c, c]);
+      const zonaFiltri = h('div', { class: 'filtri filtri-pf' });
+      const zonaRap = h('div', { class: 'elenco-pf', 'data-zona': 'rapportini' });
+      const zonaConta = h('div', { class: 'conta-pf' });
+      const zonaAltre = h('div', { class: 'altre-pf', 'data-zona': 'altre' });
+      const zonaPiede = h('div', { class: 'piede-pf' });
+      const passa = x => (!f.cliente || x.idCliente === f.cliente) && (!f.mese || String(x.data).slice(0, 7) === f.mese) && (!f.commessa || x.commesse.has(f.commessa))
+        && (!f.progetto || x.progetti.has(f.progetto)) && (!f.testo || C.normalizza([x.numero, x.cliente, Array.from(x.commesse).join(' '), Array.from(x.progetti).join(' '), x.testi.join(' ')].join(' ')).indexOf(C.normalizza(f.testo)) >= 0);
+      const inVista = () => rapportini.filter(passa);
+      const clientiScelti = () => { const s = new Set(rapportini.filter(x => scelti.has(x.chiave)).map(x => x.idCliente)); if (f.cliente) s.add(f.cliente); return s; };
+      const vociScelte = () => {
+        const per = new Map();
+        const metti = (idCliente, voce) => { if (!per.has(idCliente)) per.set(idCliente, []); per.get(idCliente).push(voce); };
+        rapportini.filter(x => scelti.has(x.chiave)).forEach(x => x.voci.forEach(v => metti(x.idCliente, v)));
+        altre.filter(x => sceltiAltri.has(x.chiave)).forEach(x => metti(x.idCliente, { tipo: x.tipo, id: x.id }));
+        return per;
+      };
+      const totale = () => Math.round((rapportini.filter(x => scelti.has(x.chiave)).reduce((a, x) => a + x.importo, 0) + altre.filter(x => sceltiAltri.has(x.chiave)).reduce((a, x) => a + C.num(x.importo), 0)) * 100) / 100;
+      const filtro = (k, lista, vuota, nomeAria) => selezione(opzioni(lista, vuota), f[k], v => { f[k] = v; disegnaRap(); disegnaAltre(); disegnaPiede(); }, { 'aria-label': nomeAria, 'data-filtro': k });
+
+      function disegnaFiltri() {
+        aggiungi(svuota(zonaFiltri), [
+          cerca(f.testo, 'Cerca rapportino, cliente, commessa, progetto', v => { f.testo = v; disegnaRap(); disegnaPiede(); }),
+          filtro('cliente', clienti, 'Tutti i clienti', 'Cliente'), filtro('mese', mesi, 'Tutti i mesi', 'Mese'),
+          commesse.length ? filtro('commessa', commesse, 'Tutte le commesse', 'Commessa') : null,
+          progetti.length ? filtro('progetto', progetti, 'Tutti i progetti', 'Progetto') : null]);
+      }
+      function disegnaRap() {
+        const lista = inVista();
+        svuota(zonaRap);
+        const tutti = lista.length && lista.every(x => scelti.has(x.chiave));
+        const qualcuno = lista.some(x => scelti.has(x.chiave));
+        const tuttiOno = () => { lista.forEach(x => (tutti ? scelti.delete(x.chiave) : scelti.add(x.chiave))); W.Visita.azione('scegli-tutto'); disegnaRap(); disegnaAltre(); disegnaPiede(); };
+        const casellaTutti = h('input', { type: 'checkbox', class: 'casella-df', checked: !!tutti, 'aria-label': 'Scegli tutti i rapportini in vista', 'data-azione': 'scegli-tutti-pf', disabled: !lista.length, onclick: tuttiOno });
+        casellaTutti.indeterminate = !tutti && qualcuno;
+        aggiungi(zonaRap, [h('div', { class: 'r testa riga-pf' }, h('span', null, casellaTutti),
+          h('span', null, 'Rapportino'), h('span', null, 'Cliente'), h('span', null, 'Commessa e progetto'), h('span', { class: 'n' }, 'Importo'))]);
+        aggiungi(svuota(zonaConta), [h('span', { class: 'tenue' }, lista.length === 1 ? '1 rapportino da fatturare' : lista.length + ' rapportini da fatturare'),
+          lista.length ? h('button', { type: 'button', class: 'btn collegamento', 'data-visita': 'scegli-tutto', 'data-azione': 'scegli-tutti-barra-pf', onclick: tuttiOno }, tutti ? 'Togli la scelta' : 'Scegli tutti') : null]);
+        if (!rapportini.length) { aggiungi(zonaRap, [h('p', { class: 'vuoto' }, 'Nessun rapportino da fatturare.')]); return; }
+        if (!lista.length) { aggiungi(zonaRap, [h('p', { class: 'vuoto' }, 'Nessun rapportino con questi filtri.')]); return; }
+        lista.forEach(x => {
+          const si = scelti.has(x.chiave);
+          const cambia = () => { if (si) scelti.delete(x.chiave); else scelti.add(x.chiave); disegnaRap(); disegnaAltre(); disegnaPiede(); };
+          aggiungi(zonaRap, [h('label', { class: 'r riga-pf' + (si ? ' scelta' : ''), 'data-rapportino': x.numero },
+            h('input', { type: 'checkbox', class: 'casella-df', checked: si, 'aria-label': 'Scegli ' + x.numero + ' di ' + x.cliente, onclick: cambia }),
+            h('span', { class: 'doppia' }, h('span', null, x.numero), h('span', null, C.data(x.data) + ' · ' + RL.nLavori(x.voci.length))),
+            h('span', { class: 'taglia forte' }, x.cliente),
+            h('span', { class: 'doppia' }, h('span', null, Array.from(x.commesse).join(', ') || '—'), h('span', null, Array.from(x.progetti).join(', '))),
+            h('span', { class: 'n forte' }, euro(x.importo)))]);
+        });
+      }
+      function disegnaAltre() {
+        svuota(zonaAltre);
+        const cs = clientiScelti();
+        const lista = altre.filter(x => !cs.size || cs.has(x.idCliente));
+        Array.from(sceltiAltri).forEach(k => { if (!lista.some(x => x.chiave === k)) sceltiAltri.delete(k); });
+        if (!lista.length) return;
+        aggiungi(zonaAltre, [h('span', { class: 'etichetta' }, cs.size ? 'Altre cose da fatturare per ' + (cs.size === 1 ? 'lo stesso cliente' : 'gli stessi clienti') : 'Altre cose da fatturare'),
+          h('div', { class: 'scheda righe' }, lista.map(x => {
+            const si = sceltiAltri.has(x.chiave);
+            return h('label', { class: 'riga voce-pf' + (si ? ' scelta' : ''), 'data-voce': x.chiave },
+              h('input', { type: 'checkbox', class: 'casella-df', checked: si, 'aria-label': 'Scegli ' + (x.titolo || x.chiave), onclick: () => { if (si) sceltiAltri.delete(x.chiave); else sceltiAltri.add(x.chiave); disegnaAltre(); disegnaPiede(); } }),
+              h('span', { class: 'corpo' }, h('span', { class: 't1' }, x.titolo + ' · ' + x.cliente),
+                h('span', { class: 't2' }, [(TIPO_ALTRO[x.tipo] || (() => ''))(x), x.dettaglio, String(x.dettaglio || '').indexOf(x.idCommessa || '§') < 0 ? x.idCommessa : '', x.pronta === false ? x.perche : ''].filter(Boolean).join(' · '))),
+              h('span', { class: 'quanto' }, euro(x.importo)));
+          }))]);
+      }
+      const prepara = h('button', { type: 'button', class: 'btn giallo grande', 'data-visita': 'prepara-bozza', 'data-azione': 'prepara-proforma', onclick: () => vai() });
+      function disegnaPiede() {
+        const per = vociScelte();
+        const n = rapportini.filter(x => scelti.has(x.chiave)).length + sceltiAltri.size;
+        prepara.disabled = !n;
+        prepara.textContent = per.size > 1 ? 'Prepara ' + per.size + ' parcelle pro-forma' : 'Prepara la parcella pro-forma';
+        aggiungi(svuota(zonaPiede), [h('span', { class: 'tenue' }, n ? (n === 1 ? '1 scelta' : n + ' scelte') + ' · ' + euro(totale()) + (per.size > 1 ? ' · una per cliente' : '') : 'Scegli i rapportini da fatturare')]);
+      }
+      async function vai() {
+        const per = vociScelte();
+        if (!per.size) { avviso('Scegli almeno un rapportino', true); return; }
+        chiudi();
+        W.Visita.azione('prepara-bozza');
+        await preparaPerCliente(per, []);
+      }
+      disegnaFiltri();
+      disegnaRap();
+      disegnaAltre();
+      disegnaPiede();
+      chiudi = finestra({
+        titolo: 'Nuova parcella pro-forma', larghezza: 'larga nuova-pf', fuoco: false,
+        corpo: h('div', { class: 'corpo-pf' }, zonaFiltri, zonaConta, zonaRap, zonaAltre),
+        pulsanti: [scrive() ? btn('Senza rapportini', () => { chiudi(); nuovaFattura(); }, { class: 'btn grande', 'data-azione': 'senza-rapportini' }) : null, zonaPiede, 'spazio',
+          btn('Annulla', () => chiudi(), { class: 'btn testo grande' }), prepara].filter(Boolean),
+      });
+      W.Visita.azione('nuova-proforma');
+    }
+
+    /**
+     * Una parcella pro-forma per cliente (preparaFattura, invariata). Con un cliente solo si apre la sua; con più clienti la
+     * pagina Parcelle pro-forma. saltati = i lavori dei rapportini che non si potevano fatturare (con il perché).
+     */
+    async function preparaPerCliente(per, saltati) {
+      const fatte = [];
+      for (const [idCliente, voci] of per) {
+        const ris = await lavora('Preparo la parcella pro-forma', () => Rete.post('/server/preparaFattura', { idCliente, voci }));
+        if (!ris || !ris.fattura) break;
+        fatte.push(ris.fattura);
+      }
+      daRileggere();
+      W.caricaDashboard();
+      await W.rileggiRapportini();
+      const resto = saltati.length ? ' · ' + (saltati.length === 1 ? 'saltato ' : 'saltati ') + saltati.map(s => s.testo).join('; ') : '';
+      if (!fatte.length) { if (resto) avviso('Nessuna parcella pro-forma' + resto, true); return; }
+      if (fatte.length === 1) {
+        avviso('Parcella pro-forma ' + fatte[0].riferimento + ' pronta: controlla i conti' + resto);
+        W.vai('#invoice/proforma/' + encodeURIComponent(fatte[0].id));
+      } else {
+        avviso('Preparate ' + fatte.length + ' parcelle pro-forma, una per cliente' + resto);
+        if (W.percorso() === 'invoice/proforma') W.disegnaPagina(); else W.vai('#invoice/proforma');
+      }
+    }
+
+    /** Perché un lavoro non si può mettere in una parcella pro-forma. */
+    function motivoNo(l) {
+      const st = RL.statoVisto(l.stato);
+      if (l.fattura) return 'è già in ' + (l.fattura.etichetta || l.fattura.riferimento || 'una fattura');
+      if (st === 'FATTURATO') return 'è già fatturato';
+      if (st === 'ANNULLATO') return 'è annullato';
+      if (l.statoApprovazione === 'da_approvare') return 'aspetta l\'approvazione';
+      if (l.statoApprovazione === 'respinto') return 'è stato respinto';
+      if (l.nonSiFattura || (l.idTicket && l.ticketAperto)) return 'si fattura col suo ticket';
+      return 'la sua commessa si fattura a corpo, dalle scadenze';
+    }
+
+    /**
+     * Avviso di parcella dai rapportini (vendite.md §4.2, Andrea: "l'invio di una parcella pro-forma"): i lavori che si possono
+     * fatturare diventano una parcella pro-forma per cliente; gli altri si saltano e l'avviso dice quali e perché.
+     */
+    async function avvisoDaRapportini(lavori) {
+      const letti = await lavora('Preparo l\'avviso di parcella', () => leggiDaFatturare(null).then(() => true));
+      if (!letti) return;
+      const voci = tutteLeVoci();
+      const per = new Map();
+      const saltati = [];
+      (lavori || []).forEach(l => {
+        const v = voci.get('rapportino:' + l.id);
+        if (!v) { saltati.push({ testo: (l.cliente || '') + ' (' + motivoNo(l) + ')' }); return; }
+        if (!per.has(v.idCliente)) per.set(v.idCliente, []);
+        per.get(v.idCliente).push({ tipo: 'rapportino', id: v.id });
+      });
+      if (!per.size) {
+        avviso(saltati.length === 1 ? 'Questo lavoro non si può mettere in una parcella pro-forma: ' + saltati[0].testo : 'Nessuno di questi lavori si può mettere in una parcella pro-forma: ' + saltati.map(s => s.testo).join('; '), true);
+        return;
+      }
+      await preparaPerCliente(per, saltati);
     }
 
     // ----------------------------------------------------------------------- fase 7: copia PDF, portale, promemoria di pagamento
@@ -995,9 +1072,7 @@
       const r = S.ana.referenti.find(x => x.idSoggetto === idCliente && x.pagamenti);
       return r ? r.id : null;
     }
-    async function ricaricaPannello(f) {
-      try { const r = await Rete.get('/server/fattura?id=' + encodeURIComponent(f.id)); if (r && r.fattura && String(M.aperta) === String(f.id)) disegnaPannello(r.fattura); } catch (e) { /* resta com'era */ }
-    }
+
     /** Allega la copia PDF (§8.2): la copia di cortesia dal programma di Manuel, fino a 10 MB. */
     async function allegaCopia(f) {
       const scelto = await Rete.post('/locale/scegli-file', { filtro: 'pdf' }).catch(() => null);
@@ -1006,7 +1081,7 @@
       const r = await lavora('Allego la copia', () => Rete.post('/server/allegaCopiaFattura', { id: f.id, nome: scelto.nome, mime: 'application/pdf', base64: scelto.base64 }));
       if (!r) return;
       avviso('Copia PDF allegata: è la copia di cortesia, la fattura valida è quella del Sistema di Interscambio');
-      ricaricaPannello(f);
+      riapri(f);
     }
     function chiediNonSollecitare(f) {
       const motivo = h('input', { type: 'text', placeholder: 'pagherà a fine mese, d\'accordo al telefono' });
@@ -1029,23 +1104,21 @@
       avviso(motivo ? 'Per questa fattura Wisper non propone più promemoria' : 'I promemoria di questa fattura tornano');
       if (W.Comunicazioni) W.Comunicazioni.daRileggere();
       W.caricaDashboard();
-      ricaricaPannello(f);
+      riapri(f);
     }
 
     async function ricarica() {
-      M.fatture = null;
-      M.riepMese = null;
+      daRileggere();
       W.caricaDashboard();
       W.disegnaPagina();
     }
 
     async function tornaInBozza(f) {
-      if (!(await conferma('Tornare in bozza?', 'La ' + f.riferimento + ' torna modificabile. Fallo solo se nel programma non l\'hai emessa.', 'Torna in bozza'))) return;
+      if (!(await conferma('Tornare in bozza?', 'La ' + f.riferimento + ' torna una parcella pro-forma da modificare. Fallo solo se in FlexTax non l\'hai emessa.', 'Torna in bozza'))) return;
       const ris = await lavora('Torno in bozza', () => Rete.post('/server/tornaInBozza', { id: f.id }));
       if (!ris) return;
-      chiudiPannello();
       daRileggere();
-      W.vai('#fatturazione/bozza/' + f.id);
+      W.vai('#invoice/proforma/' + f.id);
     }
 
     function segnaEmessa(f) {
@@ -1112,10 +1185,9 @@
         const ris = await lavora('Preparo la nota di credito', () => Rete.post('/server/preparaNotaCredito', corpo));
         if (!ris || !ris.fattura) return;
         chiudi();
-        chiudiPannello();
         daRileggere();
-        avviso('Nota di credito ' + ris.fattura.riferimento + ' in bozza: controllala e passala al programma');
-        W.vai('#fatturazione/bozza/' + ris.fattura.id);
+        avviso('Nota di credito ' + ris.fattura.riferimento + ' in bozza: controllala e passala a FlexTax');
+        W.vai('#invoice/proforma/' + ris.fattura.id);
       };
       disegna();
       chiudi = finestra({ titolo: 'Nota di credito per la fattura ' + f.numero, corpo: [zona],
@@ -1128,14 +1200,14 @@
       let chiudi;
       const vai = async () => {
         if (!scelta.value) { avviso('Scegli il cliente', true); return; }
-        const ris = await lavora('Preparo la bozza', () => Rete.post('/server/nuovaFattura', { idCliente: scelta.value }));
+        const ris = await lavora('Preparo la parcella pro-forma', () => Rete.post('/server/nuovaFattura', { idCliente: scelta.value }));
         if (!ris || !ris.fattura) return;
         chiudi();
         daRileggere();
-        W.vai('#fatturazione/bozza/' + ris.fattura.id);
+        W.vai('#invoice/proforma/' + ris.fattura.id);
       };
-      chiudi = finestra({ titolo: 'Nuova fattura', corpo: [h('p', { style: { margin: 0, fontSize: '16px' } }, 'Una bozza vuota, con le righe da scrivere. Quello che è già pronto da fatturare si prepara da Da fatturare.'), campo('Cliente', scelta)],
-        pulsanti: ['spazio', h('button', { type: 'button', class: 'btn testo grande', onclick: () => chiudi() }, 'Annulla'), h('button', { type: 'button', class: 'btn giallo grande', onclick: vai }, 'Prepara la bozza')] });
+      chiudi = finestra({ titolo: 'Parcella pro-forma senza rapportini', corpo: [h('p', { style: { margin: 0, fontSize: '16px' } }, 'Una parcella pro-forma vuota, con le righe da scrivere.'), campo('Cliente', scelta)],
+        pulsanti: ['spazio', h('button', { type: 'button', class: 'btn testo grande', onclick: () => chiudi() }, 'Annulla'), h('button', { type: 'button', class: 'btn giallo grande', onclick: vai }, 'Prepara la parcella pro-forma')] });
     }
 
     // ===================================================================== IMPORTA XML
@@ -1360,34 +1432,20 @@
         daRileggere();
         await W.rileggiRapportini();
         W.caricaDashboard();
-        if (M.aperta) chiudiPannello();
+        chiudiAnteprima();
         W.disegnaPagina();
       }
     }
 
     // ===================================================================== RICEVUTE
 
-    function paginaRicevute(pagina, filtro) {
-      aggiungi(pagina, [testataFatt('Fatture ricevute', [scrive() ? h('button', { type: 'button', class: 'btn', onclick: () => moduloRicevuta(null) }, 'Nuova ricevuta senza XML') : null,
-        scrive() ? h('button', { type: 'button', class: 'btn giallo', onclick: () => importaXml() }, icona('importa', 18, 2.4), 'Importa XML') : null]), fasciaRegole(), segmentiFatt('ricevute')]);
-      conDati(pagina, () => Promise.all([Rete.get('/server/ricevute?stato=tutte').then(r => { M.ricevute = r; }), leggiConti()]), () => {
-        const lista = (M.ricevute && M.ricevute.ricevute) || [];
-        if (!lista.length) { aggiungi(pagina, [h('p', { class: 'vuoto' }, 'Nessuna fattura ricevuta.')]); return; }
-        const colonne = 'minmax(0, 1.6fr) 110px 64px 112px 100px 112px 60px 150px';
-        const tab = h('div', { class: 'tab' }, h('div', { class: 'r testa', style: { gridTemplateColumns: colonne } },
-          h('span', null, 'Fornitore'), h('span', null, 'Numero'), h('span', null, 'Data'), h('span', { class: 'n' }, 'Totale'), h('span', { class: 'n' }, 'Ritenuta'),
-          h('span', { class: 'n' }, 'Da pagare'), h('span', null, 'Scade'), h('span', null, 'Stato')));
-        lista.forEach(x => {
-          const scad = (x.scadenze || []).find(s => C.num(s.coperta) < C.num(s.importo) - 0.004) || (x.scadenze || [])[0];
-          aggiungi(tab, [h('div', { class: 'r cliccabile', style: { gridTemplateColumns: colonne }, role: 'button', tabindex: '0', onclick: () => moduloRicevuta(x), onkeydown: e => { if (e.key === 'Enter') moduloRicevuta(x); } },
-            h('span', { class: 'doppia' }, h('span', null, x.fornitore), h('span', null, [CATEGORIE[x.categoria] || '', x.idCommessa || ''].filter(Boolean).join(' · '))),
-            h('span', { class: 'taglia' }, x.numero), h('span', null, giornoBreve(x.data)), h('span', { class: 'n' }, euro(x.totale)),
-            h('span', { class: 'n t2' }, C.num(x.ritenuta) ? euro(x.ritenuta) : '—'), h('span', { class: 'n forte' }, euro(x.daPagare)),
-            h('span', { class: x.scaduta ? 'rosso-testo' : '' }, scad ? giornoBreve(scad.data) : ''), h('span', null, pillStato(x.statoVisto), x.scadenzaStimata ? h('span', { class: 'pill piccola p-giallo', title: 'Scadenza non scritta nella fattura: messa a 30 giorni' }, 'stimata') : null))]);
-        });
-        aggiungi(pagina, [tab]);
-        if (filtro && filtro.apri) { const x = lista.find(r => String(r.id) === String(filtro.apri)); if (x) moduloRicevuta(x); }
-      });
+    /** 08/12/2026 (vendite.md §4.5): una riga di Acquisti apre la sua ricevuta nella finestra (era nella pagina Fatture). */
+    async function apriRicevuta(id) {
+      const r = await lavora('Apro la fattura ricevuta', () => Promise.all([Rete.get('/server/ricevute?stato=tutte'), leggiConti()]));
+      if (!r) return;
+      const x = ((r[0] && r[0].ricevute) || []).find(z => String(z.id) === String(id));
+      if (!x) { avviso('Fattura ricevuta non trovata', true); return; }
+      moduloRicevuta(x);
     }
 
     const CATEGORIE = { materiale: 'Materiale', consulenze: 'Consulenze', servizi: 'Servizi', utenze: 'Utenze', affitto: 'Affitto', altro: 'Altro' };
@@ -1493,76 +1551,11 @@
         pulsanti: sola ? ['spazio', h('button', { type: 'button', class: 'btn grande', onclick: () => chiudi() }, 'Chiudi')] : ['spazio',
           h('button', { type: 'button', class: 'btn testo grande', onclick: () => chiudi() }, 'Annulla'),
           h('button', { type: 'button', class: 'btn grande' + (pagabile ? '' : ' giallo'), onclick: salva }, 'Salva'),
-          pagabile ? h('button', { type: 'button', class: 'btn grande giallo', onclick: () => { chiudi(); W.Banche.segnaPagamento({ ricevuta: x }, () => { M.ricevute = null; W.disegnaPagina(); }); } }, 'Segna pagata') : null],
+          pagabile ? h('button', { type: 'button', class: 'btn grande giallo', onclick: () => { chiudi(); W.Banche.segnaPagamento({ ricevuta: x }, () => { daRileggere(); W.disegnaPagina(); }); } }, 'Segna pagata') : null],
       });
     }
 
-    // ===================================================================== SCADENZE DI PAGAMENTO
-
-    function paginaScadenze(pagina) {
-      aggiungi(pagina, [testataFatt('Scadenze di pagamento', null), fasciaRegole(), segmentiFatt('scadenze')]);
-      conDati(pagina, () => Rete.get('/server/scadenzePagamento').then(r => { M.scadenze = r; }), () => {
-        const commesse = (M.scadenze && M.scadenze.commesse) || [];
-        if (!commesse.length) { aggiungi(pagina, [h('p', { class: 'vuoto' }, 'Nessuna commessa con le scadenze di pagamento del contratto.')]); return; }
-        commesse.forEach(m => {
-          const tab = h('div', { class: 'tab' }, h('button', { type: 'button', class: 'r testa-commessa', onclick: () => W.vai('#commesse/' + encodeURIComponent(m.idCommessa)) },
-            h('span', { class: 'codice' }, m.idCommessa), h('b', { class: 'spazio' }, m.commessa + ' · ' + m.cliente),
-            h('span', { class: 'forte' }, euro(m.fatturato) + ' fatturati su ' + euro(m.contratto))));
-          (m.scadenze || []).forEach(s => {
-            const parola = RF.parolaScadenzaPagamento(s);
-            aggiungi(tab, [h('div', { class: 'r' + (s.idFattura ? ' cliccabile' : ''), style: { gridTemplateColumns: 'minmax(0, 2fr) 160px 120px 220px' },
-              onclick: s.idFattura ? () => (s.stato === 'in_bozza' && /^W-/.test(s.fattura || '') ? W.vai('#fatturazione/bozza/' + s.idFattura) : apriDaElenco(s.idFattura)) : null },
-            h('span', null, s.descrizione), h('span', { class: 't2' }, s.quando === 'data' ? (s.data ? 'il ' + C.data(s.data) : 'a una data') : (QUANDO[s.quando] || '').toLowerCase()),
-            h('span', { class: 'n' }, euro(s.importo)), h('span', null, pillola(parola, s.stato === 'prevista' ? 'grigio' : RF.coloreStato(parola))))]);
-          });
-          aggiungi(pagina, [tab]);
-        });
-      });
-    }
-
-    // ===================================================================== RIEPILOGO
-
-    function paginaRiepilogo(pagina) {
-      const anno = M.anno;
-      const sposta = d => { M.anno = anno + d; M.riep = null; W.disegnaPagina(); };
-      aggiungi(pagina, [h('div', { class: 'testata alta' },
-        h('div', { class: 'titoli' }, h('span', { class: 'dove' }, 'Fatturazione'),
-          h('div', { class: 'titolo-mese' }, h('h1', null, 'Riepilogo del ' + anno), tondo('indietro', 'Anno prima', () => sposta(-1)), tondo('avanti', 'Anno dopo', () => sposta(1)))),
-        h('div', { class: 'azioni-testa' }, h('button', { type: 'button', class: 'btn', onclick: () => W.esporta('riepilogo', { anno, per: M.per }) }, icona('scarica', 18, 2.4), 'Esporta'))),
-      fasciaRegole(), segmentiFatt('riepilogo')]);
-      let mesi = null;
-      let per = null;
-      conDati(pagina, () => Promise.all([
-        Rete.get('/server/riepilogoFatturato?anno=' + anno + '&per=mese').then(r => { mesi = r; }),
-        Rete.get('/server/riepilogoFatturato?anno=' + anno + '&per=' + M.per).then(r => { per = r; }),
-      ]), () => {
-        aggiungi(pagina, [h('div', { class: 'tre-colonne' },
-          W.riquadro('Fatturato nel ' + anno, euro(mesi.fatturato), 'compenso delle fatture emesse, meno le note'),
-          W.riquadro('Incassato nel ' + anno, euro(mesi.incassato), 'movimenti abbinati alle fatture'),
-          W.riquadro('Fatture emesse', String((mesi.totali && mesi.totali.fatture) || 0), null))]);
-        const righe = mesi.righe || [];
-        const massimo = Math.max(1, ...righe.map(r => Math.max(C.num(r.compenso), C.num(r.incassato))));
-        const grafico = h('div', { class: 'scheda grafico-mesi' }, h('div', { class: 'legenda' }, h('span', null, h('i', { class: 'col-fatturato' }), 'Fatturato (compenso)'), h('span', null, h('i', { class: 'col-incassato' }), 'Incassato')),
-          h('div', { class: 'barre-mesi' }, righe.map(r => h('button', { type: 'button', class: 'mese-barre', title: r.nome + ': fatturato ' + euro(r.compenso) + ', incassato ' + euro(r.incassato) + ' · apri i rapportini del mese',
-            onclick: () => W.vaiARapportini({ mese: r.chiave }) },
-          h('span', { class: 'coppia-barre' }, h('i', { class: 'col-fatturato', style: { height: Math.round(C.num(r.compenso) / massimo * 150) + 'px' } }), h('i', { class: 'col-incassato', style: { height: Math.round(C.num(r.incassato) / massimo * 150) + 'px' } })),
-          h('span', { class: 'nome-mese' }, String(r.nome).slice(0, 3))))));
-        const colonne = 'minmax(110px, 1fr) 56px 108px 108px';
-        const tab = h('div', { class: 'tab' }, h('div', { class: 'r testa', style: { gridTemplateColumns: colonne } }, h('span', null, M.per === 'cliente' ? 'Cliente' : 'Commessa'), h('span', { class: 'n' }, 'Fatture'),
-          h('span', { class: 'n' }, 'Fatturato'), h('span', { class: 'n' }, 'Incassato')));
-        (per.righe || []).forEach(r => aggiungi(tab, [h('div', { class: 'r', style: { gridTemplateColumns: colonne }, title: 'Totale delle fatture ' + euro(r.totale) }, h('span', { class: 'taglia forte' }, r.nome || (M.per === 'commessa' ? 'Più commesse o nessuna' : r.chiave)),
-          h('span', { class: 'n' }, String(r.fatture)), h('span', { class: 'n' }, euro(r.compenso)), h('span', { class: 'n' }, euro(r.incassato)))]));
-        if (!(per.righe || []).length) aggiungi(tab, [h('p', { class: 'vuoto' }, 'Nessuna fattura emessa nel ' + anno + '.')]);
-        aggiungi(pagina, [h('div', { class: 'due-colonne' }, grafico, h('div', { class: 'sezione' },
-          segmenti([['cliente', 'Per cliente'], ['commessa', 'Per commessa']], M.per, x => { M.per = x; W.disegnaPagina(); }), tab))]);
-        const colM = 'minmax(0, 1fr) 70px 120px 120px 150px';
-        const tabM = h('div', { class: 'tab' }, h('div', { class: 'r testa', style: { gridTemplateColumns: colM } }, h('span', null, 'Mese'), h('span', { class: 'n' }, 'Fatture'), h('span', { class: 'n' }, 'Fatturato'), h('span', { class: 'n' }, 'Incassato'), h('span')));
-        righe.slice().reverse().forEach(r => aggiungi(tabM, [h('div', { class: 'r', style: { gridTemplateColumns: colM } }, h('span', { class: 'forte' }, r.nome.charAt(0).toUpperCase() + r.nome.slice(1)), h('span', { class: 'n' }, String(r.fatture)),
-          h('span', { class: 'n' }, euro(r.compenso)), h('span', { class: 'n' }, euro(r.incassato)), h('button', { type: 'button', class: 'btn collegamento', onclick: () => W.vaiARapportini({ mese: r.chiave }) }, 'Rapportini del mese'))]));
-        aggiungi(pagina, [h('span', { class: 'etichetta' }, 'Mese per mese'), tabM]);
-      });
-    }
-
-    return { vista, M, daRileggere, incorporaDaFatturare, apriPannello: apriDaElenco, fasciaRegole, schedaConti, importaXml };
+    return { vista, M, daRileggere, incorporaDaFatturare, fasciaRegole, schedaConti, importaXml, paginaBozza, anteprima, nuovaProforma, avvisoDaRapportini,
+      apriRicevuta, moduloRicevuta, nuovaFattura, chiudiAnteprima: () => chiudiAnteprima() };
   };
 })(window);

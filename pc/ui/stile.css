@@ -2884,3 +2884,45 @@ table.righe tr.sopra td { box-shadow: inset 0 3px 0 var(--fuoco); }
 /* La pagina di una voce che non c'è ancora: solo "Work in Progress". */
 .wip { min-height: 60vh; display: flex; align-items: center; justify-content: center; text-align: center; }
 .wip p { margin: 0; font-size: 30px; font-weight: 800; color: var(--tenue); letter-spacing: -0.01em; }
+
+/* ===================================================================== le vendite (08/12/2026, docs/gestionale/vendite.md) */
+/* L'anteprima di un documento vero, come FlexTax: il foglio a sinistra, a destra chi, quanto e i pulsanti raggruppati. */
+.finestra.documento { width: min(1180px, 100%); }
+.corpo-doc { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 26px; align-items: start; }
+.corpo-doc .doc-sinistra { max-height: calc(100vh - 260px); }
+.doc-destra { display: flex; flex-direction: column; gap: 16px; max-height: calc(100vh - 260px); overflow: auto; padding: 2px; }
+.doc-destra .voce-m { display: flex; flex-direction: column; gap: 3px; }
+.doc-destra .voce-m p { margin: 0; font-size: 15px; font-weight: 600; color: var(--testo); overflow-wrap: anywhere; }
+.doc-destra .banda { margin: 0; }
+.gruppo-doc { display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--riga); padding-top: 12px; }
+.pulsanti-doc { display: flex; flex-wrap: wrap; gap: 8px; }
+.pulsanti-doc .btn { min-height: 44px; }
+@media (max-width: 900px) { .corpo-doc { grid-template-columns: 1fr; } .corpo-doc .doc-sinistra, .doc-destra { max-height: none; } }
+/* L'occhio in fondo alla riga di Vendite, Preventivi e Parcelle pro-forma. */
+.elenco-inv td.c-occhio { width: 52px; text-align: right; }
+.occhio-inv svg { stroke: currentColor; }
+.elenco-inv .da-flextax { display: block; font-size: 12px; font-weight: 600; color: var(--tenue); }
+/* L'invio della parcella pro-forma: il documento vero a sinistra, al posto del foglio disegnato. */
+.invio-pf .anteprima { flex: 1 1 380px; padding: 20px; }
+.invio-pf .doc-invio { width: 100%; max-height: calc(100vh - 220px); min-height: 0; padding: 12px; }
+/* Nuova parcella pro-forma: i rapportini da fatturare coi filtri, le altre cose sotto. */
+.finestra.nuova-pf { width: min(1180px, 100%); }
+.corpo-pf { display: flex; flex-direction: column; gap: 14px; min-height: 0; }
+.filtri-pf { flex-wrap: wrap; }
+.filtri-pf select { height: 44px; }
+/* Scorre tutta la finestra (non solo l'elenco): i rapportini si vedono tutti, la testata resta in cima. */
+.elenco-pf { display: flex; flex-direction: column; border: 1.5px solid var(--bordo-scheda); border-radius: 18px; flex: none; }
+.finestra.nuova-pf .corpo-f { padding-top: 0; }
+.finestra.nuova-pf .filtri-pf { position: sticky; top: 0; z-index: 2; background: var(--scheda); padding-top: 18px; padding-bottom: 6px; }
+.riga-pf { display: grid; grid-template-columns: 28px minmax(140px, 0.9fr) minmax(0, 1.2fr) minmax(0, 1.2fr) 120px; gap: 12px; align-items: center; padding: 10px 16px; min-height: 56px; border-bottom: 1px solid var(--riga); cursor: pointer; }
+.riga-pf.testa { background: var(--superficie); border-radius: 16px 16px 0 0; min-height: 48px; font-size: 13px; font-weight: 700; color: var(--tenue); cursor: default; }
+.conta-pf { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 14px; font-weight: 600; }
+.riga-pf.scelta { background: var(--superficie-tenue); }
+.riga-pf .doppia { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.riga-pf .doppia span:first-child { font-weight: 700; }
+.riga-pf .doppia span + span { font-size: 13px; color: var(--tenue); }
+.elenco-pf .vuoto { padding: 18px 16px; }
+.altre-pf { display: flex; flex-direction: column; gap: 8px; }
+.altre-pf .voce-pf { display: flex; align-items: center; gap: 12px; cursor: pointer; }
+.altre-pf .voce-pf.scelta { background: var(--superficie-tenue); }
+.piede-pf { font-size: 14px; font-weight: 600; }

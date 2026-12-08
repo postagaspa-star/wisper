@@ -72,6 +72,8 @@
       const fn = { studio: A8.studio, fiscale, utenti: id ? paginaUtente : elencoUtenti, permessi, numerazioni: A8.numerazioni, tariffe, fisco, veicoli, registro, copie: S8.copie, cestino, app: A8.aspetto,
         persone: impostazioniFase6, formazione: tipiFormazione, portale: impostazioniPortale, comunicazioni: impostazioniComunicazioni,
         categorie: p => W.Archivio.paginaCategorie(p), spazio: p => W.Archivio.paginaSpazio(p),
+        // 08/12/2026 (vendite.md §3, Manuel: "spostare Impostazioni fatture nelle impostazioni dello studio"): la PEC e l'ATECO.
+        fatture: p => W.Invoice.paginaImpostazioni(p),
         // fase 8
         impostazioni: A8.impostazioni, funzioni: A8.funzioni, formato: A8.formato, notifiche: A8.notifiche,
         sicurezza: S8.sicurezza, importa: S8.importa, stato: S8.stato, controlli: S8.controlli }[sotto];

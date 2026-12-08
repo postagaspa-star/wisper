@@ -484,13 +484,12 @@ async function main() {
     assert.match(testo, /Invia ai clienti/);
     assert.ok(!/Carica il foglio/.test(testo), 'niente foglio da caricare');
     assert.equal(await valuta("[...document.querySelectorAll('.pannello .btn.giallo')].map(b => b.textContent).join('|')"), 'Invia ai clienti', 'un solo giallo: Invia ai clienti');
-    await clicca('Altre azioni', '.pannello .piede', 400);
-    const menu = await valuta("document.querySelector('.menu').innerText");
-    assert.match(menu, /Segna inviato senza email/);
-    assert.match(menu, /Elimina/);
-    assert.ok(!/firm/i.test(menu));
-    await valuta("document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })); true");
-    await aspetta(200);
+    // 08/12/2026 (vendite.md §4.1): niente menu ⋯ nel piede; Modifica con la matita, PDF, e basta (Segna da inviare solo
+    // con lavori inviati, Avviso di parcella con lavori che si possono fatturare: anche quelli Da inviare).
+    assert.equal(await valuta("!!document.querySelector('.pannello .piede [aria-label=\"Altre azioni\"]')"), false, 'niente ⋯ nel piede');
+    assert.deepEqual(await valuta("[...document.querySelectorAll('.pannello .piede .btn')].map(b => b.innerText.replace(/\\s+/g, ' ').trim())"),
+      ['Invia ai clienti', 'Modifica', 'PDF', 'Avviso di parcella Mod. FAT-01'], 'i pulsanti del pannello');
+    assert.equal(await valuta("!!document.querySelector('.pannello [data-azione=modifica-rapportino] svg')"), true, 'Modifica con la matita');
     await sta('il pannello');
     await foto('pannello');
     // Un lavoro aperto: i suoi dettagli e il suo menu.
@@ -566,8 +565,8 @@ async function main() {
     passo('Invia 2 email: i 3 lavori sono Inviati, il pannello lo dice, niente più giallo');
 
     // ------------------------------------------------------------- 13/11/2026: un lavoro inviato si cambia liberamente
-    // "Riporta da inviare" resta in vista nel pannello, per tirarlo indietro senza toccarlo.
-    assert.equal(await valuta("[...document.querySelectorAll('.pannello .piede .btn')].filter(b => b.textContent.trim() === 'Riporta da inviare').length"), 1, 'Riporta da inviare in vista nel pannello');
+    // "Segna da inviare" resta in vista nel pannello, per tirarlo indietro senza toccarlo.
+    assert.equal(await valuta("[...document.querySelectorAll('.pannello .piede .btn')].filter(b => b.textContent.trim() === 'Segna da inviare').length"), 1, 'Segna da inviare in vista nel pannello');
     await sta('il pannello del rapportino inviato');
     await foto('pannello-inviato');
     await clicca('Modifica', '.pannello', 1000);
@@ -613,32 +612,36 @@ async function main() {
     passo('Un lavoro inviato corretto e salvato: torna Da inviare da solo, l\'avviso lo dice e offre Invia di nuovo; il pannello dice 1 da inviare · 2 inviati');
 
     // Dal pannello: gli altri due inviati tornano da inviare insieme.
-    assert.equal(await valuta("[...document.querySelectorAll('.pannello .piede .btn')].filter(b => b.textContent.trim() === 'Riporta da inviare i 2 inviati').length"), 1, 'il pulsante dice quanti');
-    await clicca('Riporta da inviare i 2 inviati', '.pannello .piede', 600);
+    assert.equal(await valuta("[...document.querySelectorAll('.pannello .piede .btn')].filter(b => b.textContent.trim() === 'Segna da inviare i 2 inviati').length"), 1, 'il pulsante dice quanti');
+    await clicca('Segna da inviare i 2 inviati', '.pannello .piede', 600);
     await togliAvvisi();
-    await clicca('Riporta da inviare', finestra, 1500);
+    await clicca('Segna da inviare', finestra, 1500);
     assert.match(await testoAvvisi(), /2 lavori riportati da inviare/);
     corretti = (await server('rapportini')).rapportini.filter(r => r.idGiornata === ID);
     assert.deepEqual(corretti.map(r => r.stato), ['BOZZA', 'BOZZA', 'BOZZA'], 'tutti da inviare');
-    assert.equal(await valuta("[...document.querySelectorAll('.pannello .piede .btn')].filter(b => /^Riporta da inviare/.test(b.textContent.trim())).length"), 0, 'senza inviati il pulsante non c\'è');
+    assert.equal(await valuta("[...document.querySelectorAll('.pannello .piede .btn')].filter(b => /^Segna da inviare/.test(b.textContent.trim())).length"), 0, 'senza inviati il pulsante non c\'è');
     // Dalla barra dei rapportini scelti: si segna inviato e si riporta, tutto il rapportino.
     await valuta(`(document.querySelector('.pannello [aria-label="Chiudi"]') || { click() {} }).click(); true`);
     await aspetta(400);
     await clicca('Tutti', '#principale .filtri', 900);
     await valuta(`document.querySelector('.tab .r.rap[data-giornata="${ID}"] input[type=checkbox]').click(); true`);
     await aspetta(400);
-    assert.ok(!(await valuta("[...document.querySelectorAll('.barra-scelti .btn')].some(b => b.textContent.trim() === 'Riporta da inviare')")), 'niente inviati scelti: il pulsante non c\'è');
-    await clicca('Segna inviati', '.barra-scelti', 1500);
+    assert.ok(!(await valuta("[...document.querySelectorAll('.barra-scelti .btn')].some(b => b.textContent.trim() === 'Segna da inviare')")), 'niente inviati scelti: il pulsante non c\'è');
+    // 08/12/2026: "Segna inviati senza email" sta nella finestra di Invia (la barra ha Invia, Segna da inviare, Avviso di parcella).
+    assert.deepEqual(await valuta("[...document.querySelectorAll('.barra-scelti .btn')].map(b => b.textContent.trim())").then(x => x.filter(t => t && t !== 'Deseleziona')),
+      ['Invia', 'Avviso di parcella'], 'i pulsanti della barra');
+    await clicca('Invia', '.barra-scelti', 1200);
+    await clicca('Segna inviati senza email', finestra, 1500);
     await valuta(`document.querySelector('.tab .r.rap[data-giornata="${ID}"] input[type=checkbox]').click(); true`);
     await aspetta(400);
-    await sta('la barra dei rapportini scelti con Riporta da inviare');
+    await sta('la barra dei rapportini scelti con Segna da inviare');
     await foto('barra-riporta');
-    await clicca('Riporta da inviare', '.barra-scelti', 600);
+    await clicca('Segna da inviare', '.barra-scelti', 600);
     await togliAvvisi();
-    await clicca('Riporta da inviare', finestra, 1500);
+    await clicca('Segna da inviare', finestra, 1500);
     assert.match(await testoAvvisi(), /3 lavori riportati da inviare/);
     assert.deepEqual((await server('rapportini')).rapportini.filter(r => r.idGiornata === ID).map(r => r.stato), ['BOZZA', 'BOZZA', 'BOZZA'], 'tutti da inviare dalla barra');
-    passo('Riporta da inviare dal pannello (2 inviati insieme) e dalla barra dei rapportini scelti (3 lavori)');
+    passo('Segna da inviare dal pannello (2 inviati insieme) e dalla barra dei rapportini scelti (3 lavori)');
     await valuta(`document.querySelector('.tab .r.rap[data-giornata="${ID}"]').click(); true`);
     await aspetta(700);
 
@@ -696,7 +699,7 @@ async function main() {
     await aspetta(400);
     for (const id of VECCHI) { await valuta(`document.querySelector('.tab .r.rap[data-giornata="${id}"] input').click(); true`); await aspetta(300); }
     assert.match(await valuta("document.querySelector('.barra-scelti').innerText"), /2 rapportini scelti[\s\S]*2 lavori · 1 cliente/);
-    await clicca('Da inviare', '.barra-scelti', 1200);
+    await clicca('Invia', '.barra-scelti', 1200);
     testo = await testoFinestra();
     assert.match(testo, /Invio rapportini/, 'due rapportini: Invio rapportini');
     const RI = require(path.join(__dirname, '..', 'ui', 'regole-invio.js'));

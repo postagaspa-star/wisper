@@ -156,8 +156,8 @@ async function main() {
     const voci = await menu();
     const nomi = voci.map(v => v.replace(/ (\d+|99\+)$/, ''));
     const iI = nomi.indexOf('Integrazioni');
-    // 06/12/2026 (menu.md): in Impostazioni, fra Collaboratori e Banche (i conti).
-    assert.ok(iI > 0 && nomi[iI - 1] === 'Collaboratori' && nomi[iI + 1] === 'Banche', 'Integrazioni fra Collaboratori e Banche: ' + nomi.join(', '));
+    // 08/12/2026 (vendite.md §3): in Impostazioni, fra Collaboratori e WhatsApp (poi Portale clienti e Conti bancari).
+    assert.ok(iI > 0 && nomi[iI - 1] === 'Collaboratori' && nomi[iI + 1] === 'WhatsApp', 'Integrazioni fra Collaboratori e WhatsApp: ' + nomi.join(', '));
     assert.ok(voci.some(v => /^Integrazioni [1-9]/.test(v)), 'il numerino dei collegamenti in Errore: ' + voci.join(', '));
     const dash = await server('dashboard');
     assert.ok(Array.isArray(dash.riquadri) && dash.riquadri.length === 4, 'quattro riquadri dal server');

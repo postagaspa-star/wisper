@@ -31,7 +31,7 @@ object ParoleTicket {
     val MODI = linkedMapOf("ticket" to "Una riga per l'intervento", "separati" to "Con gli altri rapportini", "contratto" to "Nel contratto", "no" to "Non si fattura")
     val MODI_BREVI = mapOf("ticket" to "Una riga", "separati" to "Con i rapportini", "contratto" to "Nel contratto", "no" to "Non si fattura")
     val MODI_SOTTO = mapOf(
-        "ticket" to "Una voce in Da fatturare con rapportini, ore e spese",
+        "ticket" to "Una voce da fatturare con rapportini, ore e spese",
         "separati" to "I rapportini e le ore vanno in Da fatturare come sempre",
         "contratto" to "Lo copre il canone del contratto",
         "no" to "Garanzia o cortesia, col motivo",

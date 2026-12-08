@@ -28,7 +28,7 @@ enum class ParteInvoice(
     VENDITE("vendite", "Vendite", "Incassato", "Da incassare", "Scadute", "Importa XML", "cliente", true),
     ACQUISTI("acquisti", "Acquisti", "Pagato", "Da pagare", "Scadute", "Importa XML", "fornitore", true),
     PREVENTIVI("preventivi", "Preventivi", "Accettati", "In attesa", "Scaduti", "Nuovo preventivo", "cliente", false),
-    PROFORMA("proforma", "Parcelle pro-forma", "Incassato", "Da incassare", "Scadute", "Da fatturare", "cliente", false),
+    PROFORMA("proforma", "Parcelle pro-forma", "Incassato", "Da incassare", "Scadute", "Nuova parcella pro-forma", "cliente", false),
     ;
 
     companion object {
@@ -84,6 +84,11 @@ data class RigaInvoice(
     /** PEC, XML o A mano (solo acquisti). */
     val arrivata: String,
     val sdi: SdiDocumento?,
+    /**
+     * Una fattura fatturata in Wisper (pulsante Fattura della parcella pro-forma) che aspetta l'XML di FlexTax col numero
+     * vero: per ora il numero è il riferimento (W-n). 1.10.0, vendite.md §4.5.
+     */
+    val inAttesaXml: Boolean = false,
 ) {
     /** La scadenza è passata e il documento è ancora da incassare o da pagare. */
     fun scaduta(oggi: LocalDate): Boolean = stato == "scaduta" || stato == "scaduto" ||
@@ -96,7 +101,7 @@ data class RigaInvoice(
             oggetto = o.testo("oggetto"), imponibile = o.numero("imponibile") ?: 0.0, iva = o.numero("iva") ?: 0.0, totale = o.numero("totale") ?: 0.0,
             fatto = o.numero("fatto") ?: 0.0, daFare = o.numero("daFare") ?: 0.0, stato = o.testo("stato"), statoTesto = o.testo("statoTesto"),
             scadenza = o.testo("scadenza"), annullata = o.optBoolean("annullata"), email = o.optJSONObject("email")?.testo("il").orEmpty(),
-            arrivata = o.testo("arrivata"), sdi = SdiDocumento.daJson(o.optJSONObject("sdi")),
+            arrivata = o.testo("arrivata"), sdi = SdiDocumento.daJson(o.optJSONObject("sdi")), inAttesaXml = o.optBoolean("inAttesaXml"),
         )
     }
 }
@@ -292,6 +297,9 @@ object RegoleInvoice {
 
     /** "Fattura 45/2026", "Parcella pro-forma W-16", "Preventivo PR/2026/012": il titolo della finestra SdI e delle schede. */
     fun titolo(r: RigaInvoice): String = listOf(r.tipoNome.ifBlank { "Documento" }, r.numero).filter { it.isNotBlank() }.joinToString(" ")
+
+    /** La scritta accanto al numero di una vendita in attesa dell'XML (vendite.md §4.5); null per le altre. */
+    fun numeroDaFlexTax(r: RigaInvoice): String? = if (r.inAttesaXml) "numero da FlexTax" else null
 
     /** Le attività dello studio da mandare con salvaAttivitaAteco: quelle senza codice si lasciano fuori. */
     fun attivitaDaSalvare(l: List<AttivitaAteco>): List<AttivitaAteco> =

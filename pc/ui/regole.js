@@ -47,7 +47,7 @@
     // 03/12/2026 (Andrea: "Invoice deve essere al terzo posto, mentre fiscalità al quarto, e le banche sopra le spese";
     // Casa non conta): Casa, Commesse, Progetti, Invoice, Fiscalità, Calendario, Rapportini, Banche, Spese, Persone…
     // 1.8.0 (invoice.md §2): la voce si chiamava Invoice; dal 06/12/2026 (menu.md) di nuovo Fatturazione, come nella mappa.
-    { modulo: 'fatturazione', nome: 'Fatturazione', spiega: 'Da fatturare, fatture, vendite, acquisti, pro-forma', icona: 'fatturazione' },
+    { modulo: 'fatturazione', nome: 'Fatturazione', spiega: 'Parcelle pro-forma, vendite, acquisti', icona: 'fatturazione' },
     // 30/11/2026 (fiscalita.md): Fiscalità non è un permesso, la vede chi vede Banche e i soldi; dal 03/12 dopo Invoice.
     { modulo: 'fiscalita', nome: 'Fiscalità', spiega: 'Spese personali, pagamenti e tasse, dichiarazione dei redditi', icona: 'scudo' },
     { modulo: 'attivita', nome: 'Attività e calendario', spiega: 'Le attività di tutti o solo le sue', icona: 'calendario' },
@@ -99,38 +99,42 @@
    */
   const MENU_MAPPA = [
     { chiave: 'dashboard', nome: 'Dashboard', href: '#dashboard', modulo: 'dashboard', fai: 'dashboard' },
-    // 1.8.0-1.8.3: era Invoice (il modulo e i permessi restano "fatturazione").
+    // 08/12/2026 (vendite.md §3, i punti di Manuel): la pagina Fatture non c'è più; Clienti e fornitori viene da Altro.
     { chiave: 'fatturazione', nome: 'Fatturazione', fai: 'fatturazione', sotto: [
-      { chiave: 'fatture', nome: 'Fatture', href: '#fatturazione', modulo: 'fatturazione' },
       { chiave: 'vendite', nome: 'Vendite', href: '#invoice/vendite', modulo: 'fatturazione' },
-      { chiave: 'acquisti', nome: 'Acquisti', href: '#invoice/acquisti', modulo: 'fatturazione' },
-      { chiave: 'preventivi', nome: 'Preventivi', href: '#invoice/preventivi', modulo: 'preventivi' },
       { chiave: 'proforma', nome: 'Parcelle pro-forma', href: '#invoice/proforma', modulo: 'fatturazione' },
+      { chiave: 'preventivi', nome: 'Preventivi', href: '#invoice/preventivi', modulo: 'preventivi' },
+      { chiave: 'acquisti', nome: 'Acquisti', href: '#invoice/acquisti', modulo: 'fatturazione' },
       { chiave: 'spese', nome: 'Spese', href: '#spese', modulo: 'spese' },
-      { chiave: 'fiscalita-fatture', nome: 'Fiscalità', href: '#wip/fiscalita-fatture', modulo: 'fatturazione', wip: true },
+      { chiave: 'clienti', nome: 'Clienti e fornitori', href: '#clienti', modulo: 'clienti' },
     ] },
-    { chiave: 'gestione', nome: 'Project management', fai: 'commesse', sotto: [
+    // Era Project management (06/12); la chiave resta "gestione" (nav-gestione).
+    { chiave: 'gestione', nome: 'Lavoro', fai: 'commesse', sotto: [
       { chiave: 'commesse', nome: 'Commesse', href: '#commesse', modulo: 'commesse' },
       { chiave: 'progetti', nome: 'Progetti', href: '#progetti', modulo: 'progetti' },
       { chiave: 'servizi', nome: 'Prodotti e servizi', href: '#servizi', modulo: 'servizi' },
       { chiave: 'rapportini', nome: 'Rapportini', href: '#rapportini', modulo: 'rapportini' },
+      { chiave: 'ticket', nome: 'Ticket', href: '#ticket', modulo: 'ticket' },
     ] },
-    { chiave: 'ticket', nome: 'Ticket', href: '#ticket', modulo: 'ticket', fai: 'ticket' },
     { chiave: 'fiscalita', nome: 'Fiscalità', fai: 'fiscalita', sotto: [
       { chiave: 'spese-personali', nome: 'Spese personali', href: '#fiscalita/spese', modulo: 'fiscalita' },
-      { chiave: 'tasse', nome: 'Pagamenti / tasse | F24', href: '#fiscalita/tasse', modulo: 'fiscalita' },
+      { chiave: 'tasse', nome: 'Pagamenti', href: '#fiscalita/tasse', modulo: 'fiscalita' },
       { chiave: 'banche', nome: 'Banche', href: '#banche', modulo: 'banche' },
-      { chiave: 'dichiarazione', nome: 'Dichiarazione dei redditi', href: '#fiscalita/dichiarazione', modulo: 'fiscalita' },
+      { chiave: 'dichiarazione', nome: 'Dichiarazioni dei redditi', href: '#fiscalita/dichiarazione', modulo: 'fiscalita' },
     ] },
     { chiave: 'calendario', nome: 'Calendario', fai: 'attivita', sotto: [
       { chiave: 'scadenze', nome: 'Scadenze', href: '#attivita/calendario', modulo: 'attivita' },
     ] },
-    // Partita IVA, Immobili e Previdenza sono cose del titolare: si vedono con Fiscalità (Banche e i soldi).
+    // Documenti partita IVA e Immobili sono cose del titolare: si vedono con Fiscalità (Banche e i soldi). L'archivio
+    // dei documenti (il Documenti di Altro) col suo permesso.
     { chiave: 'documentale', nome: 'Documenti', fai: 'documenti', sotto: [
-      { chiave: 'partita-iva', nome: 'Partita IVA', href: '#wip/partita-iva', modulo: 'fiscalita', wip: true },
+      { chiave: 'partita-iva', nome: 'Documenti partita IVA', href: '#wip/partita-iva', modulo: 'fiscalita', wip: true },
       { chiave: 'immobili', nome: 'Immobili', href: '#wip/immobili', modulo: 'fiscalita', wip: true },
+      { chiave: 'documenti', nome: 'Archivio documenti', href: '#documenti', modulo: 'documenti' },
     ] },
     { chiave: 'previdenza', nome: 'Previdenza', href: '#wip/previdenza', modulo: 'fiscalita', wip: true, fai: 'previdenza' },
+    // WhatsApp e Portale clienti (erano in Altro) dopo Integrazioni (Andrea, 08/12). Conti bancari = la configurazione dei
+    // conti (era la seconda "Banche"): la gestione sta in Fiscalità › Banche. Impostazioni fatture è una riga di Studio e utenti.
     { chiave: 'impostazioni', nome: 'Impostazioni', fai: 'amministrazione', sotto: [
       { chiave: 'studio', nome: 'Studio e utenti', href: '#amministrazione', modulo: 'amministrazione' },
       { chiave: 'persone', nome: 'Persone', href: '#persone', modulo: 'persone' },
@@ -138,15 +142,9 @@
       { chiave: 'mezzi', nome: 'Mezzi', href: '#mezzi', modulo: 'mezzi' },
       { chiave: 'collaboratori', nome: 'Collaboratori', href: '#collaboratori', modulo: 'collaboratori' },
       { chiave: 'integrazioni', nome: 'Integrazioni', href: '#integrazioni', modulo: 'integrazioni' },
-      // Due Banche nella mappa: in Fiscalità lo scadenziario e i movimenti, qui i conti dello studio.
-      { chiave: 'conti', nome: 'Banche', href: '#banche/conti', modulo: 'banche' },
-    ] },
-    { chiave: 'altro', nome: 'Altro', fai: 'altro', staccata: true, sotto: [
-      { chiave: 'clienti', nome: 'Clienti e fornitori', href: '#clienti', modulo: 'clienti' },
-      { chiave: 'impostazioni-fatture', nome: 'Impostazioni fatture', href: '#invoice/impostazioni', modulo: 'fatturazione' },
-      { chiave: 'documenti', nome: 'Documenti', href: '#documenti', modulo: 'documenti' },
       { chiave: 'comunicazioni', nome: 'WhatsApp', href: '#comunicazioni', modulo: 'comunicazioni' },
       { chiave: 'portale', nome: 'Portale clienti', href: '#portale', modulo: 'portale' },
+      { chiave: 'conti', nome: 'Conti bancari', href: '#banche/conti', modulo: 'banche' },
     ] },
   ];
 
@@ -182,13 +180,14 @@
     return out;
   }
 
-  /** La voce del menu della pagina aperta: "fatturazione/fatture" -> "fatture", "banche/conti" -> "conti". */
+  /** La voce del menu della pagina aperta: "invoice/proforma/7" -> "proforma", "banche/conti" -> "conti". */
   function voceAttiva(percorso) {
     const p = String(percorso || '').replace(/^#/, '').split('/');
     const nome = p[0] || 'dashboard';
     if (nome === 'wip') return vocePer(p[1]) && vocePer(p[1]).wip ? p[1] : '';
-    if (nome === 'fatturazione') return 'fatture';
-    if (nome === 'invoice') return ({ acquisti: 'acquisti', preventivi: 'preventivi', proforma: 'proforma', impostazioni: 'impostazioni-fatture' })[p[1]] || 'vendite';
+    // 08/12/2026 (vendite.md §5): #fatturazione non c'è più; una bozza (#fatturazione/bozza/<id>) è una parcella pro-forma.
+    if (nome === 'fatturazione') return p[1] === 'bozza' ? 'proforma' : '';
+    if (nome === 'invoice') return ({ acquisti: 'acquisti', preventivi: 'preventivi', proforma: 'proforma', impostazioni: 'studio' })[p[1]] || 'vendite';
     if (nome === 'fiscalita') return p[1] === 'tasse' ? 'tasse' : p[1] === 'dichiarazione' ? 'dichiarazione' : 'spese-personali';
     if (nome === 'banche') return p[1] === 'conti' ? 'conti' : 'banche';
     if (nome === 'attivita') return 'scadenze';
@@ -716,7 +715,8 @@
       case 'clienti': return { hash: '#clienti', filtro: c.filtro || null };
       case 'rapportini': return { hash: '#rapportini', filtro: c.filtro || null };
       case 'rapportino': return { hash: '#rapportini', filtro: Object.assign({ apri: c.id }, c.filtro || {}) };
-      case 'fatturazione': return { hash: '#fatturazione', filtro: c.filtro || null };
+      // 08/12/2026 (vendite.md §5): la pagina Fatture non c'è più. "Da fatturare" sono i Rapportini nel segmento Da fatturare.
+      case 'fatturazione': return { hash: '#rapportini', filtro: Object.assign({ quali: 'fatturare' }, c.filtro || {}) };
       // 1.8.0 (invoice.md §7): le pagine di Invoice ("La PEC non si legge" porta alle Impostazioni).
       case 'invoice': return { hash: '#invoice/' + (c.id ? id : 'vendite'), filtro: c.filtro || null };
       case 'amministrazione': return { hash: '#amministrazione' + (c.id ? '/' + id : c.filtro && c.filtro.sezione ? '/' + encodeURIComponent(c.filtro.sezione) : ''), filtro: null };
@@ -732,10 +732,11 @@
       case 'calendario': return { hash: '#attivita/calendario', filtro: c.filtro || null };
       case 'pianificazione': return { hash: '#attivita/pianificazione', filtro: c.filtro || null };
       // Fase 4: fatture, ricevute, banche e scadenze (architettura.md §15.16).
-      case 'fatture': return { hash: '#fatturazione/fatture', filtro: c.filtro || null };
-      case 'fattura': return { hash: '#fatturazione/fatture', filtro: Object.assign({ apri: c.id }, c.filtro || {}) };
-      case 'ricevute': return { hash: '#fatturazione/ricevute', filtro: c.filtro || null };
-      case 'ricevuta': return { hash: '#fatturazione/ricevute', filtro: Object.assign({ apri: c.id }, c.filtro || {}) };
+      // 08/12/2026: le fatture in Vendite (una bozza tra le Parcelle pro-forma), le ricevute in Acquisti; "apri" apre l'anteprima.
+      case 'fatture': return { hash: '#invoice/vendite', filtro: c.filtro || null };
+      case 'fattura': return { hash: '#invoice/vendite', filtro: Object.assign({ apri: c.id }, c.filtro || {}) };
+      case 'ricevute': return { hash: '#invoice/acquisti', filtro: c.filtro || null };
+      case 'ricevuta': return { hash: '#invoice/acquisti', filtro: Object.assign({ apri: c.id }, c.filtro || {}) };
       case 'scadenziario': return { hash: '#banche', filtro: c.filtro || null };
       case 'movimenti': return { hash: '#banche/movimenti', filtro: c.filtro || null };
       // 30/11/2026 (fiscalita.md): tributi, F24 e proposte di Wisper stanno in Fiscalità › Pagamenti e tasse.

@@ -11,6 +11,7 @@ mai dati veri di clienti.
 
 | Data | Versione | In breve |
 |------|----------|----------|
+| 08/12/2026 | 1.10.0, server 0.19.0 | [Le vendite dal rapportino: via la pagina Fatture, la parcella pro-forma dai rapportini, l'anteprima come FlexTax, il menu di Manuel](#v1-10-0) |
 | 06/12/2026 | 1.9.0 | [Il menu laterale come la mappa di Manuel: le voci che non ci sono ancora dicono Work in Progress, il resto in Altro](#v1-9-0) |
 | 06/12/2026 | 1.8.3 | [Invoice nel menu è una tendina: la freccia a destra, il clic apre solo le sue voci](#v1-8-3) |
 | 05/12/2026 | 1.8.2 | [Il cliente si sceglie una volta per rapportino; fra i progetti solo l'ultimo, gli altri con la ricerca](#v1-8-2) |
@@ -63,6 +64,105 @@ mai dati veri di clienti.
 | 26/09–14/10/2026 | 0.1 | [Un rapportino confermato non si perde più](#coda) |
 | 7–9/08/2026 | 0.1.0 | [Hackathon NGN Hacks: la versione a voce, senza mani](#v0-1-0) |
 | marzo–giugno 2026 | prima del repository | [Le prime versioni](#prima) |
+
+---
+
+<a id="v1-10-0"></a>
+## 8 dicembre 2026 · 1.10.0, server 0.19.0 · Le vendite dal rapportino: via la pagina Fatture, la parcella pro-forma dai rapportini, l'anteprima dei documenti come FlexTax, il menu coi punti di Manuel
+
+**Perché.** Andrea, con tre foto di Wisper e tre di FlexTax: "dobbiamo ristrutturare il workflow delle vendite: la
+prima cosa è rimuovere completamente la pagina Fatture, e rimuovere tutti i collegamenti ad essa collegati". Da un
+rapportino si deve poter inviare, modificare "tramite una matitina", vedere il PDF, segnare da inviare e mandare un
+avviso di parcella, "e poi basta"; in Parcelle pro-forma un pulsante per crearne una "che ti dovrà permettere di
+selezionare i rapportini con tutti i filtri e la barra di ricerca"; "al posto del tasto passa al programma ci deve
+essere quello con scritto Fattura"; preventivi, parcelle pro-forma e parcelle si guardano con "un tasto con un occhio",
+in un pop-up, "mettendo però solo i tasti di cui abbiamo le funzioni". Manuel, per messaggio, ha mandato otto punti sul
+menu: Fatturazione senza Fiscalità e con Clienti e fornitori, "Project Management" che diventa Lavoro col Ticket dentro,
+Impostazioni fatture nelle impostazioni dello studio, la configurazione delle banche distinta dalla loro gestione, Altro
+che sparisce. Alle mie domande Andrea ha risposto: Fattura mette la parcella "In Vendite subito, emette FlexTax";
+WhatsApp e Portale clienti in Impostazioni; la Previdenza subito dopo, a parte.
+
+**Cosa cambia.**
+
+- **La pagina Fatture non c'è più** (Da fatturare, Fatture, Ricevute, Scadenze di pagamento, Riepilogo). I collegamenti
+  che ci portavano vanno dove serve: una fattura apre Vendite con la sua anteprima, una bozza la sua parcella pro-forma,
+  una ricevuta Acquisti con la sua finestra, "Da fatturare" della Dashboard i Rapportini da fatturare. Gli indirizzi di
+  prima (`#fatturazione/...`) portano lì da soli.
+- **Il rapportino aperto** ha Invia ai clienti, **Modifica** con la matita, PDF, Segna da inviare (era "Riporta da
+  inviare", per gli inviati) e **Avviso di parcella** (Mod. FAT-01), e basta: niente menu ⋯. "Elimina il rapportino" sta
+  dentro Modifica, in fondo, in rosso; "Segna inviati senza email" nella finestra d'invio. Con più rapportini scelti la
+  barra ha Invia (la finestra d'invio, anche con clienti diversi: una scheda per cliente), Segna da inviare e Avviso di
+  parcella.
+- **Avviso di parcella** prepara una parcella pro-forma per cliente coi lavori che si possono fatturare (le spese del
+  rapportino vengono con lui) e apre la finestra d'invio della parcella: a sinistra il documento, a destra a chi va,
+  l'allegato col suo codice, Annulla, Solo il PDF, Invia l'email. Mandata, in Parcelle pro-forma la riga dice Mandata.
+- **Parcelle pro-forma**: solo quelle da fatturare. Il giallo in alto è **Nuova parcella pro-forma**: una finestra coi
+  rapportini da fatturare, la ricerca e i filtri (cliente, mese, commessa, progetto), una casella per rapportino e
+  "Scegli tutti"; sotto, le altre cose da fatturare che non sono rapportini (spese al cliente, scadenze delle commesse a
+  corpo, ticket chiusi). La parcella pro-forma si apre nella sua pagina di sempre (righe dai Servizi, conti, scadenza,
+  ritenuta) con in alto Anteprima, **Invia** (giallo finché non è mandata) e **Fattura** (giallo dopo).
+- **Fattura** (era "Passa al programma") apre il prospetto per FlexTax e mette la parcella in **Vendite** come Da
+  incassare, col riferimento e "numero da FlexTax"; quando si importa l'XML emesso si attacca a lei e prende numero e
+  data, senza doppioni. Vendite resta com'era, con Importa XML.
+- **L'anteprima dei documenti, come FlexTax**: in Vendite, Parcelle pro-forma e Preventivi ogni riga ha l'occhio; la riga
+  o l'occhio aprono una finestra grande col documento com'è stampato a sinistra e a destra il cliente, l'importo e le
+  azioni raggruppate (Incassi, Anagrafica, Invia, PDF, XML); in basso la fila delle azioni e un solo giallo. Ci sono solo
+  i pulsanti che fanno già qualcosa.
+- **Il menu coi punti di Manuel**: Dashboard; **Fatturazione** (Vendite, Parcelle pro-forma, Preventivi, Acquisti, Spese,
+  Clienti e fornitori); **Lavoro** (Commesse, Progetti, Prodotti e servizi, Rapportini, Ticket); **Fiscalità** (Spese
+  personali, Pagamenti, Banche, Dichiarazioni dei redditi); Calendario (Scadenze); **Documenti** (Documenti partita IVA,
+  Immobili, Archivio documenti); Previdenza; **Impostazioni** (Studio e utenti, Persone, Modelli, Mezzi, Collaboratori,
+  Integrazioni, WhatsApp, Portale clienti, **Conti bancari**). Altro non c'è più. Impostazioni fatture (la PEC degli
+  acquisti, le attività ATECO) è una riga di Studio e utenti. Conti bancari è la configurazione dei conti; la gestione
+  (scadenziario, entrate, movimenti) è Fiscalità › Banche. Documenti partita IVA, Immobili e Previdenza restano Work in
+  Progress.
+- **Server 0.19.0** (nessuna migrazione): Vendite conta anche le fatture fatturate in Wisper che aspettano l'XML,
+  Parcelle pro-forma solo le bozze.
+- Sul NAS, prima della versione, le due correzioni ai dati chieste da Andrea (dei rapportini tornati Da inviare, una
+  fattura tornata Da incassare), con le azioni del server come le avrebbe fatte lui, dopo una copia intera dei dati.
+
+**Dove guardare.** Parcelle pro-forma › Nuova parcella pro-forma; una parcella pro-forma con Invia e Fattura; Vendite con
+l'occhio; un rapportino aperto nei Rapportini; il menu.
+
+![Il computer: Parcelle pro-forma col giallo Nuova parcella pro-forma](docs/diario/2026-12-08-proforma.png)
+![Il computer: Nuova parcella pro-forma, i rapportini da fatturare con la ricerca e i filtri](docs/diario/2026-12-08-nuova-proforma.png)
+![Il computer: la parcella pro-forma con Anteprima, Invia e Fattura](docs/diario/2026-12-08-proforma-bozza.png)
+![Il computer: l'invio della parcella pro-forma, il documento a sinistra](docs/diario/2026-12-08-proforma-invio.png)
+![Il computer: Fattura, il prospetto per FlexTax](docs/diario/2026-12-08-proforma-fattura.png)
+![Il computer: l'anteprima della parcella pro-forma](docs/diario/2026-12-08-proforma-anteprima.png)
+![Il computer: Vendite con l'occhio e la fattura che aspetta il numero da FlexTax](docs/diario/2026-12-08-menu-vendite.png)
+![Il computer: l'anteprima di una fattura in Vendite](docs/diario/2026-12-08-vendite-anteprima.png)
+![Il computer: l'anteprima di un preventivo](docs/diario/2026-12-08-preventivo-anteprima.png)
+![Il computer: il rapportino aperto, senza il menu ⋯](docs/diario/2026-12-08-rapportino-pannello.png)
+![Il computer: il menu con Lavoro aperto su Rapportini](docs/diario/2026-12-08-menu-lavoro.png)
+![Il computer: Impostazioni fatture dentro Studio e utenti](docs/diario/2026-12-08-impostazioni-fatture.png)
+![Il computer in tema scuro: Nuova parcella pro-forma](docs/diario/2026-12-08-nuova-proforma-scuro.png)
+![Il computer in tema scuro: l'anteprima di una fattura](docs/diario/2026-12-08-vendite-anteprima-scuro.png)
+![Il telefono: il menu con Fatturazione e Lavoro aperti](docs/diario/2026-12-08-telefono-menu.png)
+![Il telefono: il rapportino aperto con Modifica, PDF, Segna da inviare, Avviso di parcella e Invia](docs/diario/2026-12-08-telefono-rapportino.png)
+![Il telefono: tre rapportini scelti, la barra con Invia, Segna da inviare e Avviso di parcella](docs/diario/2026-12-08-telefono-scelti.png)
+![Il telefono: Nuova parcella pro-forma](docs/diario/2026-12-08-telefono-nuova-proforma.png)
+![Il telefono: la parcella pro-forma da mandare](docs/diario/2026-12-08-telefono-proforma.png)
+![Il telefono: l'invio della parcella pro-forma](docs/diario/2026-12-08-telefono-proforma-invio.png)
+![Il telefono: l'anteprima della parcella pro-forma](docs/diario/2026-12-08-telefono-anteprima-proforma.png)
+![Il telefono: l'anteprima della fattura appena fatta, in attesa dell'XML](docs/diario/2026-12-08-telefono-anteprima-fattura.png)
+
+**Provato.** Prove: server 766, computer 446, telefono 574 (quattro nuove sulle regole della parcella pro-forma e
+dell'avviso di parcella; quelle del menu sui casi condivisi nuovi), script 93, portale 22. I tredici giri cliccati del
+computer: quello della fatturazione rifatto da capo (Nuova parcella pro-forma coi filtri, Scegli tutti, Invia, Fattura,
+Vendite con l'anteprima, l'XML importato che si attacca alla stessa fattura, un incasso in parte, la nota di credito, la
+doppia fatturazione rifiutata dal server, Marco senza permesso); quello dei rapportini col pannello nuovo, la barra dei
+scelti e Segna da inviare; quello dei ticket con la voce del ticket nella Nuova parcella pro-forma; quello di Fatturazione
+col menu nuovo e i vecchi indirizzi che portano a Vendite e ai Rapportini. La prova del menu laterale (9 passi) e la
+visita guidata intera, per Manuel (16 passi) e per Marco (9). Il telefono sull'emulatore contro un server di prova:
+avviso di parcella con tre rapportini (due pro-forma, uno saltato col perché), Nuova parcella pro-forma, invio
+dell'email, Fattura con la conferma e l'anteprima in Vendite, Elimina dall'anteprima, la scorciatoia Da fatturare della
+Dashboard, Impostazioni fatture. Non provati: un telefono vero; sul telefono Importa l'XML, Torna in bozza, incassi e
+nota di credito dalla nuova anteprima, il tema scuro e la visita guidata cliccata.
+
+**Versione:** [v1.10.0](https://github.com/postagaspa-star/wisper/releases/tag/v1.10.0) (telefono codice 33, computer
+1.10.0), pubblicata l'8 dicembre. Server 0.19.0 sul NAS. Accordo:
+[docs/gestionale/vendite.md](docs/gestionale/vendite.md).
 
 ---
 

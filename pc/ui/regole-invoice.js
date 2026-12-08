@@ -14,7 +14,7 @@
       fatto: 'Incassato', daFare: 'Da incassare', scadute: 'Scadute', tuttiSoggetti: 'Tutti i clienti', documento: 'fattura',
       colonne: [['tipo', 'Tipo'], ['numero', 'Numero'], ['data', 'Data'], ['soggetto', 'Cliente'], ['ateco', 'ATECO'],
         ['imponibile', 'Imponibile', 'n'], ['iva', 'IVA', 'n'], ['totale', 'Totale', 'n'], ['stato', 'Incassata'], ['scadenza', 'Scadenza'],
-        ['email', 'Email'], ['sdi', 'SdI']],
+        ['email', 'Email'], ['sdi', 'SdI'], ['occhio', '']],
     },
     acquisti: {
       titolo: 'Acquisti', soggetto: 'Fornitore', azione: 'Importa XML', sdi: true, cerca: 'Cerca numero, fornitore, importo',
@@ -28,14 +28,15 @@
       fatto: 'Accettati', daFare: 'In attesa', scadute: 'Scaduti', tuttiSoggetti: 'Tutti i clienti', documento: 'preventivo',
       colonne: [['numero', 'Numero'], ['data', 'Data'], ['soggetto', 'Cliente'], ['oggetto', 'Oggetto'],
         ['imponibile', 'Imponibile', 'n'], ['iva', 'IVA', 'n'], ['totale', 'Totale', 'n'], ['stato', 'Stato'], ['scadenza', 'Validità'],
-        ['email', 'Email']],
+        ['email', 'Email'], ['occhio', '']],
     },
+    // 08/12/2026 (vendite.md §4.3): solo le bozze; il giallo prepara una parcella pro-forma nuova (era "Da fatturare").
     proforma: {
-      titolo: 'Parcelle pro-forma', soggetto: 'Cliente', azione: 'Da fatturare', sdi: false, cerca: 'Cerca numero, cliente, importo',
+      titolo: 'Parcelle pro-forma', soggetto: 'Cliente', azione: 'Nuova parcella pro-forma', sdi: false, cerca: 'Cerca numero, cliente, importo',
       fatto: 'Incassato', daFare: 'Da incassare', scadute: 'Scadute', tuttiSoggetti: 'Tutti i clienti', documento: 'parcella',
       colonne: [['numero', 'Numero'], ['data', 'Data'], ['soggetto', 'Cliente'],
         ['imponibile', 'Imponibile', 'n'], ['iva', 'IVA', 'n'], ['totale', 'Totale', 'n'], ['stato', 'Stato'], ['scadenza', 'Scadenza'],
-        ['email', 'Email']],
+        ['email', 'Email'], ['occhio', '']],
     },
   };
   const NOMI_PARTI = ['vendite', 'acquisti', 'preventivi', 'proforma'];
@@ -45,7 +46,7 @@
     vendite: [['tutte', 'Tutte'], ['da_incassare', 'Da incassare'], ['incassate', 'Incassate'], ['scadute', 'Scadute']],
     acquisti: [['tutte', 'Tutte'], ['da_pagare', 'Da pagare'], ['pagate', 'Pagate'], ['scadute', 'Scadute']],
     preventivi: [['tutti', 'Tutti'], ['bozze', 'Bozze'], ['in_attesa', 'In attesa'], ['accettati', 'Accettati'], ['rifiutati', 'Rifiutati']],
-    proforma: [['tutte', 'Tutte'], ['da_mandare', 'Da mandare'], ['mandate', 'Mandate'], ['pagate', 'Pagate']],
+    proforma: [['tutte', 'Tutte'], ['da_mandare', 'Da mandare'], ['mandate', 'Mandate']],
   };
 
   const MESI = ['Gennaio', 'Febbraio', 'Marzo', 'Aprile', 'Maggio', 'Giugno', 'Luglio', 'Agosto', 'Settembre', 'Ottobre', 'Novembre', 'Dicembre'];

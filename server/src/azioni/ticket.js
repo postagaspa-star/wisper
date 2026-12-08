@@ -959,7 +959,7 @@ module.exports = {
     return Object.assign(this.rispostaTicket(t.id), { daFatturare: this.voceDopoChiusura(t.id) });
   },
 
-  /** Dopo la chiusura "una riga": la voce di Da fatturare (per l'avviso "Chiuso: va in Da fatturare (126,74 €)"). */
+  /** Dopo la chiusura "una riga": la voce di Da fatturare (per l'avviso "Chiuso: da fatturare con una parcella pro-forma (126,74 €)"). */
   voceDopoChiusura(id) {
     const t = this.db.riga('SELECT * FROM ticket WHERE id = ?', id);
     if (!t || t.stato !== 'chiuso' || t.fatturazione !== 'ticket') return null;

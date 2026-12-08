@@ -6,7 +6,7 @@
  * (prendi, pianifica, rapportino, risolvi, chiudi, riprendi). Un ticket non è un posto nuovo dove riscrivere
  * le cose: l'intervento è un'attività del calendario, le ore sono ore, le spese sono spese, il rapportino è
  * il rapportino di sempre (già con cliente, commessa e luogo). Alla chiusura il titolare o l'amministrazione
- * sceglie come si fattura; "una riga per l'intervento" va in Da fatturare come una voce sola.
+ * sceglie come si fattura; "una riga per l'intervento" diventa una voce sola da fatturare (Nuova parcella pro-forma).
  *
  * Qui ci sono anche i contratti di assistenza, le statistiche e lo storico dell'impianto (#ticket/impianto/<id>).
  */
@@ -871,7 +871,7 @@
             h('div', null, 'Niente da fatturare: è coperto dal canone del contratto ' + t.contratto + '.'),
             h('div', { class: 'secondario' }, 'Le spese al cliente si fatturano a parte se il contratto non comprende i materiali.'))]);
         } else {
-          aggiungi(destra, [h('div', { class: 'scheda in-fattura' }, h('span', { class: 'etichetta' }, 'Cosa succede'), h('div', null, 'Niente del ticket va in Da fatturare.'))]);
+          aggiungi(destra, [h('div', { class: 'scheda in-fattura' }, h('span', { class: 'etichetta' }, 'Cosa succede'), h('div', null, 'Niente del ticket si fattura.'))]);
         }
       };
       prezzo.addEventListener('input', () => { clearTimeout(prezzo.t); prezzo.t = setTimeout(() => { const pos = prezzo.selectionStart; disegna(); prezzo.focus(); try { prezzo.setSelectionRange(pos, pos); } catch (e) { /* niente */ } }, 400); });
@@ -891,7 +891,7 @@
         if (!r) return;
         chiudi();
         const df = r.daFatturare;
-        const messaggio = df ? (df.pronta ? 'Chiuso: va in Da fatturare (' + C.euro(df.importo) + ')' : 'Chiuso: va in Da fatturare quando ' + (df.perche || 'è pronto')) : 'Chiuso: ' + (r.ticket.statoDettaglio || 'fatto');
+        const messaggio = df ? (df.pronta ? 'Chiuso: da fatturare con una parcella pro-forma (' + C.euro(df.importo) + ')' : 'Chiuso: da fatturare quando ' + (df.perche || 'è pronto')) : 'Chiuso: ' + (r.ticket.statoDettaglio || 'fatto');
         aggiorna(r.ticket, messaggio, { testo: 'Annulla', fn: async () => {
           const y = await lavora('Riapro', () => Rete.post('/server/riapriTicket', { id: t.id, motivo: 'Chiuso per sbaglio' }));
           if (y) aggiorna(y.ticket, 'Riaperto');

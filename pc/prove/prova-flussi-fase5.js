@@ -152,10 +152,11 @@ async function main() {
     const menu = await valuta(menuIntero());
     const dopo = (a, n) => menu.slice(menu.indexOf(a), menu.indexOf(a) + n);
     assert.deepEqual(dopo('Rapportini', 2), ['Rapportini', 'Ticket'], 'menu: ' + menu.join(', '));
-    assert.deepEqual(dopo('Documenti', 3), ['Documenti', 'Partita IVA', 'Immobili'], 'menu: ' + menu.join(', '));
+    // 08/12/2026 (vendite.md §3): Ticket sta in Lavoro dopo Rapportini; l'archivio è Documenti › Archivio documenti; Altro non c'è più.
+    assert.deepEqual(dopo('Documenti', 4), ['Documenti', 'Documenti partita IVA', 'Immobili', 'Archivio documenti'], 'menu: ' + menu.join(', '));
     assert.deepEqual(dopo('Studio e utenti', 3), ['Studio e utenti', 'Persone', 'Modelli'], 'menu: ' + menu.join(', '));
-    assert.deepEqual(dopo('Clienti e fornitori', 3), ['Clienti e fornitori', 'Impostazioni fatture', 'Documenti'], 'menu: ' + menu.join(', '));
-    passo('Dashboard coi riquadri dei ticket; menu della mappa: Ticket; Documenti › Partita IVA, Immobili; Impostazioni › Modelli; Altro › Documenti');
+    assert.equal(menu.indexOf('Altro'), -1, 'niente Altro: ' + menu.join(', '));
+    passo('Dashboard coi riquadri dei ticket; menu: Lavoro › Rapportini, Ticket; Documenti › Documenti partita IVA, Immobili, Archivio documenti; Impostazioni › Modelli');
 
     await vai('#ticket');
     await unGiallo('Ticket aperti');
@@ -278,9 +279,9 @@ async function main() {
     assert.match(pannRap, new RegExp('Ticket ' + nuovo.numero.replace(/\//g, '\\/')), 'il pannello del rapportino ha la pillola del ticket');
     assert.match(pannRap, /Da inviare/);
     assert.ok(!/firm/i.test(pannRap), 'nessuna parola della firma');
-    await clicca('Altre azioni', '.pannello', 400);
-    assert.ok(!/firm/i.test(await valuta("document.querySelector('.menu').innerText")), 'niente "Carica il foglio firmato"');
-    await valuta("document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })); true");
+    // 08/12/2026: niente menu ⋯ nel piede; niente Avviso di parcella finché il ticket è aperto (il lavoro aspetta la chiusura).
+    assert.equal(await valuta("!!document.querySelector('.pannello .piede [aria-label=\"Altre azioni\"]')"), false, 'niente ⋯');
+    assert.equal(await valuta("!!document.querySelector('.pannello [data-azione=avviso-parcella]')"), false, 'niente Avviso di parcella col ticket aperto');
     assert.equal((await server('rapportini?idTicket=' + nuovo.id)).rapportini[0].stato, 'BOZZA');
     passo('Rapportino del ticket ' + rap.id + ': Da inviare, niente firma da caricare (si fattura anche da inviare)');
 
@@ -307,7 +308,7 @@ async function main() {
     tk = (await server('ticket?id=' + nuovo.id)).ticket;
     assert.equal(tk.stato, 'chiuso');
     assert.equal(tk.fatturazione, 'ticket');
-    assert.match(await testoAvvisi(), /Chiuso: va in Da fatturare/, 'l\'avviso dice dove va');
+    assert.match(await testoAvvisi(), /Chiuso: da fatturare con una parcella pro-forma/, 'l\'avviso dice dove va');
     passo('Chiuso con "Una riga per l\'intervento" (la proposta era "nel contratto")');
 
     // ------------------------------------------------------------- 7. Da fatturare, una volta sola
@@ -316,15 +317,19 @@ async function main() {
     assert.ok(voce, 'il ticket è una voce di Da fatturare');
     assert.equal(voce.pronta, true);
     assert.ok(![].concat(...df.gruppi.map(g => g.voci)).some(v => v.tipo === 'rapportino' && v.id === rap.id), 'il suo rapportino non è una voce a parte');
-    await vai('#fatturazione');
-    testo = await testoPagina();
-    assert.ok(testo.indexOf('Intervento ' + nuovo.numero) >= 0, 'Da fatturare mostra la voce del ticket');
-    await valuta(`(() => { const r = [...document.querySelectorAll('.tab-df .r')].find(x => x.textContent.indexOf('Intervento ${nuovo.numero}') >= 0); r.querySelector('input.casella-df').click(); return true; })()`);
+    // 08/12/2026 (vendite.md §4): Da fatturare non c'è più; il ticket si sceglie in Parcelle pro-forma › Nuova parcella
+    // pro-forma, fra le altre cose da fatturare sotto i rapportini.
+    await vai('#invoice/proforma');
+    await clicca('Nuova parcella pro-forma', '#principale', 1800);
+    testo = await testoFinestra();
+    assert.ok(testo.indexOf('Intervento ' + nuovo.numero) >= 0, 'la finestra mostra la voce del ticket');
+    await valuta(`(() => { const r = [...document.querySelectorAll('.finestra .voce-pf')].find(x => x.textContent.indexOf('Intervento ${nuovo.numero}') >= 0); r.querySelector('input.casella-df').click(); return true; })()`);
     await aspetta(500);
     await foto('7-da-fatturare');
-    await clicca('Prepara la bozza', '#principale', 2500);
+    await valuta("document.querySelector('.finestra [data-azione=prepara-proforma]').click(); true");
+    await aspetta(2500);
     const hashBozza = await valuta('location.hash');
-    assert.match(hashBozza, /^#fatturazione\/bozza\/\d+$/, 'si apre la bozza');
+    assert.match(hashBozza, /^#invoice\/proforma\/\d+$/, 'si apre la parcella pro-forma');
     const bozza = (await server('fattura?id=' + hashBozza.split('/').pop())).fattura;
     assert.ok(bozza.righe.some(r => r.descrizione === rigaPrevista), 'la bozza ha proprio la riga mostrata alla chiusura: ' + bozza.righe.map(r => r.descrizione).join(' | '));
     df = await server('daFatturare');
@@ -333,7 +338,7 @@ async function main() {
     assert.equal(due1.ok, false, 'il ticket non si fattura due volte');
     const due2 = await server('preparaFattura', { idCliente: 'C002', voci: [{ tipo: 'rapportino', id: rap.id }] });
     assert.equal(due2.ok, false, 'nemmeno il suo rapportino da solo');
-    passo('Da fatturare → bozza ' + bozza.riferimento + ' con la riga del ticket; due volte no (ticket: "' + due1.errore + '")');
+    passo('Nuova parcella pro-forma → ' + bozza.riferimento + ' con la riga del ticket; due volte no (ticket: "' + due1.errore + '")');
 
     // ------------------------------------------------------------- 8. documento caricato con /carica e collegamento OneDrive
     await vai('#documenti');

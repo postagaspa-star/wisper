@@ -1092,7 +1092,6 @@ private fun DaFatturareCommessa(dati: Dati, k: Cruscotto, viste: Map<String, Vis
     val da = k.rapportini.filter { eu.stgm.wisper.rapportino.Conti.daFatturare(it) }.sortedBy { it.data }
     val inviati = da.filter { !it.daInviare }
     val inBozza = da.filter { it.daInviare }
-    var conferma by remember { mutableStateOf(false) }
 
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         RiquadroConti(
@@ -1110,32 +1109,12 @@ private fun DaFatturareCommessa(dati: Dati, k: Cruscotto, viste: Map<String, Vis
         return
     }
     ElencoRapportini(da, viste, nav)
-    if (LocalPermessi.current.modifica(Moduli.FATTURAZIONE)) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        PulsanteBordo("Segna fatturati", { conferma = true }, Modifier.weight(1f))
+    // 08/12/2026 (vendite.md §4.2): "Segna fatturati" non c'è più: si fattura con l'Avviso di parcella (una parcella
+    // pro-forma per cliente); diventano fatturati da soli quando torna l'XML.
+    val perm = LocalPermessi.current
+    if (perm.modifica(Moduli.FATTURAZIONE)) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (perm.costi) PulsanteBordo("Avviso di parcella", { avvisoDiParcella(dati, nav, avvisi, da) }, Modifier.weight(1f))
         PulsanteGialloMedio("Prepara riepilogo", { nav.vai("invio/scelti/" + da.joinToString(",") { it.idLocale }) }, Modifier.weight(1f))
-    }
-
-    if (conferma) {
-        val somma = da.sumOf { totaleDi(it) }
-        FoglioConferma(
-            titolo = if (da.size == 1) "Segnare 1 lavoro come fatturato?" else "Segnare ${da.size} lavori come fatturati?",
-            testo = "${Testo.euro(somma)}. Spariscono da Da fatturare.",
-            azione = "Segna fatturati",
-            onConferma = {
-                conferma = false
-                val cambio = dati.cambiaStato(da.map { it.idLocale }, Stato.FATTURATO)
-                if (cambio.quanti > 0) {
-                    avvisi.mostra(if (cambio.quanti == 1) "Segnato fatturato" else "${cambio.quanti} lavori segnati fatturati") {
-                        // Ognuno torna com'era dove si può: uno già partito come fatturato il server non lo riporta indietro.
-                        val tornati = dati.annullaCambioStato(cambio)
-                        val restano = cambio.quanti - tornati
-                        if (restano == 1) avvisi.mostra("1 lavoro resta fatturato: il server non lo riporta indietro")
-                        else if (restano > 1) avvisi.mostra("$restano lavori restano fatturati: il server non li riporta indietro")
-                    }
-                }
-            },
-            onAnnulla = { conferma = false },
-        )
     }
 }
 

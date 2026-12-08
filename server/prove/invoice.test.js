@@ -124,7 +124,11 @@ test('Preventivi e Parcelle pro-forma: riepilogo ed elenco, niente colonna SdI; 
   assert.ok(p.righe.find(x => x.numero === 'PR/2026/014').email.il);
   const f = ok(await manuel('invoice', { parte: 'proforma' }));
   controllaRiepilogo(f);
-  assert.deepEqual(f.righe.map(x => [x.numero, x.tipoNome, x.statoTesto]), [['W-15', 'Parcella pro-forma', 'Da mandare'], ['W-14', 'Parcella pro-forma', 'Pagata']]);
+  // 1.10.0 (vendite.md §4.3-4.5): fra le pro-forma solo le bozze; la W-14, fatturata (passata a FlexTax) e gia' pagata, sta in Vendite.
+  assert.deepEqual(f.righe.map(x => [x.numero, x.tipoNome, x.statoTesto]), [['W-15', 'Parcella pro-forma', 'Da mandare']]);
+  const w14 = ok(await manuel('invoice', { parte: 'vendite' })).righe.find(x => x.numero === 'W-14');
+  assert.deepEqual([w14.inAttesaXml, w14.stato, w14.tipoNome], [true, 'incassata', 'Fattura']);
+  assert.ok(ok(await manuel('invoice', { parte: 'vendite' })).righe.filter(x => x.numero !== 'W-14').every(x => x.inAttesaXml === false));
   assert.equal((await manuel('invoice', { parte: 'altro' })).ok, false);
   // Il collaboratore non vede fatture ne' preventivi.
   const v = await marco('invoice', { parte: 'vendite' });

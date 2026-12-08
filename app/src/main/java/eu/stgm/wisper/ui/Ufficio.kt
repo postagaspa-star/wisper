@@ -240,7 +240,7 @@ fun SchermataUfficio(dati: Dati, nav: Navigatore) {
             val n = g.rapportini.size
             FoglioConferma(
                 titolo = "Segnare ${Testo.quanti(n, "lavoro", "lavori")} di ${g.chi.nome} come ${if (n == 1) "fatturato" else "fatturati"}?",
-                testo = "${Numeri.euro(g.totale)}. Spariscono da Da fatturare.",
+                testo = "${Numeri.euro(g.totale)}. Non sono più da fatturare.",
                 azione = "Segna fatturati",
                 onConferma = {
                     daConfermare = null

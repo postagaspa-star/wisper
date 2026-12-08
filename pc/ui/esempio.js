@@ -2140,7 +2140,8 @@
     let riepilogo;
     if (parte === 'vendite' || parte === 'proforma') {
       const vendite = parte === 'vendite';
-      const lista = F.fatture.filter(f => (vendite ? f.stato === 'emessa' || f.stato === 'annullata' : (f.stato === 'bozza' || f.stato === 'pronta') && f.tipo === 'fattura'));
+      // 08/12/2026 (vendite.md §4.5, come il server 0.19.0): in Vendite anche le fatturate in attesa dell'XML; fra le pro-forma solo le bozze.
+      const lista = F.fatture.filter(f => (vendite ? f.stato === 'emessa' || f.stato === 'annullata' || (f.stato === 'pronta' && f.tipo === 'fattura') : f.stato === 'bozza' && f.tipo === 'fattura'));
       tutte = lista.map(f => {
         const s = sog(f.idCliente);
         const et = etichettaInv(s);
@@ -2156,14 +2157,14 @@
         const statoTesto = { stornata: 'Stornata', incassata: 'Incassata', scaduta: 'Scaduta', in_parte: 'In parte', da_incassare: 'Da incassare', pagata: 'Pagata', mandata: 'Mandata', da_mandare: 'Da mandare' }[stato];
         const aperta = (f.scadenze || [])[0];
         return { id: f.id, tipo: vendite ? f.tipoDocumento : 'proforma', tipoNome: vendite ? NOMI_TIPO_INV[f.tipoDocumento] || f.tipoDocumento : 'Parcella pro-forma',
-          numero: vendite ? f.numero || f.riferimento : f.riferimento, data: f.data, idSoggetto: f.idCliente, soggetto: s ? s.nome : f.cliente, etichetta: et, ateco, oggetto: f.causale,
+          numero: vendite ? f.numero || f.riferimento : f.riferimento, inAttesaXml: f.stato === 'pronta', data: f.data, idSoggetto: f.idCliente, soggetto: s ? s.nome : f.cliente, etichetta: et, ateco, oggetto: f.causale,
           imponibile: f.conti.baseIva, iva: f.conti.iva, totale: f.conti.totale, fatto: f.stato === 'annullata' ? 0 : f.incassato, daFare: f.stato === 'annullata' ? 0 : f.residuo,
           stato, statoTesto, scadenza: aperta ? aperta.data : '', annullata: f.stato === 'annullata', pronta: f.stato === 'pronta',
           email: f.avvisoInviatoIl ? { il: f.avvisoInviatoIl } : null, sdi: vendite ? sdiVenditaEsempio(f, et === 'PA') : null, filtri };
       });
       riepilogo = riepilogoInv(tutte.filter(r => String(r.data).slice(0, 4) === anno));
       stati = vendite ? [['tutte', 'Tutte'], ['da_incassare', 'Da incassare'], ['incassate', 'Incassate'], ['scadute', 'Scadute']]
-        : [['tutte', 'Tutte'], ['da_mandare', 'Da mandare'], ['mandate', 'Mandate'], ['pagate', 'Pagate']];
+        : [['tutte', 'Tutte'], ['da_mandare', 'Da mandare'], ['mandate', 'Mandate']];
     } else if (parte === 'acquisti') {
       tutte = F.ricevute.map(x => {
         const s = sog(x.idFornitore);

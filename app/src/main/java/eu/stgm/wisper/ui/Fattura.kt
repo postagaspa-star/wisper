@@ -65,6 +65,10 @@ import java.time.LocalDate
  * server, il passaggio al programma (prospetto da copiare, XML da completare), la
  * fattura emessa con gli incassi, le note di credito. Un solo giallo secondo lo
  * stato; il resto nel menu ⋯.
+ *
+ * Dalla 1.10.0 (vendite.md §4.2) la bozza è la **parcella pro-forma**: Anteprima, Invia (la pagina d'invio come quella
+ * dei rapportini, [SchermataInvioProforma]) e Fattura (era "Passa al programma"); un solo giallo, Invia finché non è
+ * mandata, poi Fattura. Elimina sta nel menu ⋯.
  */
 
 /** Le azioni che finiscono anche se la pagina se ne va (un salvataggio, l'Annulla). */
@@ -91,7 +95,6 @@ fun SchermataFattura(dati: Dati, nav: Navigatore, id: String) {
     var nota by remember { mutableStateOf(false) }
     var emessaAMano by remember { mutableStateOf(false) }
     var scarta by remember { mutableStateOf<String?>(null) }
-    var avviso by remember { mutableStateOf<File?>(null) }
     var lavoro by remember { mutableStateOf(false) }
 
     fun ricarica() { giro++; RicordoFatture.giro++ }
@@ -134,18 +137,8 @@ fun SchermataFattura(dati: Dati, nav: Navigatore, id: String) {
     val modificabile = scrive && x.modificabile && x.bozza
     val listino by dati.listino.collectAsStateWithLifecycle()
 
-    // 13/11/2026 (Andrea: "durante la bozza della fattura non c'è la possibilità di metterla come parcella pro-forma"):
-    // prima stava nel menu ⋯ col nome "Parcella pro-forma"; ora è un pulsante della pagina. Azioni del server invariate.
-    val proForma: () -> Unit = {
-        avvisi.mostra("Preparo la parcella pro-forma…")
-        scope.launch {
-            dati.fase4.pacchetto(x.id).fold(
-                { p -> runCatching { Stampa.documentoFase4(ctx, "avvisoParcella", p.modello, ProspettoPdf.avviso(p.modello, ana.ragioneSociale, regole), "Parcella pro-forma ${x.riferimento} ${x.cliente}",
-                    org.json.JSONObject().put("oggi", LocalDate.now().toString()).put("impostazioni", org.json.JSONObject(ana.impostazioni))) } },
-                { Result.failure(it) },
-            ).onSuccess { avviso = it }.onFailure { avvisi.mostra(spiegaErrore2(it, "La parcella pro-forma non si è preparata: riprova")) }
-        }
-    }
+    // 08/12/2026 (vendite.md §4.2): la bozza è la parcella pro-forma; mandata = col suo invio fatto (avvisoInviatoIl).
+    val mandata = x.avvisoInviatoIl.isNotBlank()
     // La copia in PDF di una fattura emessa, col suo numero (1.4.0): dal 13/11/2026 è un pulsante della pagina.
     val titoloPdf = when {
         x.nota -> "Nota di credito"
@@ -180,20 +173,26 @@ fun SchermataFattura(dati: Dati, nav: Navigatore, id: String) {
             Testata(onIndietro = { nav.indietro() }) { PulsanteTondo(Icone.altro, "Altre azioni", { menu = true }) }
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    PillolaStato4(x.statoVisto)
+                    if (x.bozza && !x.nota) {
+                        if (mandata) Pillolina("Mandata", c.inviatoTesto, c.inviatoFondo) else Pillolina("Da mandare", c.gialloTesto, c.gialloTenue)
+                    } else PillolaStato4(x.statoVisto)
                     if (x.nota) PillolaStato4("Nota di credito")
                 }
                 Text(
                     when {
-                        x.bozza -> (if (x.nota) "Nota in bozza per " else "Bozza per ") + x.cliente
-                        x.pronta -> (if (x.nota) "Nota pronta per " else "Pronta per ") + x.cliente
+                        x.bozza -> (if (x.nota) "Nota di credito per " else "Parcella pro-forma per ") + x.cliente
+                        x.pronta -> (if (x.nota) "Nota pronta per " else "Fatturata per ") + x.cliente
                         x.nota -> "Nota di credito " + x.numero
                         else -> "Fattura " + x.numero
                     },
                     style = Testi.titoloPagina.copy(fontSize = 26.sp(), lineHeight = 31.sp()), color = c.testo,
                 )
                 Text(
-                    listOf("Rif. ${x.riferimento}", if (x.numero.isNotBlank() && !(x.bozza || x.pronta)) x.cliente else "", giornoDi(x.data)).filter { it.isNotBlank() }.joinToString(" · "),
+                    listOf(
+                        "Rif. ${x.riferimento}", if (x.numero.isNotBlank() && !(x.bozza || x.pronta)) x.cliente else "", giornoDi(x.data),
+                        if (x.bozza && mandata) "mandata il " + dataBreve(x.avvisoInviatoIl) else "",
+                        if (x.bozza) "non è ancora una fattura" else if (x.pronta) "numero da FlexTax" else "",
+                    ).filter { it.isNotBlank() }.joinToString(" · "),
                     style = Testi.secondarioGrande, color = c.tenue,
                 )
                 if (x.fatturaCollegata.isNotBlank()) Text("Corregge la fattura " + x.fatturaCollegata, style = Testi.secondarioGrande, color = c.tenue)
@@ -219,8 +218,16 @@ fun SchermataFattura(dati: Dati, nav: Navigatore, id: String) {
             }
             if (x.mancano.isNotEmpty() && x.bozza) {
                 Scheda(orizzontale = 16.dp, verticale = 12.dp, spazio = 4.dp) {
-                    Text("Prima di passarla al programma manca", style = Testi.forte, color = c.testo)
+                    Text("Prima di fatturarla manca", style = Testi.forte, color = c.testo)
                     x.mancano.forEach { Text(it.testo, style = Testi.secondario, color = c.gialloTesto) }
+                }
+            }
+            // 08/12/2026: Anteprima, e il pulsante (Invia o Fattura) che non è il giallo in fondo.
+            if (x.bozza) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                PulsanteBordo("Anteprima", { nav.vai("anteprima/fattura/${x.id}") }, Modifier.weight(1f).bersaglio("anteprima-proforma"), icona = Icone.occhio)
+                if (scrive && !x.nota) {
+                    if (mandata) PulsanteBordo("Invia di nuovo", { nav.vai("invio/proforma/${x.id}") }, Modifier.weight(1f), icona = Icone.invia)
+                    else PulsanteBordo("Fattura", { nav.vai("fattura-passa/${x.id}") }, Modifier.weight(1f).bersaglio("fattura-proforma"), icona = Icone.fatturazione)
                 }
             }
 
@@ -243,9 +250,6 @@ fun SchermataFattura(dati: Dati, nav: Navigatore, id: String) {
                     ContiDellaFattura(k, x.parametri, x.regoleConfermate || (x.bozza && regole.confermate), nota = x.nota)
                     if (x.totaleBozza != null && x.totaleBozza != k.totale) Text("La bozza diceva " + euro(x.totaleBozza), style = Testi.secondario, color = c.tenue)
                 }
-            }
-            if (scrive && (x.bozza || x.pronta) && !x.nota) {
-                PulsanteBordo("Parcella pro-forma", proForma, Modifier.fillMaxWidth().bersaglio("pro-forma"), icona = Icone.pdf, nota = eu.stgm.wisper.rapportino.ModelliDocumenti.sigla("FAT-01"))
             }
             if (x.emessa) PulsanteBordo("$titoloPdf in PDF", pdfEmessa, Modifier.fillMaxWidth().bersaglio("pdf-documento"), icona = Icone.pdf, nota = eu.stgm.wisper.rapportino.ModelliDocumenti.sigla("FAT-02"))
 
@@ -309,13 +313,16 @@ fun SchermataFattura(dati: Dati, nav: Navigatore, id: String) {
         // Un solo giallo, secondo lo stato (§13.2).
         if (scrive) {
             val giallo: Pair<String, () -> Unit>? = when {
-                x.bozza -> "Passa al programma" to { nav.vai("fattura-passa/${x.id}") }
+                x.bozza && x.nota -> "Passa a FlexTax" to { nav.vai("fattura-passa/${x.id}") }
+                x.bozza && !mandata -> "Invia" to { nav.vai("invio/proforma/${x.id}") }
+                x.bozza -> "Fattura" to { nav.vai("fattura-passa/${x.id}") }
                 x.pronta -> "Importa l'XML emesso" to { nav.vai("fatture-importa") }
                 x.emessa && !x.nota && (x.residuo ?: 0.0) > 0 -> "Segna un incasso" to { incasso = true }
                 else -> null
             }
             if (giallo != null) FondoConPulsante(Modifier.align(Alignment.BottomCenter)) {
-                PulsantePrincipale(giallo.first, giallo.second, abilitato = !lavoro, icona = if (x.emessa) Icone.piu else null)
+                PulsantePrincipale(giallo.first, giallo.second, Modifier.bersaglio("giallo-fattura"), abilitato = !lavoro,
+                    icona = when { x.emessa -> Icone.piu; giallo.first == "Invia" -> Icone.invia; else -> null })
             }
         }
     }
@@ -325,7 +332,7 @@ fun SchermataFattura(dati: Dati, nav: Navigatore, id: String) {
     if (menu) {
         FoglioDalBasso({ menu = false }) {
             Text("Altre azioni", style = Testi.titoloScheda, color = c.testo)
-            VoceMenu(Icone.pdf, "Prospetto (PDF)", { menu = false; nav.vai("fattura-passa/${x.id}") })
+            VoceMenu(Icone.pdf, "Il prospetto per FlexTax", { menu = false; nav.vai("fattura-passa/${x.id}") }, nota = eu.stgm.wisper.rapportino.ModelliDocumenti.sigla("FAT-03"))
             // La parcella pro-forma e il PDF della fattura emessa sono pulsanti della pagina (13/11/2026), non più qui.
             if (scrive && x.pronta) {
                 VoceMenu(Icone.indietroStato, "Torna in bozza", {
@@ -344,7 +351,7 @@ fun SchermataFattura(dati: Dati, nav: Navigatore, id: String) {
                 VociPortale(dati, info, eu.stgm.wisper.rapportino.InCoda7.portaleInCoda("fattura", x.id, info?.id.orEmpty(), ops7), puoPubblicare = x.idCliente.isNotBlank(), onPubblica = { pubblica7 = true }, onFatto = { menu = false })
             }
             if (x.emessa && !x.nota && vedePagamenti() && scrive) VoceMenu(Icone.chiudi, "Non mandare promemoria", { menu = false; nonSollecitare = true })
-            if (scrive && (x.bozza || x.pronta)) VoceMenu(Icone.cestino, if (x.bozza) "Scarta la bozza" else "Scarta", { menu = false; scarta = "" }, pericolo = true)
+            if (scrive && (x.bozza || x.pronta)) VoceMenu(Icone.cestino, when { !x.bozza -> "Scarta"; x.nota -> "Elimina la nota di credito"; else -> "Elimina la parcella pro-forma" }, { menu = false; scarta = "" }, pericolo = true)
         }
     }
 
@@ -389,22 +396,28 @@ fun SchermataFattura(dati: Dati, nav: Navigatore, id: String) {
     if (emessaAMano) FoglioSegnaEmessa(dati, x, onChiudi = { emessaAMano = false }) { nuova -> emessaAMano = false; f = nuova; RicordoFatture.giro++ }
     scarta?.let { domanda ->
         FoglioConferma(
-            if (x.bozza) "Scartare la bozza ${x.riferimento}?" else "Scartare la ${x.riferimento}?",
+            if (x.bozza) "Eliminare la ${x.riferimento}?" else "Scartare la ${x.riferimento}?",
             domanda.ifBlank { "Le cose che ha dentro tornano da fatturare." },
-            "Scarta", pericolo = true,
+            if (x.bozza) "Elimina" else "Scarta", pericolo = true,
             onConferma = {
                 val conferma = domanda.isNotBlank()
                 scarta = null
                 scope.launch {
                     dati.fase4.scartaFattura(x.id, "", conferma)
-                        .onSuccess { RicordoFatture.giro++; avvisi.mostra("Scartata: le sue cose tornano da fatturare"); nav.indietro() }
+                        .onSuccess {
+                            RicordoFatture.giro++
+                            if (x.bozza) {
+                                // Indietro c'è spesso l'anteprima della pro-forma appena eliminata: si torna all'elenco.
+                                avvisi.mostra("Eliminata: le sue cose tornano da fatturare")
+                                nav.apriPila(Sezione.FATTURAZIONE, listOf("invoice/proforma"))
+                            } else { avvisi.mostra("Scartata: le sue cose tornano da fatturare"); nav.indietro() }
+                        }
                         .onFailure { e -> daConfermare(e)?.let { scarta = it.message.orEmpty() } ?: avvisi.mostra(spiegaErrore2(e, "Non è stata scartata: riprova")) }
                 }
             },
             onAnnulla = { scarta = null },
         )
     }
-    avviso?.let { pdf -> FoglioAvvisoParcella(dati, x, pdf, ana.cliente(x.idCliente)?.email.orEmpty(), onChiudi = { avviso = null }) { avviso = null; giro++ } }
 }
 
 private fun Int.sp() = androidx.compose.ui.unit.TextUnit(this.toFloat(), androidx.compose.ui.unit.TextUnitType.Sp)
@@ -623,7 +636,7 @@ private fun FoglioDettagliBozza(dati: Dati, x: Fattura, onChiudi: () -> Unit, on
 
 /** Prepara una nota di credito (§9.5): tutta, o le righe scelte con l'importo; il motivo è obbligatorio. */
 @Composable
-private fun FoglioNotaCredito(dati: Dati, x: Fattura, onChiudi: () -> Unit, onPronta: (Fattura) -> Unit) {
+internal fun FoglioNotaCredito(dati: Dati, x: Fattura, onChiudi: () -> Unit, onPronta: (Fattura) -> Unit) {
     val c = W.colori
     val avvisi = LocalAvvisi.current
     val scope = rememberCoroutineScope()
@@ -677,7 +690,7 @@ private fun FoglioNotaCredito(dati: Dati, x: Fattura, onChiudi: () -> Unit, onPr
 
 /** Segna emessa senza XML: il numero lo scrive Manuel, mai proposto da Wisper; il server chiede conferma. */
 @Composable
-private fun FoglioSegnaEmessa(dati: Dati, x: Fattura, onChiudi: () -> Unit, onFatto: (Fattura) -> Unit) {
+internal fun FoglioSegnaEmessa(dati: Dati, x: Fattura, onChiudi: () -> Unit, onFatto: (Fattura) -> Unit) {
     val c = W.colori
     val avvisi = LocalAvvisi.current
     val scope = rememberCoroutineScope()
@@ -706,44 +719,14 @@ private fun FoglioSegnaEmessa(dati: Dati, x: Fattura, onChiudi: () -> Unit, onFa
     }
 }
 
-/** La parcella pro-forma (fino alla 1.3 "avviso di parcella"): condividere il PDF o mandarlo dal postino (segna la data). */
-@Composable
-private fun FoglioAvvisoParcella(dati: Dati, x: Fattura, pdf: File, email: String, onChiudi: () -> Unit, onMandato: () -> Unit) {
-    val c = W.colori
-    val ctx = LocalContext.current
-    val avvisi = LocalAvvisi.current
-    val scope = rememberCoroutineScope()
-    // 06/11/2026: l'email del cliente com'è adesso (arriva anche dopo, se le anagrafiche si rileggono); scritta a mano resta.
-    var aScritto by remember { mutableStateOf<String?>(null) }
-    val a = aScritto ?: email
-    LaunchedEffect(Unit) { if (!dati.esempio) dati.aggiorna() }
-    var inCorso by remember { mutableStateOf(false) }
-    FoglioDalBasso(onChiudi) {
-        Text("Parcella pro-forma", style = Testi.titoloScheda, color = c.testo)
-        Text("Documento senza valore fiscale: la fattura si emette al pagamento", style = Testi.secondarioGrande, color = c.tenue)
-        PulsanteBordo("Apri il PDF", { Stampa.apri(ctx, pdf) }, Modifier.fillMaxWidth(), icona = Icone.pdf)
-        PulsanteBordo("Condividi il PDF", { Stampa.condividi(ctx, pdf, "Parcella pro-forma ${x.riferimento}") }, Modifier.fillMaxWidth(), icona = Icone.condividi)
-        CampoTesto(a, { aScritto = it.trim() }, "A", Modifier.fillMaxWidth(), tastiera = KeyboardType.Email)
-        PulsantePrincipale(if (inCorso) "Mando…" else "Mandalo per email", {
-            if (inCorso || !a.contains('@')) { if (!a.contains('@')) avvisi.mostra("Scrivi l'email del cliente"); return@PulsantePrincipale }
-            inCorso = true
-            scope.launch {
-                dati.fase4.inviaAvviso(x.id, a, "Parcella pro-forma", "Buongiorno,\nin allegato la parcella pro-forma. La fattura la emetto al pagamento.\n\nCordiali saluti", pdf)
-                    .onSuccess { avvisi.mostra("Parcella pro-forma mandata a $a"); onMandato() }
-                    .onFailure { avvisi.mostra(spiegaErrore2(it, "La parcella pro-forma non è partita: guarda la posta inviata prima di riprovare")) }
-                inCorso = false
-            }
-        }, altezza = 56.dp, abilitato = !inCorso)
-    }
-}
-
 // ---------------------------------------------------------------------------------- passa al programma
 
 /**
- * Passa al programma (§13.2, §15.6): cosa passi, il prospetto con Copia su ogni campo,
- * condividi il prospetto (PDF) e l'XML da completare (col nome che dice di non
- * inviarlo), Invio allo SDI · Non collegato, e il giallo "Segna come passata al
- * programma" (solo per una bozza). Per una pronta o un'emessa è il prospetto da rivedere.
+ * Fattura (era "Passa al programma", §13.2, §15.6; 08/12/2026 vendite.md §4.4, Andrea: "al posto del tasto passa al
+ * programma ci deve essere quello con scritto Fattura"): cosa fatturi, il prospetto con Copia su ogni campo, condividi il
+ * prospetto (PDF) e l'XML da completare (col nome che dice di non inviarlo), Invio allo SDI · Lo fa FlexTax, e il giallo
+ * "Fattura" (solo per una bozza; "Passa a FlexTax" per una nota di credito): la parcella va in Vendite, da incassare, in
+ * attesa dell'XML col numero. Per una fatturata o un'emessa è il prospetto da rivedere.
  */
 @Composable
 fun SchermataPassa(dati: Dati, nav: Navigatore, id: String) {
@@ -775,8 +758,13 @@ fun SchermataPassa(dati: Dati, nav: Navigatore, id: String) {
         inCorso = true
         scope.launch {
             dati.fase4.passaAlProgramma(x.id, conferma)
-                .onSuccess { RicordoFatture.giro++; avvisi.mostra("${x.riferimento} passata al programma: quando la emetti, importa l'XML"); nav.indietro() }
-                .onFailure { e -> daConfermare(e)?.let { domanda = it.message } ?: avvisi.mostra(spiegaErrore2(e, "Non è passata: riprova")) }
+                .onSuccess { (nuova, _) ->
+                    RicordoFatture.giro++
+                    avvisi.mostra(if (x.nota) "${x.riferimento} passata a FlexTax: quando l'ha emessa, importa l'XML" else "${x.riferimento} fatturata: è in Vendite da incassare; quando FlexTax l'ha emessa, importa l'XML")
+                    // Dopo Fattura si va in Vendite con l'anteprima della fatturata aperta (come il computer).
+                    nav.apriPila(Sezione.FATTURAZIONE, listOf("invoice/vendite", "anteprima/fattura/${nuova.id.ifBlank { x.id }}"))
+                }
+                .onFailure { e -> daConfermare(e)?.let { domanda = it.message } ?: avvisi.mostra(spiegaErrore2(e, "Non è fatturata: riprova")) }
             inCorso = false
         }
     }
@@ -787,7 +775,7 @@ fun SchermataPassa(dati: Dati, nav: Navigatore, id: String) {
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             Testata(onIndietro = { nav.indietro() })
-            TitoloPagina(if (f?.bozza == true) "Passa al programma" else "Prospetto", sopra = f?.let { "Rif. ${it.riferimento} · ${it.cliente}" })
+            TitoloPagina(if (f?.bozza == true) (if (f.nota) "Passa a FlexTax" else "Fattura") else "Prospetto", sopra = f?.let { "Rif. ${it.riferimento} · ${it.cliente}" })
             when {
                 fattura is Lettura.Errore -> SchedaErrore(fattura.messaggio) { giro++ }
                 pacchetto is Lettura.Errore -> SchedaErrore(pacchetto.messaggio) { giro++ }
@@ -795,7 +783,7 @@ fun SchermataPassa(dati: Dati, nav: Navigatore, id: String) {
                 else -> {
                     if (!regole.confermate || p.avviso.isNotBlank()) FasciaRegole(null)
                     Scheda(orizzontale = 18.dp, verticale = 14.dp, spazio = 4.dp) {
-                        Text("Cosa passi al programma", style = Testi.forteGrande, color = c.testo)
+                        Text(if (f.bozza) "Cosa fatturi" else "Il documento", style = Testi.forteGrande, color = c.testo)
                         RigaDato("Cliente", f.cliente)
                         RigaDato("Righe", "${f.righe.count { !it.bollo }}")
                         RigaDato("Totale della fattura", euro(f.conti?.totale))
@@ -803,7 +791,7 @@ fun SchermataPassa(dati: Dati, nav: Navigatore, id: String) {
                         RigaDato("Scadenza", f.scadenza.let(::dataVista))
                     }
                     if (p.mancano.isNotEmpty()) Scheda(orizzontale = 16.dp, verticale = 12.dp, spazio = 4.dp) {
-                        Text("Prima di passarla al programma manca", style = Testi.forte, color = c.testo)
+                        Text("Prima di fatturarla manca", style = Testi.forte, color = c.testo)
                         p.mancano.forEach { Text(it.testo, style = Testi.secondario, color = c.gialloTesto) }
                     }
                     if (p.conProspetto) PulsanteBordo("Condividi il prospetto (PDF)", {
@@ -848,16 +836,16 @@ fun SchermataPassa(dati: Dati, nav: Navigatore, id: String) {
         }
         if (scrive && p != null && p.mancano.isEmpty()) {
             FondoConPulsante(Modifier.align(Alignment.BottomCenter)) {
-                PulsantePrincipale(if (inCorso) "Un momento…" else "Segna come passata al programma", { if (!inCorso) passa(false) }, abilitato = !inCorso)
+                PulsantePrincipale(if (inCorso) "Un momento…" else if (f?.nota == true) "Passa a FlexTax" else "Fattura", { if (!inCorso) passa(false) }, Modifier.bersaglio("segna-passata"), abilitato = !inCorso)
             }
         }
     }
     domanda?.let { d ->
-        FoglioConferma("Le regole non sono confermate", d, "Passala lo stesso", onConferma = { domanda = null; passa(true) }, onAnnulla = { domanda = null })
+        FoglioConferma("Le regole non sono confermate", d, if (f?.nota == true) "Passala lo stesso" else "Fattura lo stesso", onConferma = { domanda = null; passa(true) }, onAnnulla = { domanda = null })
     }
 }
 
-/** Una fattura nuova con le righe libere: si sceglie il cliente, poi la bozza vuota. */
+/** "Senza rapportini": una parcella pro-forma vuota con le righe libere; si sceglie il cliente, poi si apre. */
 @Composable
 fun SchermataNuovaFattura(dati: Dati, nav: Navigatore) {
     val avvisi = LocalAvvisi.current
@@ -866,15 +854,15 @@ fun SchermataNuovaFattura(dati: Dati, nav: Navigatore) {
     var aperto by remember { mutableStateOf(true) }
     Column(Modifier.fillMaxSize().background(W.colori.fondo).padding(MarginePagina), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Testata(onIndietro = { nav.indietro() })
-        TitoloPagina("Nuova fattura")
+        TitoloPagina("Parcella pro-forma senza rapportini")
         PulsanteBordo("Scegli il cliente", { aperto = true }, Modifier.fillMaxWidth(), icona = Icone.clienti)
     }
     if (aperto) FoglioSceltaCliente(ana, "", { cl ->
         aperto = false
         if (cl != null) scope.launch {
             dati.fase4.nuovaFattura(cl.id)
-                .onSuccess { RicordoFatture.giro++; nav.indietro(); nav.vai("fattura/${it.id}") }
-                .onFailure { avvisi.mostra(spiegaErrore2(it, "La bozza non si è creata: riprova")) }
+                .onSuccess { RicordoFatture.giro++; nav.apriPila(Sezione.FATTURAZIONE, listOf("invoice/proforma", "fattura/${it.id}")) }
+                .onFailure { avvisi.mostra(spiegaErrore2(it, "La parcella pro-forma non si è creata: riprova")) }
         }
     }, { aperto = false })
 }

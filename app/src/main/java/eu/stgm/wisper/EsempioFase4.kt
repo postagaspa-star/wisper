@@ -197,7 +197,7 @@ class EsempioFase4(
     private fun filtri(vararg l: String?) = JSONArray(l.filterNotNull())
 
     /** Le fatture emesse della visita come le elenca Invoice › Vendite. */
-    private fun invoiceVendite(): List<JSONObject> = fatture.values.filter { it.testo("stato") == "emessa" }.sortedByDescending { it.testo("data") }.map { f ->
+    private fun invoiceVendite(): List<JSONObject> = fatture.values.filter { it.testo("stato") == "emessa" || it.testo("stato") == "pronta" }.sortedByDescending { it.testo("data") }.map { f ->
         val k = f.getJSONObject("conti")
         val incassato = f.numero("incassato") ?: 0.0
         val residuo = f.numero("residuo") ?: 0.0
@@ -207,17 +207,20 @@ class EsempioFase4(
             incassato > 0 -> "in_parte" to "In parte"
             else -> "da_incassare" to "Da incassare"
         }
-        val data = f.testo("data")
-        val eventi = listOf(
+        val pronta = f.testo("stato") == "pronta"
+        val data = f.testo("data").ifBlank { oggi.toString() }
+        val eventi = if (pronta) emptyList() else listOf(
             evento("", "", quandoIl(data, "17:20:00"), "Emessa nel programma (XML importato in Wisper)"),
-            evento("RC", "verde", quandoIl(LocalDate.parse(data).plusDays(1).toString(), "09:05:00"), "Consegnata al cliente"),
+            evento("RC", "verde", quandoIl(LocalDate.parse(data.take(10)).plusDays(1).toString(), "09:05:00"), "Consegnata al cliente"),
         )
-        JSONObject().put("id", f.testo("id")).put("tipo", "TD01").put("tipoNome", "Fattura").put("numero", f.testo("numero")).put("data", data)
+        // 1.10.0: una fatturata in Wisper aspetta l'XML: il numero è il riferimento (W-n), come sul server.
+        JSONObject().put("id", f.testo("id")).put("tipo", "TD01").put("tipoNome", "Fattura").put("numero", f.testo("numero").ifBlank { f.testo("riferimento") }).put("data", data)
             .put("idSoggetto", f.testo("idCliente")).put("soggetto", f.testo("cliente")).put("etichetta", etichetta(f.testo("idCliente"))).put("ateco", "71.12.10")
             .put("oggetto", f.testo("causale")).put("imponibile", k.numero("baseIva") ?: 0.0).put("iva", k.numero("iva") ?: 0.0).put("totale", k.numero("totale") ?: 0.0)
             .put("fatto", incassato).put("daFare", residuo).put("stato", stato).put("statoTesto", testo)
             .put("scadenza", f.optJSONArray("scadenze").oggetti().firstOrNull()?.testo("data").orEmpty()).put("annullata", false)
-            .put("email", JSONObject().put("il", quandoIl(data, "17:40:00"))).put("sdi", sdi(eventi))
+            .put("email", if (pronta) JSONObject.NULL else JSONObject().put("il", quandoIl(data, "17:40:00"))).put("sdi", if (pronta) JSONObject.NULL else sdi(eventi))
+            .put("inAttesaXml", pronta)
             .put("filtri", filtri(if (stato != "incassata") "da_incassare" else "incassate", if (stato == "scaduta") "scadute" else null))
     }
 
@@ -238,10 +241,10 @@ class EsempioFase4(
             .put("arrivata", if (i == 0) "PEC" else "XML").put("email", JSONObject.NULL).put("sdi", sdi(eventi)).put("filtri", filtri("da_pagare"))
     }
 
-    /** Le bozze e le pronte della visita come le elenca Invoice › Parcelle pro-forma (la pronta è già mandata). */
-    private fun invoiceProforma(): List<JSONObject> = fatture.values.filter { it.testo("stato") in setOf("bozza", "pronta") }.sortedByDescending { it.testo("id").toIntOrNull() ?: 0 }.map { f ->
+    /** Le bozze della visita come le elenca Invoice › Parcelle pro-forma (1.10.0: le fatturate sono in Vendite). */
+    private fun invoiceProforma(): List<JSONObject> = fatture.values.filter { it.testo("stato") == "bozza" }.sortedByDescending { it.testo("id").toIntOrNull() ?: 0 }.map { f ->
         val k = f.getJSONObject("conti")
-        val mandata = f.testo("stato") == "pronta"
+        val mandata = f.testo("avvisoInviatoIl").isNotBlank()
         val scaduta = f.optBoolean("scaduta")
         val (stato, testo) = when {
             scaduta -> "scaduta" to "Scaduta"
@@ -253,7 +256,7 @@ class EsempioFase4(
             .put("oggetto", f.testo("causale")).put("imponibile", k.numero("baseIva") ?: 0.0).put("iva", k.numero("iva") ?: 0.0).put("totale", k.numero("totale") ?: 0.0)
             .put("fatto", f.numero("incassato") ?: 0.0).put("daFare", f.numero("residuo") ?: 0.0).put("stato", stato).put("statoTesto", testo)
             .put("scadenza", f.optJSONArray("scadenze").oggetti().firstOrNull()?.testo("data").orEmpty()).put("annullata", false)
-            .put("email", if (mandata) JSONObject().put("il", f.testo("prontaIl")) else JSONObject.NULL).put("sdi", JSONObject.NULL)
+            .put("email", if (mandata) JSONObject().put("il", f.testo("avvisoInviatoIl")) else JSONObject.NULL).put("sdi", JSONObject.NULL)
             .put("filtri", filtri(if (mandata) "mandate" else "da_mandare"))
     }
 
@@ -280,7 +283,7 @@ class EsempioFase4(
         val (tutte, stati) = when (parte) {
             "acquisti" -> invoiceAcquisti() to listOf("tutte" to "Tutte", "da_pagare" to "Da pagare", "pagate" to "Pagate", "scadute" to "Scadute")
             "preventivi" -> preventivi().map { JSONObject(it.toString()) } to listOf("tutti" to "Tutti", "bozze" to "Bozze", "in_attesa" to "In attesa", "accettati" to "Accettati", "rifiutati" to "Rifiutati")
-            "proforma" -> invoiceProforma() to listOf("tutte" to "Tutte", "da_mandare" to "Da mandare", "mandate" to "Mandate", "pagate" to "Pagate")
+            "proforma" -> invoiceProforma() to listOf("tutte" to "Tutte", "da_mandare" to "Da mandare", "mandate" to "Mandate")
             else -> invoiceVendite() to listOf("tutte" to "Tutte", "da_incassare" to "Da incassare", "incassate" to "Incassate", "scadute" to "Scadute")
         }
         val anni = (tutte.map { it.testo("data").take(4) } + oggi.year.toString() + anno).filter { it.length == 4 }.distinct().sortedDescending()
@@ -804,7 +807,7 @@ class EsempioFase4(
             "passaAlProgramma" -> {
                 val f = fatture[id] ?: throw PonteServer.Rifiutato("Fattura non trovata")
                 if (f.testo("stato") == "bozza" && !corpo.optBoolean("conferma")) {
-                    throw PonteServer.DaConfermare("Le regole delle fatture non sono ancora confermate dal commercialista: passala lo stesso?", JSONObject().put("serveConferma", true))
+                    throw PonteServer.DaConfermare("Le regole delle fatture non sono ancora confermate dal commercialista: la fatturi lo stesso?", JSONObject().put("serveConferma", true))
                 }
                 f.put("stato", "pronta").put("prontaIl", oggi.toString() + "T09:00:00")
                 rifai(f)

@@ -7,6 +7,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -124,13 +126,15 @@ fun SchermataRapportini(
     // La selezione: gli idLocale scelti con la casella. Indietro con qualcosa di scelto toglie prima la scelta.
     var scelti by rememberSaveable { mutableStateOf<List<String>>(emptyList()) }
     var foglioMese by remember { mutableStateOf(false) }
-    var foglioAzioni by remember { mutableStateOf(false) }
-    var daSegnare by remember { mutableStateOf<Stato?>(null) }
     BackHandler(enabled = scelti.isNotEmpty()) { scelti = emptyList() }
 
     var chiediRiporta by remember { mutableStateOf(false) }
     val selezionati = lista.filter { it.rapportino.idLocale in scelti }
     val inviatiScelti = selezionati.filter { it.rapportino.stato == Stato.INVIATO }
+    // 08/12/2026 (vendite.md §4.2): l'Avviso di parcella per chi fattura, con la funzione accesa e qualcosa da fatturare.
+    val sessione by dati.sessione.collectAsStateWithLifecycle()
+    val avviso = fattura && eu.stgm.wisper.rapportino.Moduli.FATTURAZIONE !in sessione.interfaccia.funzioniSpente &&
+        selezionati.any { eu.stgm.wisper.rapportino.AvvisoParcella.fatturabile(it.rapportino) }
     // 07/11/2026: si scelgono i rapportini interi, mai un lavoro da solo; la barra li conta.
     val rapportiniScelti = Giornate.raggruppa(selezionati) { it.rapportino }.size
     val conFiltri = filtro.quali != Quali.TUTTI || filtro.testo.isNotBlank() || filtro.idCliente != null || filtro.idCommessa != null || filtro.a != null
@@ -267,7 +271,24 @@ fun SchermataRapportini(
         }
 
         if (selezionati.isNotEmpty()) {
-            BarraScelti(rapportiniScelti, selezionati.map { it.rapportino }, selezionati.sumOf { it.conto?.totale ?: 0.0 }, costi, { foglioAzioni = true }, Modifier.align(Alignment.BottomCenter))
+            val visti = lista.map { it.rapportino.idLocale }
+            BarraScelti(
+                rapportiniScelti, selezionati.map { it.rapportino }, selezionati.sumOf { it.conto?.totale ?: 0.0 }, costi,
+                tutti = visti.all { it in scelti },
+                onScegliTutti = { scelti = (scelti + visti).distinct() },
+                // 06/11/2026: Invia apre Invio rapportini, diviso per destinatario (§4), anche con clienti diversi.
+                onInvia = {
+                    val ids = selezionati.joinToString(",") { android.net.Uri.encode(it.rapportino.idLocale) }
+                    scelti = emptyList()
+                    nav.vai("invio/scelti/$ids")
+                },
+                onDaInviare = if (inviatiScelti.isNotEmpty()) ({ chiediRiporta = true }) else null,
+                onAvviso = if (avviso) ({
+                    val lavori = selezionati.map { it.rapportino }
+                    avvisoDiParcella(dati, nav, avvisi, lavori) { scelti = emptyList() }
+                }) else null,
+                modifier = Modifier.align(Alignment.BottomCenter),
+            )
         } else if (scrive) {
             FondoConPulsante(Modifier.align(Alignment.BottomCenter)) {
                 PulsantePrincipale("Nuovo rapportino", { nav.nuovoRapportino() }, Modifier.bersaglio("azione-gialla"), icona = Icone.piu)
@@ -291,82 +312,22 @@ fun SchermataRapportini(
         }
     }
 
-    if (foglioAzioni) {
-        FoglioDalBasso({ foglioAzioni = false }) {
-            Text(Testo.quanti(rapportiniScelti, "rapportino scelto", "rapportini scelti"), style = Testi.titoloScheda, color = c.testo)
-            Text(
-                Giornate.lavoriEClienti(selezionati.map { it.rapportino }).replaceFirstChar { it.uppercase() } +
-                    if (costi) " · " + Numeri.euro(selezionati.sumOf { it.conto?.totale ?: 0.0 }) else "",
-                style = Testi.testo, color = c.testo2,
-            )
-            // 06/11/2026: "Da inviare" apre Invio rapportini, diviso per destinatario (§4).
-            VoceMenu(Icone.invia, "Da inviare", {
-                foglioAzioni = false
-                val ids = selezionati.joinToString(",") { android.net.Uri.encode(it.rapportino.idLocale) }
-                scelti = emptyList()
-                nav.vai("invio/scelti/$ids")
-            })
-            VoceMenu(Icone.invia, "Segna inviati", {
-                foglioAzioni = false
-                if (daCambiare(selezionati, Stato.INVIATO).isEmpty()) avvisi.mostra("Niente da cambiare: sono già inviati o fatturati")
-                else daSegnare = Stato.INVIATO
-            })
-            if (fattura) VoceMenu(Icone.spunta, "Segna fatturati", {
-                foglioAzioni = false
-                if (daCambiare(selezionati, Stato.FATTURATO).isEmpty()) avvisi.mostra("Niente da cambiare: sono già fatturati")
-                else daSegnare = Stato.FATTURATO
-            })
-            // 13/11/2026: gli inviati scelti tornano da inviare anche da qui, tutti insieme.
-            if (inviatiScelti.isNotEmpty()) VoceMenu(Icone.indietroStato, "Riporta da inviare", { foglioAzioni = false; chiediRiporta = true })
-        }
-    }
-
     if (chiediRiporta) {
         val n = inviatiScelti.size
         FoglioConferma(
-            titolo = if (n == 1) "Riportare da inviare il lavoro inviato?" else "Riportare da inviare $n lavori inviati?",
+            titolo = if (n == 1) "Segnare da inviare il lavoro inviato?" else "Segnare da inviare $n lavori inviati?",
             testo = "Come se non fossero partiti: si mandano di nuovo quando vuoi.",
-            azione = "Riporta da inviare",
+            azione = "Segna da inviare",
             onConferma = {
                 chiediRiporta = false
                 val ids = inviatiScelti.map { it.rapportino.idLocale }
                 scelti = emptyList()
-                avvisaCambio(avvisi, dati, dati.cambiaStato(ids, Stato.BOZZA), if (n == 1) "Riportato da inviare" else "$n lavori riportati da inviare")
+                avvisaCambio(avvisi, dati, dati.cambiaStato(ids, Stato.BOZZA), if (n == 1) "Segnato da inviare" else "$n lavori segnati da inviare")
             },
             onAnnulla = { chiediRiporta = false },
         )
     }
 
-    daSegnare?.let { st ->
-        val quali = daCambiare(selezionati, st)
-        val n = quali.size
-        val parola = parolaStato(st, n)
-        FoglioConferma(
-            titolo = "Segnare ${Testo.quanti(n, "lavoro", "lavori")} come $parola?",
-            // 13/11/2026: un'indennità senza ore si segna inviata sapendolo.
-            testo = listOfNotNull(
-                if (costi) "${Numeri.euro(quali.sumOf { it.conto?.totale ?: 0.0 })} in tutto." else null,
-                if (st == Stato.INVIATO) Giornate.fraseSenzaOre(quali.map { it.rapportino }) else null,
-            ).joinToString(" ").ifBlank { null },
-            azione = "Segna $parola",
-            onConferma = {
-                daSegnare = null
-                scelti = emptyList()
-                val cambio = dati.cambiaStato(quali.map { it.rapportino.idLocale }, st)
-                avvisaCambio(avvisi, dati, cambio)
-            },
-            onAnnulla = { daSegnare = null },
-        )
-    }
-}
-
-/**
- * I rapportini che passano davvero, con le regole del computer: "Segna inviati"
- * salta i fatturati (inviato viene prima), e chi è già in quello stato non conta.
- */
-private fun daCambiare(vv: List<Vista>, st: Stato): List<Vista> = vv.filter {
-    val prima = it.rapportino.stato
-    prima != st && !(st == Stato.INVIATO && prima == Stato.FATTURATO)
 }
 
 /** "inviato" / "inviati", "fatturato" / "fatturati". */
@@ -560,34 +521,65 @@ private fun Casella(scelta: Boolean, parziale: Boolean = false) {
     }
 }
 
-/** La barra scura in fondo, con almeno un lavoro scelto: "N lavori scelti · N clienti", quanto (con i costi), e Cosa faccio. */
+/**
+ * La barra scura in fondo, con almeno un rapportino scelto (08/12/2026, vendite.md §4.1): "N rapportini scelti", i lavori,
+ * i clienti e quanto (con i costi), Scegli tutti; sotto **Invia** (la pagina d'invio, anche con clienti diversi), **Segna
+ * da inviare** (per gli inviati) e **Avviso di parcella** (una parcella pro-forma per cliente). "Segna inviati" sta nella
+ * pagina d'invio ("Segna inviati senza email"); "Segna fatturati a mano" non c'è più: si fattura dalla parcella pro-forma.
+ */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun BarraScelti(rapportini: Int, scelti: List<eu.stgm.wisper.rapportino.Rapportino>, totale: Double, costi: Boolean, onAzioni: () -> Unit, modifier: Modifier = Modifier) {
+private fun BarraScelti(
+    rapportini: Int,
+    scelti: List<eu.stgm.wisper.rapportino.Rapportino>,
+    totale: Double,
+    costi: Boolean,
+    tutti: Boolean,
+    onScegliTutti: () -> Unit,
+    onInvia: () -> Unit,
+    onDaInviare: (() -> Unit)?,
+    onAvviso: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+) {
     val c = W.colori
     val n = scelti.size
     val clienti = Giornate.quantiClienti(scelti)
-    Row(
+    Column(
         modifier.padding(12.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(c.testo)
             .padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Column(Modifier.weight(1f)) {
-            Text(
-                if (rapportini == 1) "1 rapportino scelto" else "$rapportini rapportini scelti",
-                style = Testi.secondarioGrande.copy(fontWeight = FontWeight.ExtraBold), color = c.scheda,
-            )
-            Text(
-                listOfNotNull(Giornate.lavori(n), if (clienti == 1) "1 cliente" else "$clienti clienti", if (costi) Numeri.euro(totale) else null).joinToString(" · "),
-                style = Testi.piccolo, color = c.scheda.copy(alpha = 0.75f),
-            )
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    if (rapportini == 1) "1 rapportino scelto" else "$rapportini rapportini scelti",
+                    style = Testi.secondarioGrande.copy(fontWeight = FontWeight.ExtraBold), color = c.scheda,
+                )
+                Text(
+                    listOfNotNull(Giornate.lavori(n), if (clienti == 1) "1 cliente" else "$clienti clienti", if (costi) Numeri.euro(totale) else null).joinToString(" · "),
+                    style = Testi.piccolo, color = c.scheda.copy(alpha = 0.75f),
+                )
+            }
+            if (!tutti) BottoneBarra("Scegli tutti", false, onScegliTutti, Modifier.bersaglio("barra-scegli-tutti"))
         }
-        Box(
-            Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp)).background(c.giallo)
-                .clickable(onClick = onAzioni).bersaglio("cosa-faccio").padding(horizontal = 14.dp, vertical = 8.dp),
-            contentAlignment = Alignment.Center,
-        ) { Text("Cosa faccio", style = Testi.secondarioGrande.copy(fontWeight = FontWeight.ExtraBold), color = c.suGiallo, softWrap = false) }
+        FlowRow(Modifier.fillMaxWidth().bersaglio("cosa-faccio"), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            BottoneBarra("Invia", true, onInvia, Modifier.bersaglio("barra-invia"))
+            if (onDaInviare != null) BottoneBarra("Segna da inviare", false, onDaInviare, Modifier.bersaglio("barra-da-inviare"))
+            if (onAvviso != null) BottoneBarra("Avviso di parcella", false, onAvviso, Modifier.bersaglio("barra-avviso"))
+        }
     }
+}
+
+/** Un pulsante della barra scura: il giallo (uno solo, Invia) o chiaro sul fondo scuro; alto almeno 48. */
+@Composable
+private fun BottoneBarra(testo: String, giallo: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val c = W.colori
+    Box(
+        modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp))
+            .background(if (giallo) c.giallo else c.scheda.copy(alpha = 0.16f))
+            .clickable(onClick = onClick).semantics { role = Role.Button }.padding(horizontal = 14.dp, vertical = 8.dp),
+        contentAlignment = Alignment.Center,
+    ) { Text(testo, style = Testi.secondarioGrande.copy(fontWeight = FontWeight.ExtraBold), color = if (giallo) c.suGiallo else c.scheda, softWrap = false) }
 }
 
 /** Una voce da scegliere in un foglio dal basso (il mese), con la spunta su quella attuale. */

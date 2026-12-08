@@ -58,31 +58,32 @@ test('il menu della mappa: dai permessi veri, la voce accesa e il suo gruppo, le
   const nomi = voci => voci.map(v => v.chiave);
   // Il titolare: l'albero intero; le chiavi sono uniche (data-visita "nav-<chiave>").
   const t = R.menuLaterale(R.vociMenu(ruolo('titolare')));
-  assert.deepEqual(nomi(t), ['dashboard', 'fatturazione', 'gestione', 'ticket', 'fiscalita', 'calendario', 'documentale', 'previdenza', 'impostazioni', 'altro']);
+  assert.deepEqual(nomi(t), ['dashboard', 'fatturazione', 'gestione', 'fiscalita', 'calendario', 'documentale', 'previdenza', 'impostazioni']);
   const tutte = [].concat(...R.MENU_MAPPA.map(v => [v.chiave].concat((v.sotto || []).map(s => s.chiave))));
   assert.equal(new Set(tutte).size, tutte.length, 'chiavi uniche');
   // Ogni gruppo e ogni voce sola ha il colore e l'icona del design Fai.
   R.MENU_MAPPA.forEach(v => { const f = global.WisperRegoleCasa.VOCI_FAI[v.fai]; assert.ok(f && f.f && f.t && f.d, 'manca ' + v.chiave); });
   // Ogni pagina Work in Progress sta in #wip/<chiave>.
   [].concat(...R.MENU_MAPPA.map(v => v.sotto || [v])).filter(v => v.wip).forEach(v => assert.equal(v.href, '#wip/' + v.chiave));
-  assert.deepEqual([].concat(...R.MENU_MAPPA.map(v => v.sotto || [v])).filter(v => v.wip).map(v => v.nome), ['Fiscalità', 'Partita IVA', 'Immobili', 'Previdenza']);
+  assert.deepEqual([].concat(...R.MENU_MAPPA.map(v => v.sotto || [v])).filter(v => v.wip).map(v => v.nome), ['Documenti partita IVA', 'Immobili', 'Previdenza']);
   // Il collaboratore: senza soldi; l'esterno: Collaboratori è la sua scheda.
-  assert.deepEqual(nomi(R.menuLaterale(R.vociMenu(ruolo('collaboratore')))), ['dashboard', 'fatturazione', 'gestione', 'ticket', 'calendario', 'impostazioni', 'altro']);
+  assert.deepEqual(nomi(R.menuLaterale(R.vociMenu(ruolo('collaboratore')))), ['dashboard', 'fatturazione', 'gestione', 'calendario', 'documentale', 'impostazioni']);
   const esterno = { dashboard: 1, commesse: 1, progetti: 1, attivita: 2, rapportini: 2, spese: 2, documenti: 1, ticket: 2, collaboratori: 1 };
   const me = R.menuLaterale(R.vociMenu(esterno, true), true);
   assert.equal(me.find(v => v.chiave === 'impostazioni').sotto[0].nome, 'La tua scheda');
   assert.deepEqual(R.menuLaterale(R.vociMenu(null)), []);
   // La voce accesa per ogni pagina, e il gruppo che la contiene.
-  const casi = [['', 'dashboard', ''], ['#dashboard/tutto', 'dashboard', ''], ['#fatturazione', 'fatture', 'fatturazione'], ['#fatturazione/ricevute', 'fatture', 'fatturazione'],
+  const casi = [['', 'dashboard', ''], ['#dashboard/tutto', 'dashboard', ''], ['#fatturazione', '', ''], ['#fatturazione/bozza/7', 'proforma', 'fatturazione'],
     ['#invoice', 'vendite', 'fatturazione'], ['#invoice/acquisti', 'acquisti', 'fatturazione'], ['#invoice/preventivi', 'preventivi', 'fatturazione'],
-    ['#preventivi/P-2026-001', 'preventivi', 'fatturazione'], ['#invoice/proforma', 'proforma', 'fatturazione'], ['#invoice/impostazioni', 'impostazioni-fatture', 'altro'],
-    ['#spese/trasferte', 'spese', 'fatturazione'], ['#wip/fiscalita-fatture', 'fiscalita-fatture', 'fatturazione'], ['#commesse/26ST044', 'commesse', 'gestione'],
-    ['#progetti', 'progetti', 'gestione'], ['#servizi', 'servizi', 'gestione'], ['#rapportini', 'rapportini', 'gestione'], ['#ticket/t/4', 'ticket', ''],
+    ['#preventivi/P-2026-001', 'preventivi', 'fatturazione'], ['#invoice/proforma', 'proforma', 'fatturazione'], ['#invoice/proforma/7', 'proforma', 'fatturazione'],
+    ['#invoice/impostazioni', 'studio', 'impostazioni'], ['#amministrazione/fatture', 'studio', 'impostazioni'],
+    ['#spese/trasferte', 'spese', 'fatturazione'], ['#wip/fiscalita-fatture', '', ''], ['#commesse/26ST044', 'commesse', 'gestione'],
+    ['#progetti', 'progetti', 'gestione'], ['#servizi', 'servizi', 'gestione'], ['#rapportini', 'rapportini', 'gestione'], ['#ticket/t/4', 'ticket', 'gestione'],
     ['#fiscalita', 'spese-personali', 'fiscalita'], ['#fiscalita/tasse', 'tasse', 'fiscalita'], ['#fiscalita/dichiarazione/2026', 'dichiarazione', 'fiscalita'],
     ['#banche', 'banche', 'fiscalita'], ['#banche/movimenti', 'banche', 'fiscalita'], ['#banche/conti', 'conti', 'impostazioni'],
     ['#attivita', 'scadenze', 'calendario'], ['#attivita/calendario', 'scadenze', 'calendario'], ['#wip/partita-iva', 'partita-iva', 'documentale'],
     ['#wip/previdenza', 'previdenza', ''], ['#amministrazione/utenti', 'studio', 'impostazioni'], ['#persone/io', 'persone', 'impostazioni'],
-    ['#clienti/C001', 'clienti', 'altro'], ['#documenti', 'documenti', 'altro'], ['#comunicazioni/storico', 'comunicazioni', 'altro'], ['#portale', 'portale', 'altro'],
+    ['#clienti/C001', 'clienti', 'fatturazione'], ['#documenti', 'documenti', 'documentale'], ['#comunicazioni/storico', 'comunicazioni', 'impostazioni'], ['#portale', 'portale', 'impostazioni'],
     ['#wip/inventata', '', ''], ['#accesso', '', '']];
   casi.forEach(([p, voce, gruppo]) => {
     assert.equal(R.voceAttiva(p), voce, p);
@@ -90,7 +91,7 @@ test('il menu della mappa: dai permessi veri, la voce accesa e il suo gruppo, le
   });
   // I permessi delle pagine Work in Progress sono quelli della loro voce; una pagina inventata va alla Dashboard.
   assert.equal(R.moduloDi('#wip/previdenza'), 'fiscalita');
-  assert.equal(R.moduloDi('#wip/fiscalita-fatture'), 'fatturazione');
+  assert.equal(R.moduloDi('#wip/fiscalita-fatture'), 'dashboard', "Fatturazione › Fiscalità non c'è più (08/12/2026)");
   assert.equal(R.moduloDi('#wip/inventata'), 'dashboard');
   assert.ok(R.paginaPermessa({ banche: 1, costi: 1 }, '#wip/immobili'));
   assert.ok(!R.paginaPermessa(ruolo('collaboratore'), '#wip/previdenza'));
@@ -337,12 +338,13 @@ test('dashboard: ogni riga porta al suo elenco filtrato', () => {
   assert.deepEqual(R.destinazione({ pagina: 'commesse', filtro: { stato: 'APERTA', responsabile: 'nessuno' } }), { hash: '#commesse', filtro: { stato: 'APERTA', responsabile: 'nessuno' } });
   assert.deepEqual(R.destinazione({ pagina: 'cliente', id: 'C002' }), { hash: '#clienti/C002', filtro: null });
   assert.deepEqual(R.destinazione({ pagina: 'rapportino', id: 'RAP/2026/0012' }), { hash: '#rapportini', filtro: { apri: 'RAP/2026/0012' } });
-  assert.deepEqual(R.destinazione({ pagina: 'fatturazione', filtro: { mese: '2026-09' } }), { hash: '#fatturazione', filtro: { mese: '2026-09' } });
+  assert.deepEqual(R.destinazione({ pagina: 'fatturazione', filtro: { mese: '2026-09' } }), { hash: '#rapportini', filtro: { quali: 'fatturare', mese: '2026-09' } }, '08/12/2026: Da fatturare è nei Rapportini');
   assert.deepEqual(R.destinazione({ pagina: 'chissà' }), { hash: '#dashboard', filtro: null });
   assert.equal(R.testoAzione({ pagina: 'fatturazione' }), 'Apri Da fatturare');
   // Fase 4: le pagine nuove della Dashboard.
-  assert.deepEqual(R.destinazione({ pagina: 'fattura', id: 12 }), { hash: '#fatturazione/fatture', filtro: { apri: 12 } });
-  assert.deepEqual(R.destinazione({ pagina: 'fatture', filtro: { stato: 'pronta' } }), { hash: '#fatturazione/fatture', filtro: { stato: 'pronta' } });
+  assert.deepEqual(R.destinazione({ pagina: 'fattura', id: 12 }), { hash: '#invoice/vendite', filtro: { apri: 12 } });
+  assert.deepEqual(R.destinazione({ pagina: 'fatture', filtro: { stato: 'pronta' } }), { hash: '#invoice/vendite', filtro: { stato: 'pronta' } });
+  assert.deepEqual(R.destinazione({ pagina: 'ricevuta', id: 3 }), { hash: '#invoice/acquisti', filtro: { apri: 3 } });
   assert.deepEqual(R.destinazione({ pagina: 'scadenziario', filtro: { giorno: '2026-11-30' } }), { hash: '#banche', filtro: { giorno: '2026-11-30' } });
   // 30/11/2026 (fiscalita.md): tributi e proposte di Wisper stanno in Fiscalità › Pagamenti e tasse.
   assert.deepEqual(R.destinazione({ pagina: 'impegni', filtro: { proposte: true } }), { hash: '#fiscalita/tasse', filtro: { proposte: true } });

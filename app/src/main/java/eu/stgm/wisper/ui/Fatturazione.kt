@@ -3,260 +3,338 @@
 package eu.stgm.wisper.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import eu.stgm.wisper.Dati
-import eu.stgm.wisper.rapportino.Conti
-import eu.stgm.wisper.rapportino.DaFatturare
+import eu.stgm.wisper.rapportino.AvvisoParcella
 import eu.stgm.wisper.rapportino.Fattura
-import eu.stgm.wisper.rapportino.FiltroFatture
-import eu.stgm.wisper.rapportino.GruppoDaFatturare
-import eu.stgm.wisper.rapportino.Moduli
-import eu.stgm.wisper.rapportino.Ricevuta
-import eu.stgm.wisper.rapportino.RiepilogoFatturato
+import eu.stgm.wisper.rapportino.FiltriProforma
+import eu.stgm.wisper.rapportino.Giornate
+import eu.stgm.wisper.rapportino.Rapportino
+import eu.stgm.wisper.rapportino.RapportinoDaFatturare
+import eu.stgm.wisper.rapportino.RegoleProforma
 import eu.stgm.wisper.rapportino.ScadenzaCommessa
-import eu.stgm.wisper.rapportino.SceltaDaFatturare
 import eu.stgm.wisper.rapportino.VoceDaFatturare
 import eu.stgm.wisper.rapportino.dataBreve
 import eu.stgm.wisper.rapportino.giornoParole
 import kotlinx.coroutines.launch
-import java.time.LocalDate
-import java.time.YearMonth
 
 /*
- * 08 Fatturazione sul telefono (fase4.md §13.2, prototipo Gestionale-fase4.html):
- * Da fatturare · Fatture · Ricevute · Riepilogo, con la fascia delle regole da
- * confermare. Davanti le cose da un minuto (scegliere e preparare la bozza,
- * importare l'XML, segnare l'incasso); il resto nel menu ⋯ o un livello sotto.
+ * La fatturazione sul telefono dalla 1.10.0 (docs/gestionale/vendite.md, 08/12/2026): la pagina Fatture (Da fatturare ·
+ * Fatture · Ricevute · Riepilogo) non c'è più. Una parcella pro-forma nasce dall'Avviso di parcella dei rapportini o da
+ * Fatturazione › Parcelle pro-forma › Nuova parcella pro-forma ([SchermataNuovaProforma]): una per cliente. Restano qui i
+ * pezzi usati altrove (la fatturazione della commessa, la riga di una fattura, una voce da fatturare).
  */
 
-enum class SegmentoFatture { DA_FATTURARE, FATTURE, RICEVUTE, RIEPILOGO }
-
-/** I filtri dell'elenco delle fatture (§13.2): Da emettere · Da incassare · Scadute · Tutte. */
-enum class FiltroElencoFatture(val nome: String) { DA_EMETTERE("Da emettere"), DA_INCASSARE("Da incassare"), SCADUTE("Scadute"), TUTTE("Tutte") }
-
+/** Il giro delle letture della fatturazione: cresce dopo ogni scrittura, così le pagine aperte si rileggono. */
 object RicordoFatture {
-    var segmento by mutableStateOf(SegmentoFatture.DA_FATTURARE)
-    var filtro by mutableStateOf(FiltroElencoFatture.TUTTE)
     var giro by mutableIntStateOf(0)
-    var scelte: Set<String> = emptySet()
+}
 
-    /** Dalla Dashboard: l'elenco col filtro giusto. */
-    fun mostra(stato: String = "", pagamento: String = "", scadute: Boolean = false) {
-        segmento = SegmentoFatture.FATTURE
-        filtro = when {
-            scadute -> FiltroElencoFatture.SCADUTE
-            stato == "pronta" || stato == "bozza" || stato == "da_emettere" -> FiltroElencoFatture.DA_EMETTERE
-            pagamento.isNotBlank() -> FiltroElencoFatture.DA_INCASSARE
-            else -> FiltroElencoFatture.TUTTE
-        }
+/** Le parcelle pro-forma che si preparano finiscono anche se la pagina se ne va. */
+private val ambitoProforma = kotlinx.coroutines.MainScope()
+
+/**
+ * Avviso di parcella (vendite.md §4.2, Andrea: "l'invio di una parcella pro-forma"): i [lavori] scelti che si possono
+ * fatturare diventano una parcella pro-forma per cliente (preparaFattura); gli altri si saltano e l'avviso dice quali e
+ * perché. Con un cliente solo si apre la sua parcella pro-forma, con più clienti la pagina Parcelle pro-forma.
+ */
+internal fun avvisoDiParcella(dati: Dati, nav: Navigatore, avvisi: Avvisi, lavori: List<Rapportino>, onFatto: () -> Unit = {}) {
+    avvisi.mostra("Preparo l'avviso di parcella…")
+    ambitoProforma.launch {
+        dati.fase4.daFatturare().onSuccess { d ->
+            val inCoda = dati.viste.value.filter { it.inCoda }.map { it.rapportino.idLocale }.toSet()
+            val e = AvvisoParcella.dividi(lavori, d.tutte) { it.idLocale in inCoda }
+            if (e.perCliente.isEmpty()) avvisi.mostra(AvvisoParcella.fraseNessuna(e.saltati))
+            else if (preparaProforma(dati, nav, avvisi, e.perCliente, e.saltati)) onFatto()
+        }.onFailure { avvisi.mostra(spiegaErrore2(it, "L'avviso di parcella non si è preparato: riprova")) }
     }
 }
 
+/**
+ * Una parcella pro-forma per cliente (preparaFattura, invariata). Con una sola si apre il suo editor, con più la pagina
+ * Parcelle pro-forma con l'avviso "Preparate N parcelle pro-forma, una per cliente". Vero se ne ha preparata almeno una.
+ */
+internal suspend fun preparaProforma(
+    dati: Dati,
+    nav: Navigatore,
+    avvisi: Avvisi,
+    per: Map<String, List<VoceDaFatturare>>,
+    saltati: List<AvvisoParcella.Saltato> = emptyList(),
+): Boolean {
+    val fatte = mutableListOf<Fattura>()
+    for ((idCliente, voci) in per) {
+        val f = dati.fase4.preparaFattura(idCliente, voci, null).getOrElse {
+            avvisi.mostra(spiegaErrore2(it, "La parcella pro-forma non si è preparata: riprova"))
+            null
+        } ?: break
+        fatte.add(f)
+    }
+    RicordoFatture.giro++
+    if (fatte.isEmpty()) return false
+    avvisi.mostra(AvvisoParcella.fraseFatte(fatte.map { it.riferimento }, saltati))
+    if (fatte.size == 1) nav.apriPila(Sezione.FATTURAZIONE, listOf("invoice/proforma", "fattura/${fatte[0].id}"))
+    else nav.apriPila(Sezione.FATTURAZIONE, listOf("invoice/proforma"))
+    return true
+}
+
+// ---------------------------------------------------------------------------------- nuova parcella pro-forma
+
+/**
+ * Nuova parcella pro-forma (vendite.md §4.3, Andrea: "una schermata grande con i rapportini da fatturare, la barra di
+ * ricerca e i filtri"): i rapportini da fatturare (una riga = un rapportino per cliente, coi suoi lavori), la ricerca e i
+ * filtri cliente, mese, commessa e progetto, la casella per rapportino e Scegli tutti; sotto, per i clienti scelti (o per
+ * tutti se non ce n'è), le altre cose da fatturare (spese al cliente, scadenze delle commesse a corpo, ticket). Il giallo
+ * Prepara la parcella pro-forma ne fa una per cliente. "Senza rapportini" fa una parcella pro-forma vuota.
+ */
 @Composable
-fun SchermataFatturazione(dati: Dati, nav: Navigatore) {
+fun SchermataNuovaProforma(dati: Dati, nav: Navigatore) {
     val c = W.colori
     val avvisi = LocalAvvisi.current
-    val scope = rememberCoroutineScope()
+    val visita = LocalVisita.current
     val scrive = scriveFatture()
-    val regole = regoleDi(dati)
-    val vedeAmm = LocalPermessi.current.vede(Moduli.AMMINISTRAZIONE)
-    val seg = RicordoFatture.segmento
-    var menu by remember { mutableStateOf(false) }
-    var lettura by remember { mutableStateOf<DaFatturare?>(null) }
-    var scelte by remember { mutableStateOf(RicordoFatture.scelte) }
+    var giro by remember { mutableIntStateOf(0) }
+    val lettura = rememberLettura(Unit, giro + RicordoFatture.giro * 1000) { dati.fase4.daFatturare() }
+    val viste by dati.viste.collectAsStateWithLifecycle()
+    val storico by dati.storico.collectAsStateWithLifecycle()
+    var filtri by remember { mutableStateOf(FiltriProforma()) }
+    var scelti by remember { mutableStateOf(setOf<String>()) }
+    var sceltiAltri by remember { mutableStateOf(setOf<String>()) }
+    var foglio by remember { mutableStateOf<String?>(null) }
     var preparo by remember { mutableStateOf(false) }
-    val ctx = LocalContext.current
-    val esporta: (String, List<Pair<String, String>>, String) -> Unit = { cosa, p, titolo ->
-        avvisi.mostra("Preparo il file…")
-        scope.launch {
-            dati.fase4.esporta(cosa, p).onSuccess { condividiFile(ctx, it, titolo, "text/csv") }.onFailure { avvisi.mostra(spiegaErrore2(it, "Il file non si è preparato: riprova")) }
-        }
+    val d = (lettura as? Lettura.Pronta)?.dato
+    val lavori = remember(viste, storico) {
+        (storico + viste).map { it.rapportino }.filter { it.id.isNotBlank() }.associateBy { it.id }
     }
+    val elenco = remember(d, lavori) { d?.let { RegoleProforma.elenco(it, lavori) } }
+    val rapportini = elenco?.rapportini.orEmpty()
+    val altre = elenco?.altre.orEmpty()
+    val inVista = rapportini.filter { RegoleProforma.passa(it, filtri) }
+    val clientiScelti = RegoleProforma.clientiScelti(rapportini, scelti, filtri)
+    val altreInVista = RegoleProforma.altreInVista(altre, clientiScelti)
+    // Le altre cose di un cliente non più scelto si tolgono dalla scelta.
+    val altriScelti = sceltiAltri.filter { k -> altreInVista.any { it.chiave == k } }.toSet()
+    val per = RegoleProforma.perCliente(rapportini, scelti, altre, altriScelti)
+    val quante = rapportini.count { it.chiave in scelti } + altriScelti.size
+    val totale = RegoleProforma.totale(rapportini, scelti, altre, altriScelti)
 
     Box(Modifier.fillMaxSize().background(c.fondo)) {
         Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(top = 10.dp, bottom = 130.dp),
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(MarginePagina).padding(bottom = 190.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            TestataMenu { PulsanteTondo(Icone.altro, "Altre azioni", { menu = true }) }
-            // 06/12/2026 (menu.md): il gruppo del menu si chiama di nuovo Fatturazione (era Invoice).
-            TitoloPagina("Fatture", sopra = "Fatturazione")
-            if (!regole.confermate) FasciaRegole(if (vedeAmm) ({ nav.vai("amm/fiscale") }) else null)
-            SegmentiScorrevoli(
-                listOf(SegmentoFatture.DA_FATTURARE to "Da fatturare", SegmentoFatture.FATTURE to "Fatture", SegmentoFatture.RICEVUTE to "Ricevute", SegmentoFatture.RIEPILOGO to "Riepilogo"),
-                seg, { RicordoFatture.segmento = it },
-            )
-            when (seg) {
-                SegmentoFatture.DA_FATTURARE -> PaginaDaFatturare(dati, nav, scrive, scelte, onLetto = { lettura = it }, onScelte = { s, a -> scelte = s; RicordoFatture.scelte = s; a?.let(avvisi::mostra) })
-                SegmentoFatture.FATTURE -> PaginaElencoFatture(dati, nav)
-                SegmentoFatture.RICEVUTE -> PaginaRicevute(dati, nav)
-                SegmentoFatture.RIEPILOGO -> PaginaRiepilogo(dati, esporta)
+            Testata(onIndietro = { nav.indietro() }, chiudi = true) {
+                if (scrive) PulsanteTesto("Senza rapportini", { nav.vai("fattura-nuova") }, Modifier.bersaglio("senza-rapportini"), colore = c.testo)
             }
-        }
-        if (scrive) {
-            when (seg) {
-                SegmentoFatture.DA_FATTURARE -> {
-                    val tutte = lettura?.tutte.orEmpty()
-                    val presenti = scelte.filter { k -> tutte.any { it.chiave == k } }.toSet()
-                    val totale = SceltaDaFatturare.totale(presenti, tutte)
-                    FondoConPulsante(Modifier.align(Alignment.BottomCenter)) {
-                        PulsantePrincipale(
-                            if (preparo) "Preparo la bozza…" else if (presenti.isEmpty()) "Prepara la bozza" else "Prepara la bozza · " + euro(totale),
-                            {
-                                val idCliente = SceltaDaFatturare.cliente(presenti, tutte)
-                                if (preparo) return@PulsantePrincipale
-                                if (presenti.isEmpty() || idCliente == null) { avvisi.mostra("Scegli almeno una cosa da fatturare"); return@PulsantePrincipale }
-                                preparo = true
-                                scope.launch {
-                                    // 14/11/2026: la bozza nasce sempre con un servizio per riga (niente piu' "una riga per rapportino").
-                                    dati.fase4.preparaFattura(idCliente, tutte.filter { it.chiave in presenti }, null)
-                                        .onSuccess { f ->
-                                            scelte = emptySet(); RicordoFatture.scelte = emptySet()
-                                            RicordoFatture.giro++
-                                            avvisi.mostra("Bozza ${f.riferimento} pronta: controllala")
-                                            nav.vai("fattura/${f.id}")
-                                        }
-                                        .onFailure { avvisi.mostra(spiegaErrore2(it, "La bozza non si è preparata: riprova")); RicordoFatture.giro++ }
-                                    preparo = false
-                                }
-                            },
-                            Modifier.bersaglio("prepara-bozza"), abilitato = presenti.isNotEmpty() && !preparo, icona = Icone.fatturazione,
+            TitoloPagina("Nuova parcella pro-forma", sopra = "Fatturazione")
+            when {
+                elenco == null -> StatoLettura(lettura) { giro++ }
+                else -> {
+                    CampoCerca(filtri.testo, { filtri = filtri.copy(testo = it) }, "Rapportino, cliente, commessa")
+                    val clienti = RegoleProforma.clienti(rapportini, altre)
+                    val mesi = RegoleProforma.mesi(rapportini)
+                    val commesse = RegoleProforma.commesse(rapportini)
+                    val progetti = RegoleProforma.progetti(rapportini)
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        PillolaFiltro(clienti.firstOrNull { it.first == filtri.cliente }?.second ?: "Tutti i clienti", filtri.cliente.isNotBlank(), "filtro-cliente") { foglio = "cliente" }
+                        if (mesi.isNotEmpty()) PillolaFiltro(mesi.firstOrNull { it.first == filtri.mese }?.second ?: "Tutti i mesi", filtri.mese.isNotBlank(), "filtro-mese") { foglio = "mese" }
+                        if (commesse.isNotEmpty()) PillolaFiltro(filtri.commessa.ifBlank { "Tutte le commesse" }, filtri.commessa.isNotBlank(), "filtro-commessa") { foglio = "commessa" }
+                        if (progetti.isNotEmpty()) PillolaFiltro(filtri.progetto.ifBlank { "Tutti i progetti" }, filtri.progetto.isNotBlank(), "filtro-progetto") { foglio = "progetto" }
+                    }
+                    if (scrive && inVista.isNotEmpty()) {
+                        val tutti = inVista.all { it.chiave in scelti }
+                        val qualcuno = inVista.any { it.chiave in scelti }
+                        Row(
+                            Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp))
+                                .toggleable(value = tutti, role = Role.Checkbox, onValueChange = {
+                                    scelti = if (tutti) scelti - inVista.map { it.chiave }.toSet() else scelti + inVista.map { it.chiave }
+                                    visita?.azione("scegli-tutto")
+                                })
+                                .bersaglio("scegli-tutto"),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            CasellaTre(tutti, parziale = qualcuno && !tutti)
+                            Spacer(Modifier.width(4.dp))
+                            Text("Scegli tutti", style = Testi.pulsanteSecondario, color = c.testo, modifier = Modifier.weight(1f))
+                            Text(Testo.quanti(inVista.size, "rapportino", "rapportini"), style = Testi.secondario, color = c.tenue)
+                        }
+                    }
+                    SchedaElenco {
+                        when {
+                            rapportini.isEmpty() -> RigaCalma("Nessun rapportino da fatturare")
+                            inVista.isEmpty() -> RigaCalma("Nessun rapportino con questi filtri")
+                        }
+                        inVista.forEachIndexed { i, x ->
+                            if (i > 0) LineaElenco()
+                            RigaRapportinoDaFatturare(x, x.chiave in scelti, scrive, Modifier.let { if (i == 0) it.bersaglio("rapportino-pf-0") else it }) {
+                                scelti = if (x.chiave in scelti) scelti - x.chiave else scelti + x.chiave
+                            }
+                        }
+                    }
+                    if (altreInVista.isNotEmpty()) {
+                        TitoloSezione(
+                            if (clientiScelti.isEmpty()) "Altre cose da fatturare"
+                            else if (clientiScelti.size == 1) "Altre cose da fatturare per lo stesso cliente" else "Altre cose da fatturare per gli stessi clienti",
                         )
+                        SchedaElenco {
+                            altreInVista.forEachIndexed { i, v ->
+                                if (i > 0) LineaElenco()
+                                RigaVoceDaFatturare(
+                                    v, v.chiave in altriScelti, scrive,
+                                    sotto = listOf(v.cliente, quandoAltro(v), v.dettaglio).filter { it.isNotBlank() }.joinToString(" · "),
+                                    onCambia = { sceltiAltri = if (v.chiave in altriScelti) altriScelti - v.chiave else altriScelti + v.chiave },
+                                    onLungo = {},
+                                )
+                            }
+                        }
                     }
                 }
-                SegmentoFatture.FATTURE, SegmentoFatture.RICEVUTE -> FondoConPulsante(Modifier.align(Alignment.BottomCenter)) {
-                    PulsantePrincipale("Importa l'XML", { nav.vai("fatture-importa") }, icona = Icone.carica)
-                }
-                SegmentoFatture.RIEPILOGO -> {}
             }
+        }
+        if (scrive) FondoConPulsante(Modifier.align(Alignment.BottomCenter), sopraBarra = false) {
+            Text(
+                if (quante == 0) "Scegli i rapportini da fatturare"
+                else listOfNotNull(
+                    Testo.quanti(rapportini.count { it.chiave in scelti }, "rapportino", "rapportini").takeIf { scelti.isNotEmpty() },
+                    (if (altriScelti.size == 1) "1 altra cosa" else "${altriScelti.size} altre cose").takeIf { altriScelti.isNotEmpty() },
+                    euro(totale), Testo.quanti(per.size, "cliente", "clienti"),
+                ).joinToString(" · "),
+                style = Testi.secondario.copy(fontWeight = FontWeight.Bold), color = c.tenue,
+            )
+            PulsantePrincipale(
+                if (preparo) "Preparo…" else RegoleProforma.pulsante(per.size),
+                {
+                    if (preparo) return@PulsantePrincipale
+                    if (per.isEmpty()) { avvisi.mostra("Scegli almeno un rapportino"); return@PulsantePrincipale }
+                    preparo = true
+                    visita?.azione("prepara-bozza")
+                    ambitoProforma.launch {
+                        preparaProforma(dati, nav, avvisi, per)
+                        preparo = false
+                    }
+                },
+                Modifier.bersaglio("prepara-proforma"), abilitato = quante > 0 && !preparo, icona = Icone.fatturazione,
+            )
         }
     }
 
-    if (menu) {
-        FoglioDalBasso({ menu = false }) {
-            Text("Altre azioni", style = Testi.titoloScheda, color = c.testo)
-            if (scrive) {
-                VoceMenu(Icone.carica, "Importa l'XML delle fatture", { menu = false; nav.vai("fatture-importa") })
-                VoceMenu(Icone.piu, "Nuova fattura con righe libere", { menu = false; nav.vai("fattura-nuova") })
+    foglio?.let { quale ->
+        val voci: List<Pair<String, String>> = when (quale) {
+            "cliente" -> listOf("" to "Tutti i clienti") + RegoleProforma.clienti(rapportini, altre)
+            "mese" -> listOf("" to "Tutti i mesi") + RegoleProforma.mesi(rapportini)
+            "commessa" -> listOf("" to "Tutte le commesse") + RegoleProforma.commesse(rapportini).map { it to it }
+            else -> listOf("" to "Tutti i progetti") + RegoleProforma.progetti(rapportini).map { it to it }
+        }
+        val attuale = when (quale) { "cliente" -> filtri.cliente; "mese" -> filtri.mese; "commessa" -> filtri.commessa; else -> filtri.progetto }
+        FoglioDalBasso({ foglio = null }) {
+            Text(when (quale) { "cliente" -> "Cliente"; "mese" -> "Mese"; "commessa" -> "Commessa"; else -> "Progetto" }, style = Testi.titoloScheda, color = c.testo)
+            Column(Modifier.fillMaxWidth().heightIn(max = 440.dp).verticalScroll(rememberScrollState())) {
+                voci.forEachIndexed { i, (k, nome) ->
+                    if (i > 0) LineaElenco()
+                    RigaVoce(nome, freccia = false,
+                        fine = if (k == attuale) ({ Icon(Icone.spunta, "Scelto", tint = c.testo, modifier = Modifier.size(20.dp)) }) else null,
+                        onClick = {
+                            foglio = null
+                            filtri = when (quale) {
+                                "cliente" -> filtri.copy(cliente = k)
+                                "mese" -> filtri.copy(mese = k)
+                                "commessa" -> filtri.copy(commessa = k)
+                                else -> filtri.copy(progetto = k)
+                            }
+                        })
+                }
             }
-            VoceMenu(Icone.lista, "Scadenze di pagamento delle commesse", { menu = false; nav.vai("fatture-scadenze") })
-            VoceMenu(Icone.scarica, "Esporta le fatture", { menu = false; esporta("fatture", emptyList(), "Le fatture") })
-            VoceMenu(Icone.scarica, "Esporta le fatture ricevute", { menu = false; esporta("ricevute", emptyList(), "Le fatture ricevute") })
-            VoceMenu(Icone.scarica, "Esporta cosa c'è da fatturare", { menu = false; esporta("daFatturare", emptyList(), "Da fatturare") })
         }
     }
 }
 
-// ---------------------------------------------------------------------------------- da fatturare
+/** Quando si fattura una cosa che non è un rapportino: la scadenza a parole, la data, o il tipo. */
+private fun quandoAltro(v: VoceDaFatturare): String = when (v.tipo) {
+    "scadenza" -> ScadenzaCommessa.quandoParole(v.quando, v.data)
+    "spesa" -> (if (v.anticipazione) "Spesa anticipata" else "Spesa") + if (v.data.isNotBlank()) " del " + dataBreve(v.data) else ""
+    "ticket" -> "Intervento"
+    "ore" -> "Ore registrate"
+    else -> if (v.data.isNotBlank()) dataBreve(v.data) else ""
+}
 
-private var storicoLettoDaFatturare = 0L
-
+/** Il filtro della pagina: il nome scelto (o "Tutti i …"), scuro quando c'è un filtro; apre la scelta. */
 @Composable
-private fun PaginaDaFatturare(
-    dati: Dati,
-    nav: Navigatore,
-    scrive: Boolean,
-    scelte: Set<String>,
-    onLetto: (DaFatturare) -> Unit,
-    onScelte: (Set<String>, String?) -> Unit,
-) {
+private fun PillolaFiltro(testo: String, scelto: Boolean, bersaglio: String, onClick: () -> Unit) {
+    Pillola(testo, scelto, onClick, Modifier.bersaglio(bersaglio), altezza = 48.dp)
+}
+
+/** La casella di Scegli tutti: vuota col bordo, piena con la spunta, o col trattino (una parte scelta). */
+@Composable
+private fun CasellaTre(scelta: Boolean, parziale: Boolean) {
     val c = W.colori
-    var giro by remember { mutableIntStateOf(0) }
-    val lettura = rememberLettura(Unit, giro + RicordoFatture.giro * 1000) { dati.fase4.daFatturare() }
-    val dashboard by dati.dashboard.collectAsStateWithLifecycle()
-    var fuori by remember { mutableStateOf<VoceDaFatturare?>(null) }
-    var piuAvanti by remember { mutableStateOf(false) }
-    // I rapportini dei mesi prima servono a Prepara riepilogo: si rileggono tutti, al massimo ogni 5 minuti.
-    LaunchedEffect(Unit) { if (System.currentTimeMillis() - storicoLettoDaFatturare > 5 * 60_000L) { storicoLettoDaFatturare = System.currentTimeMillis(); dati.aggiornaStorico() } }
-    when (lettura) {
-        is Lettura.InCorso -> { Segnaposto(90.dp); Segnaposto(220.dp) }
-        is Lettura.Errore -> SchedaErrore(lettura.messaggio) { giro++ }
-        is Lettura.Pronta -> {
-            val d = lettura.dato
-            LaunchedEffect(d) { onLetto(d) }
-            val tutte = d.tutte
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                RiquadroEuro("Da fatturare", d.totale, Modifier.weight(1f))
-                RiquadroEuro("In bozza", d.inBozza.sumOf { it.totale ?: 0.0 }, Modifier.weight(1f)) { RicordoFatture.mostra(stato = "da_emettere") }
-                RiquadroEuro("Da incassare", dashboard?.fase4?.daIncassare, Modifier.weight(1f)) { RicordoFatture.mostra(pagamento = "aperta") }
+    val piena = scelta || parziale
+    Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+        Box(
+            Modifier.size(28.dp).clip(RoundedCornerShape(8.dp)).background(if (piena) c.testo else c.foglio)
+                .border(2.dp, if (piena) c.testo else c.bordoCampo, RoundedCornerShape(8.dp)),
+            contentAlignment = Alignment.Center,
+        ) {
+            when {
+                scelta -> Icon(Icone.spunta, null, tint = c.foglio, modifier = Modifier.size(16.dp))
+                parziale -> Box(Modifier.width(12.dp).height(2.5.dp).clip(RoundedCornerShape(2.dp)).background(c.foglio))
             }
-            if (d.gruppi.isEmpty()) Scheda(orizzontale = 18.dp, verticale = 16.dp) { RigaCalma("Niente di pronto da fatturare") }
-            d.gruppi.forEach { g ->
-                SchedaCliente(g, d, scelte, scrive, tutte, nav, onScelte, onFuori = { fuori = it })
-            }
-            if (d.piuAvanti.isNotEmpty()) {
-                TitoloSezione("Più avanti", Testo.quanti(d.piuAvanti.size, "cosa", "cose"), if (piuAvanti) "Chiudi" else "Apri") { piuAvanti = !piuAvanti }
-                if (piuAvanti) SchedaElenco {
-                    d.piuAvanti.forEachIndexed { i, v ->
-                        if (i > 0) LineaElenco()
-                        RigaVoceDaFatturare(v, v.chiave in scelte, scrive, sotto = listOf(v.cliente, ScadenzaCommessa.quandoParole(v.quando, v.data)).filter { it.isNotBlank() }.joinToString(" · "),
-                            onCambia = { val e = SceltaDaFatturare.cambia(scelte, v, tutte); onScelte(e.scelte, e.avviso) }, onLungo = { fuori = v })
-                    }
-                }
-            }
-            if (d.inBozza.isNotEmpty()) {
-                TitoloSezione("In bozza")
-                SchedaElenco {
-                    d.inBozza.forEachIndexed { i, b ->
-                        if (i > 0) LineaElenco()
-                        RigaVoce(b.riferimento + " · " + b.cliente, sotto = if (b.voci > 0) Testo.quanti(b.voci, "cosa da fatturare", "cose da fatturare") else null, valore = euro(b.totale),
-                            fine = { PillolaStato4(if (b.stato == "pronta") "Pronta" else "Bozza") }, freccia = false, onClick = { nav.vai("fattura/${b.idFattura}") })
-                    }
-                }
-            }
-            // 06/11/2026 (rapportino-lavori.md §3): sparisce "Da far firmare": i lavori da inviare si fatturano come gli altri.
         }
     }
-    fuori?.let { v ->
-        val scope = rememberCoroutineScope()
-        val avvisi = LocalAvvisi.current
-        val tutte = (lettura as? Lettura.Pronta)?.dato?.tutte.orEmpty()
-        val insieme = SceltaDaFatturare.insieme(v, tutte).mapNotNull { k -> tutte.firstOrNull { it.chiave == k } }
-        FoglioConferma(
-            "Già fatturata fuori da Wisper",
-            "Esce da Da fatturare senza fattura in Wisper: " + insieme.joinToString(", ") { it.titolo } + ".",
-            "Segna fatturata fuori",
-            onConferma = {
-                fuori = null
-                scope.launch {
-                    dati.fase4.segnaFatturataFuori(insieme.filter { it.tipo != "spesa" || it.idRapportino.isBlank() }, "segnata dal telefono")
-                        .onSuccess { avvisi.mostra("Segnata fatturata fuori da Wisper"); giro++ }
-                        .onFailure { avvisi.mostra(spiegaErrore2(it, "Non è stata segnata: riprova")) }
-                }
-            },
-            onAnnulla = { fuori = null },
-        )
+}
+
+/** Un rapportino da fatturare: casella, numero e giorno con i lavori, cliente, commesse e progetti, quanto vale. */
+@Composable
+private fun RigaRapportinoDaFatturare(x: RapportinoDaFatturare, scelta: Boolean, scrive: Boolean, modifier: Modifier = Modifier, onCambia: () -> Unit) {
+    val c = W.colori
+    Row(
+        modifier.fillMaxWidth().heightIn(min = 72.dp)
+            .then(if (scelta) Modifier.background(c.scelta) else Modifier)
+            .let { if (scrive) it.clickable(onClick = onCambia) else it }
+            .padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (scrive) CasellaScelta(scelta, "Scegli ${x.numero} di ${x.cliente}", onCambia)
+        Column(Modifier.weight(1f).padding(start = 4.dp, end = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(x.cliente.ifBlank { "Senza cliente" }, style = Testi.forte, color = c.testo, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            RigaAPezzi(listOf(x.numero, dataBreve(x.data), Giornate.lavori(x.voci.size)), Testi.secondario, c.tenue)
+            val cp = (x.commesse + x.progetti).joinToString(" · ")
+            if (cp.isNotBlank()) Text(cp, style = Testi.secondario, color = c.testo2, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+        Text(euro(x.importo), style = Testi.secondarioGrande.copy(fontWeight = FontWeight.ExtraBold), color = c.testo)
     }
 }
 
@@ -265,79 +343,9 @@ internal object Numeri4 {
     fun ore(h: Double) = eu.stgm.wisper.rapportino.Numeri.ore(h)
 }
 
-/**
- * Una scheda per cliente (§13.2): cerchio, nome, totale, cose pronte, ritenuta, cosa
- * manca; dentro le voci con la casella, i rapportini di un mese come una voce che si
- * apre (con Prepara riepilogo).
- */
-@Composable
-private fun SchedaCliente(
-    g: GruppoDaFatturare,
-    d: DaFatturare,
-    scelte: Set<String>,
-    scrive: Boolean,
-    tutte: List<VoceDaFatturare>,
-    nav: Navigatore,
-    onScelte: (Set<String>, String?) -> Unit,
-    onFuori: (VoceDaFatturare) -> Unit,
-) {
-    val c = W.colori
-    var aperti by remember { mutableStateOf(setOf<String>()) }
-    fun cambia(voci: List<VoceDaFatturare>) {
-        val e = SceltaDaFatturare.cambia(scelte, voci, tutte)
-        onScelte(e.scelte, e.avviso)
-    }
-    Scheda(orizzontale = 16.dp, verticale = 14.dp, spazio = 8.dp) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Iniziali(g.cliente, dimensione = 44.dp)
-            Column(Modifier.weight(1f)) {
-                Text(g.cliente, style = Testi.forteGrande, color = c.testo, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(Testo.quanti(g.voci.count { it.pronta }, "cosa pronta", "cose pronte") + " · " + if (g.sostituto) "Ritenuta sì" else "Ritenuta no", style = Testi.secondario, color = c.tenue)
-            }
-            Text(euro(g.totale), style = Testi.titoloSezione, color = c.testo)
-        }
-        g.mancano.forEach { Text(it.testo, style = Testi.secondario.copy(fontWeight = FontWeight.Bold), color = c.gialloTesto) }
-        // Le voci nell'ordine del server; i rapportini dello stesso mese stanno insieme.
-        val visti = HashSet<String>()
-        g.voci.forEach { v ->
-            if (v.gruppo.startsWith("rapportini:") && (v.tipo == "rapportino" || v.idRapportino.isNotBlank())) {
-                if (!visti.add(v.gruppo)) return@forEach
-                val delMese = g.voci.filter { it.gruppo == v.gruppo && (it.tipo == "rapportino" || it.idRapportino.isNotBlank()) }
-                val rap = delMese.filter { it.tipo == "rapportino" }
-                val mese = runCatching { YearMonth.parse(v.gruppo.substringAfterLast(':')) }.getOrNull()
-                val tutteScelte = delMese.all { it.chiave in scelte }
-                val qualcuna = delMese.any { it.chiave in scelte }
-                LineaElenco()
-                Row(Modifier.fillMaxWidth().heightIn(min = 60.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (scrive) CasellaScelta(tutteScelte, "Scegli i rapportini di ${mese?.let { Conti.nomeMese(it) } ?: ""}") { cambia(delMese) }
-                    Column(Modifier.weight(1f).padding(start = 4.dp)) {
-                        Text((mese?.let { Conti.nomeMese(it) } ?: "Rapportini") + " · " + Testo.quanti(rap.size, "rapportino", "rapportini"), style = Testi.forte, color = c.testo)
-                        val riep = d.riepiloghi.firstOrNull { it.idCliente == g.idCliente && it.mese == mese?.toString() }
-                        if (riep != null) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Icon(Icone.spunta, null, tint = c.firmatoTesto, modifier = Modifier.size(14.dp))
-                            Text("Riepilogo inviato il " + dataBreve(riep.inviatoIl), style = Testi.secondario, color = c.firmatoTesto)
-                        } else if (qualcuna && !tutteScelte) Text("Scelti in parte", style = Testi.secondario, color = c.gialloTesto)
-                    }
-                    Text(euro(eu.stgm.wisper.rapportino.RegoleFattura.centesimi(delMese.sumOf { it.importo })), style = Testi.forte, color = c.testo)
-                    PulsanteTondo(if (v.gruppo in aperti) Icone.su else Icone.giu, if (v.gruppo in aperti) "Chiudi" else "Apri", { aperti = if (v.gruppo in aperti) aperti - v.gruppo else aperti + v.gruppo }, dimensione = 44.dp)
-                }
-                if (v.gruppo in aperti) {
-                    delMese.forEach { r ->
-                        RigaVoceDaFatturare(r, r.chiave in scelte, scrive, rientrata = true, onCambia = { cambia(listOf(r)) }, onLungo = { onFuori(r) })
-                    }
-                    if (mese != null && scrive) PulsanteBordo("Prepara riepilogo", { nav.vai("invio/cliente/${g.idCliente}/$mese") }, Modifier.fillMaxWidth(), icona = Icone.pdf, altezza = 48.dp)
-                }
-            } else {
-                LineaElenco()
-                RigaVoceDaFatturare(v, v.chiave in scelte, scrive, onCambia = { cambia(listOf(v)) }, onLungo = { onFuori(v) })
-            }
-        }
-    }
-}
-
 /** Una voce da fatturare: casella, titolo, dettaglio, importo; "Senza IVA" per le spese anticipate. Tocco lungo: già fatturata fuori. */
 @Composable
-private fun RigaVoceDaFatturare(
+internal fun RigaVoceDaFatturare(
     v: VoceDaFatturare,
     scelta: Boolean,
     scrive: Boolean,
@@ -377,34 +385,6 @@ private fun RigaVoceDaFatturare(
 
 // ---------------------------------------------------------------------------------- fatture
 
-@Composable
-private fun PaginaElencoFatture(dati: Dati, nav: Navigatore) {
-    val c = W.colori
-    var testo by remember { mutableStateOf("") }
-    var giro by remember { mutableIntStateOf(0) }
-    val filtro = RicordoFatture.filtro
-    val f = when (filtro) {
-        FiltroElencoFatture.DA_EMETTERE -> FiltroFatture(stato = "da_emettere", testo = testo)
-        FiltroElencoFatture.DA_INCASSARE -> FiltroFatture(pagamento = "aperta", testo = testo)
-        FiltroElencoFatture.SCADUTE -> FiltroFatture(scadute = true, testo = testo)
-        FiltroElencoFatture.TUTTE -> FiltroFatture(testo = testo)
-    }
-    val lettura = rememberLettura(f, giro + RicordoFatture.giro * 1000) { kotlinx.coroutines.delay(if (testo.isBlank()) 0 else 300); dati.fase4.fatture(f) }
-    CampoCerca(testo, { testo = it }, "Cerca numero, cliente, causale")
-    PilloleFiltro(FiltroElencoFatture.entries.map { it to it.nome }, filtro) { RicordoFatture.filtro = it }
-    when (lettura) {
-        is Lettura.InCorso -> Segnaposto(240.dp)
-        is Lettura.Errore -> SchedaErrore(lettura.messaggio) { giro++ }
-        is Lettura.Pronta -> SchedaElenco {
-            if (lettura.dato.isEmpty()) RigaCalma(if (testo.isNotBlank()) "Nessuna fattura trovata" else "Nessuna fattura qui")
-            lettura.dato.forEachIndexed { i, x ->
-                if (i > 0) LineaElenco()
-                RigaFatturaElenco(x) { nav.vai("fattura/${x.id}") }
-            }
-        }
-    }
-}
-
 /** Una fattura nell'elenco: numero (o Rif. W-15 in grigio), cliente, data, netto, stato; le scadute con "da 12 giorni". */
 @Composable
 internal fun RigaFatturaElenco(x: Fattura, onClick: () -> Unit) {
@@ -435,117 +415,7 @@ internal fun RigaFatturaElenco(x: Fattura, onClick: () -> Unit) {
 @Composable
 private fun Modifier.clickableRiga(onClick: () -> Unit): Modifier = this.then(Modifier.combinedClickable(onClick = onClick))
 
-// ---------------------------------------------------------------------------------- ricevute
-
-@Composable
-private fun PaginaRicevute(dati: Dati, nav: Navigatore) {
-    val c = W.colori
-    var soloDaPagare by remember { mutableStateOf(true) }
-    var giro by remember { mutableIntStateOf(0) }
-    val lettura = rememberLettura(soloDaPagare, giro + RicordoFatture.giro * 1000) { dati.fase4.ricevute(if (soloDaPagare) "da_pagare" else "tutte") }
-    PilloleFiltro(listOf(true to "Da pagare", false to "Tutte"), soloDaPagare) { soloDaPagare = it }
-    when (lettura) {
-        is Lettura.InCorso -> Segnaposto(200.dp)
-        is Lettura.Errore -> SchedaErrore(lettura.messaggio) { giro++ }
-        is Lettura.Pronta -> SchedaElenco {
-            if (lettura.dato.isEmpty()) RigaCalma("Nessuna fattura ricevuta da pagare")
-            lettura.dato.forEachIndexed { i, r ->
-                if (i > 0) LineaElenco()
-                RigaRicevuta(r) { nav.vai("ricevuta/${r.id}") }
-            }
-        }
-    }
-}
-
-@Composable
-private fun RigaRicevuta(r: Ricevuta, onClick: () -> Unit) {
-    val c = W.colori
-    Row(Modifier.fillMaxWidth().heightIn(min = 72.dp).clickableRiga(onClick).padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(r.fornitore, style = Testi.forte, color = c.testo, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(
-                listOf("fattura " + r.numero, dataBreve(r.data), if (r.scadenza.isNotBlank() && (r.daPagare ?: 0.0) > 0) "scade il " + dataBreve(r.scadenza) else "", Ricevuta.nomeCategoria(r.categoria).takeIf { r.categoria.isNotBlank() } ?: "")
-                    .filter { it.isNotBlank() }.joinToString(" · "),
-                style = Testi.secondario, color = if (r.scaduta) c.rossoTesto else c.tenue,
-            )
-        }
-        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(euro(r.daPagare?.takeIf { it > 0 } ?: r.netto), style = Testi.forte, color = c.testo)
-            PillolaStato4(r.statoVisto)
-        }
-    }
-}
-
-// ---------------------------------------------------------------------------------- riepilogo
-
-@Composable
-private fun PaginaRiepilogo(dati: Dati, esporta: (String, List<Pair<String, String>>, String) -> Unit) {
-    val c = W.colori
-    var anno by remember { mutableIntStateOf(LocalDate.now().year) }
-    var per by remember { mutableStateOf("mese") }
-    var giro by remember { mutableIntStateOf(0) }
-    val lettura = rememberLettura(anno to per, giro) { dati.fase4.riepilogoFatturato(anno, per) }
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text("$anno", style = Testi.titoloScheda, color = c.testo, modifier = Modifier.weight(1f))
-        PulsanteTondo(Icone.frecciaSinistra, "Anno prima", { anno-- })
-        Spacer(Modifier.width(8.dp))
-        PulsanteTondo(Icone.freccia, "Anno dopo", { if (anno < LocalDate.now().year) anno++ })
-    }
-    when (lettura) {
-        is Lettura.InCorso -> Segnaposto(260.dp)
-        is Lettura.Errore -> SchedaErrore(lettura.messaggio) { giro++ }
-        is Lettura.Pronta -> {
-            val r: RiepilogoFatturato = lettura.dato
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                RiquadroEuro("Fatturato nel $anno", r.fatturato, Modifier.weight(1f))
-                RiquadroEuro("Incassato", r.incassato, Modifier.weight(1f))
-            }
-            Segmenti(listOf("mese" to "Mesi", "cliente" to "Clienti", "commessa" to "Commesse"), per, { per = it })
-            SchedaElenco {
-                val righe = if (per == "mese") r.righe.reversed() else r.righe
-                if (righe.isEmpty()) RigaCalma("Nessuna fattura emessa")
-                righe.forEachIndexed { i, x ->
-                    if (i > 0) LineaElenco()
-                    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text(x.nome.ifBlank { if (per == "commessa") "Più commesse o nessuna" else x.chiave }.replaceFirstChar { it.uppercase() }, style = Testi.forte, color = c.testo)
-                            Text(Testo.quanti(x.fatture, "fattura", "fatture") + " · incassato " + euro(x.incassato), style = Testi.secondario, color = c.tenue)
-                        }
-                        Text(euro(x.compenso), style = Testi.secondarioGrande.copy(fontWeight = FontWeight.ExtraBold), color = c.testo)
-                    }
-                }
-            }
-            PulsanteBordo("Esporta il riepilogo", { esporta("riepilogo", listOf("anno" to anno.toString(), "per" to per), "Riepilogo del fatturato $anno") }, Modifier.fillMaxWidth(), icona = Icone.scarica)
-        }
-    }
-}
-
-// ---------------------------------------------------------------------------------- scadenze di pagamento
-
-/** Le scadenze di pagamento delle commesse (§13.3), un livello sotto: dal menu ⋯. */
-@Composable
-fun SchermataScadenzeCommesse(dati: Dati, nav: Navigatore) {
-    val c = W.colori
-    var giro by remember { mutableIntStateOf(0) }
-    val lettura = rememberLettura(Unit, giro) { dati.fase4.scadenzePagamento() }
-    Column(
-        Modifier.fillMaxSize().background(c.fondo).verticalScroll(rememberScrollState()).padding(MarginePagina).padding(bottom = 40.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        Testata(onIndietro = { nav.indietro() })
-        TitoloPagina("Scadenze di pagamento")
-        when (lettura) {
-            is Lettura.InCorso -> Segnaposto(240.dp)
-            is Lettura.Errore -> SchedaErrore(lettura.messaggio) { giro++ }
-            is Lettura.Pronta -> {
-                if (lettura.dato.isEmpty()) Scheda(orizzontale = 18.dp, verticale = 16.dp) { RigaCalma("Nessuna scadenza di pagamento") }
-                lettura.dato.groupBy { it.idCommessa }.forEach { (id, sc) ->
-                    ScadenzeDellaCommessa(id, sc) { nav.vai("commessa/$id") }
-                }
-            }
-        }
-    }
-}
+// ---------------------------------------------------------------------------------- la fatturazione della commessa
 
 /** Le scadenze di una commessa con lo stato a parola e "1.140,00 fatturati su 3.800,00". */
 @Composable

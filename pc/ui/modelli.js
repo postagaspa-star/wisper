@@ -30,7 +30,8 @@
     const PAGINA_DI = {
       'RAP-01': ['#rapportini', 'Rapportini'], 'RAP-02': ['#rapportini', 'Rapportini'], 'RAP-03': ['#rapportini', 'Rapportini'], 'RAP-04': ['#portale', 'Portale clienti'],
       'PRE-01': ['#preventivi', 'Preventivi'], 'PRE-02': ['#preventivi', 'Preventivi'],
-      'FAT-01': ['#fatturazione', 'Fatture'], 'FAT-02': ['#fatturazione', 'Fatture'], 'FAT-03': ['#fatturazione', 'Fatture'],
+      // 08/12/2026 (vendite.md §5): la pagina Fatture non c'è più.
+      'FAT-01': ['#invoice/proforma', 'Parcelle pro-forma'], 'FAT-02': ['#invoice/vendite', 'Vendite'], 'FAT-03': ['#invoice/proforma', 'Parcelle pro-forma'],
       'LET-01': ['#documenti/modelli', 'Documenti'], 'LET-02': ['#collaboratori', 'Collaboratori'], 'ASS-01': ['#ticket/contratti', 'Ticket'],
     };
     const LARGO_A4 = 794;   // 210 mm a 96 punti per pollice: la larghezza del documento nell'anteprima
@@ -52,8 +53,14 @@
       return html.replace('</head>', stile + '</head>').replace('</body>', piede + '</body>');
     }
 
+    // 08/12/2026 (vendite.md §6): anche i documenti veri (preventivi, parcelle pro-forma, fatture) si guardano in anteprima.html,
+    // con una chiave "doc-<n>" che vale finché la finestra è aperta.
+    const IN_VISTA = {};
+    let nDoc = 0;
+
     // anteprima.html chiede qui il suo documento e dice quanto è alto.
     radice.WisperAnteprima = codice => {
+      if (IN_VISTA[codice]) return perSchermo(IN_VISTA[codice]);
       const html = E.esempio(codice, impostazioni());
       return html ? perSchermo(html) : '';
     };
@@ -62,6 +69,34 @@
       cornice.dataset.alto = String(alto || 0);
       cornice.dispatchEvent(new CustomEvent('pronta'));
     };
+
+    /** Un foglio A4 che si adatta alla larghezza di chi lo contiene: la cornice cresce fino all'altezza del documento. */
+    function inScala(foglio, f) {
+      const scala = () => {
+        const l = foglio.clientWidth;
+        const alto = Number(f.dataset.alto) || 1123;
+        if (!l) return;
+        const s = l / LARGO_A4;
+        f.style.height = alto + 'px';
+        f.style.transform = 'scale(' + s + ')';
+        foglio.style.height = Math.round(alto * s) + 'px';
+      };
+      f.addEventListener('pronta', scala);
+      return scala;
+    }
+
+    /**
+     * Un documento vero in un foglio (l'HTML del PDF): { el, scala, togli }. togli() alla chiusura della finestra libera
+     * la chiave.
+     */
+    function foglioDoc(html, titolo) {
+      const k = 'doc-' + (++nDoc);
+      IN_VISTA[k] = html;
+      const foglio = h('div', { class: 'mod-foglio' });
+      const f = h('iframe', { src: 'anteprima.html#' + k, title: titolo || 'Il documento', tabindex: '0' });
+      aggiungi(foglio, [f]);
+      return { el: foglio, scala: inScala(foglio, f), togli: () => { delete IN_VISTA[k]; } };
+    }
 
     /** L'esempio in una cornice: anteprima.html#<codice>. */
     function cornice(m, attributi) {
@@ -121,16 +156,7 @@
       const foglio = h('div', { class: 'mod-foglio' });
       const f = cornice(m, { tabindex: '0' });
       aggiungi(foglio, [f]);
-      const scala = () => {
-        const l = foglio.clientWidth;
-        const alto = Number(f.dataset.alto) || 1123;
-        if (!l) return;
-        const s = l / LARGO_A4;
-        f.style.height = alto + 'px';
-        f.style.transform = 'scale(' + s + ')';
-        foglio.style.height = Math.round(alto * s) + 'px';
-      };
-      f.addEventListener('pronta', scala);
+      const scala = inScala(foglio, f);
       let chiudi;
       // Aperto dalla sigla sopra un'altra finestra (l'invio, il passaggio al programma): si guarda e si torna lì, senza
       // i collegamenti che cambiano pagina (la finestra di sotto resterebbe aperta sulla pagina sbagliata).
@@ -153,6 +179,33 @@
         pulsanti: ['spazio', h('button', { type: 'button', class: 'btn testo grande', onclick: () => chiudi() }, 'Chiudi'), pdf],
       });
       scala();
+    }
+
+    // ===================================================================== l'anteprima di un documento vero
+
+    /**
+     * 08/12/2026 (vendite.md §6, Andrea: "come su FlexTax un tasto con un occhio", "dev'essere un pop-up"): un preventivo,
+     * una parcella pro-forma o una fattura come si stampa, in una finestra grande. A sinistra il documento; a destra chi,
+     * quanto e i pulsanti raggruppati; in basso la fila delle azioni con, per ultimo, il solo giallo.
+     *   o = { titolo, codice, html, avvisi: [testi], righe: [[etichetta, valore]], gruppi: [{ titolo, pulsanti }], basso: [pulsanti], giallo }
+     * I pulsanti li crea chi chiama (possono chiudere la finestra con la funzione che questa restituisce).
+     */
+    function anteprima(o) {
+      const doc = foglioDoc(o.html, o.titolo);
+      const gruppi = (o.gruppi || []).map(g => g && Object.assign({}, g, { pulsanti: (g.pulsanti || []).filter(Boolean) })).filter(g => g && g.pulsanti.length);
+      const destra = h('div', { class: 'doc-destra' },
+        (o.avvisi || []).filter(Boolean).map(t => h('div', { class: 'banda', role: 'note' }, B.icona('avviso', 20), h('span', { class: 'spazio' }, t))),
+        (o.righe || []).filter(r => r && r[1] !== undefined && r[1] !== null && r[1] !== '').map(r => h('div', { class: 'voce-m' }, h('span', { class: 'etichetta' }, r[0]), h('p', null, r[1]))),
+        gruppi.map(g => h('div', { class: 'gruppo-doc', 'data-gruppo': g.titolo }, h('span', { class: 'etichetta' }, g.titolo), h('div', { class: 'pulsanti-doc' }, g.pulsanti))));
+      const basso = (o.basso || []).filter(Boolean);
+      const chiudi = finestra({
+        titolo: o.titolo, larghezza: 'larga documento', fuoco: false, testaExtra: o.codice ? sigla(o.codice) : null,
+        corpo: h('div', { class: 'corpo-doc', 'data-documento': o.codice || '' }, h('div', { class: 'mod-grande doc-sinistra' }, doc.el), destra),
+        pulsanti: basso.concat(['spazio', o.giallo || null]).filter(Boolean),
+        allaChiusura: () => doc.togli(),
+      });
+      doc.scala();
+      return chiudi;
     }
 
     /** Il PDF dell'esempio: il documento vero, col codice in fondo a ogni pagina. */
@@ -184,6 +237,6 @@
       return m ? h('span', { class: 'mod-nota', 'data-modello': m.codice }, D.siglaModello(m.codice)) : null;
     }
 
-    return { vista, apri, sigla, nota, codice, perSchermo };
+    return { vista, apri, sigla, nota, codice, perSchermo, foglioDoc, anteprima };
   };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -290,7 +290,9 @@ module.exports = {
   },
 
   invoiceVendite(anno) {
-    const tutte = this.db.righe("SELECT * FROM fatture WHERE stato IN ('emessa', 'annullata') ORDER BY data DESC, id DESC");
+    // 1.10.0 (vendite.md §4.4): anche le fatture "pronta", fatturate in Wisper col pulsante Fattura e in attesa dell'XML di
+    // FlexTax (numero e invio allo SdI): sono gia' vendite da incassare.
+    const tutte = this.db.righe("SELECT * FROM fatture WHERE stato IN ('emessa', 'annullata', 'pronta') ORDER BY data DESC, id DESC");
     const anni = Array.from(new Set(tutte.map(f => String(f.data).slice(0, 4))));
     const delle = tutte.filter(f => String(f.data).slice(0, 4) === anno);
     const a = this.aiutiFatture(delle);
@@ -318,6 +320,7 @@ module.exports = {
         fatto: nota || f.stato === 'annullata' ? 0 : x.incassato, daFare: nota || f.stato === 'annullata' ? 0 : Math.max(0, x.residuo),
         stato, statoTesto, scadenza: nota ? '' : this.scadenzaAperta(x.scadenze), annullata: f.stato === 'annullata',
         email: mail[f.id] ? { il: dataOraIso(mail[f.id]) } : null, sdi: this.sdiVendita(f, notifiche[f.id], et === 'PA'), filtri,
+        inAttesaXml: f.stato === 'pronta',
       };
     });
     return { anni, righe, riepilogo: this.riepilogoInvoice(righe), stati: [['tutte', 'Tutte'], ['da_incassare', 'Da incassare'], ['incassate', 'Incassate'], ['scadute', 'Scadute']] };
@@ -395,7 +398,8 @@ module.exports = {
   },
 
   invoiceProforma(anno) {
-    const tutte = this.db.righe("SELECT * FROM fatture WHERE stato IN ('bozza', 'pronta') AND tipo = 'fattura' ORDER BY id DESC");
+    // 1.10.0 (vendite.md §4.3): solo le bozze; fatturate (pronta) vanno in Vendite.
+    const tutte = this.db.righe("SELECT * FROM fatture WHERE stato = 'bozza' AND tipo = 'fattura' ORDER BY id DESC");
     const dataDi = f => f.data || dataIso(f.creato) || '';
     const anni = Array.from(new Set(tutte.map(f => String(dataDi(f)).slice(0, 4))));
     const delle = tutte.filter(f => String(dataDi(f)).slice(0, 4) === anno);
@@ -418,7 +422,8 @@ module.exports = {
         pronta: f.stato === 'pronta', email: mandata ? { il: dataOraIso(mandata) } : null, sdi: null, filtri,
       };
     });
-    return { anni, righe, riepilogo: this.riepilogoInvoice(righe), stati: [['tutte', 'Tutte'], ['da_mandare', 'Da mandare'], ['mandate', 'Mandate'], ['pagate', 'Pagate']] };
+    // 08/12/2026: solo bozze, che non si pagano (si fatturano): niente "Pagate".
+    return { anni, righe, riepilogo: this.riepilogoInvoice(righe), stati: [['tutte', 'Tutte'], ['da_mandare', 'Da mandare'], ['mandate', 'Mandate']] };
   },
 
   /** Il riepilogo di vendite, acquisti e pro-forma: le annullate non contano, le note contano in meno. */

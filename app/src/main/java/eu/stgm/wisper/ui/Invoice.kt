@@ -119,11 +119,11 @@ fun SchermataInvoice(dati: Dati, nav: Navigatore, parte: ParteInvoice) {
     var nuovoPreventivo by remember { mutableStateOf(false) }
     val oggi = LocalDate.now()
 
-    // L'azione gialla (§3): Importa XML, Nuovo preventivo, Da fatturare; solo per chi può.
+    // L'azione gialla (§3): Importa XML, Nuovo preventivo, Nuova parcella pro-forma (1.10.0, vendite.md §4.3); solo per chi può.
     val azione: (() -> Unit)? = when (parte) {
         ParteInvoice.VENDITE, ParteInvoice.ACQUISTI -> if (perm.modifica(Moduli.FATTURAZIONE)) ({ nav.vai("fatture-importa") }) else null
         ParteInvoice.PREVENTIVI -> if (perm.modifica(Moduli.PREVENTIVI)) ({ nuovoPreventivo = true }) else null
-        ParteInvoice.PROFORMA -> if (perm.vede(Moduli.FATTURAZIONE)) ({ RicordoFatture.segmento = SegmentoFatture.DA_FATTURARE; nav.sezione(Sezione.FATTURAZIONE) }) else null
+        ParteInvoice.PROFORMA -> if (perm.modifica(Moduli.FATTURAZIONE) && perm.costi) ({ nav.vai("proforma-nuova") }) else null
     }
 
     Box(Modifier.fillMaxSize().background(c.fondo)) {
@@ -161,10 +161,11 @@ fun SchermataInvoice(dati: Dati, nav: Navigatore, parte: ParteInvoice) {
                             r, parte, oggi, Modifier.bersaglio("invoice-riga-$i"),
                             onSdi = if (parte.conSdi) ({ sdi = r }) else null,
                         ) {
+                            // 08/12/2026 (vendite.md §6): vendite, parcelle pro-forma e preventivi si aprono sull'anteprima.
                             when (parte) {
                                 ParteInvoice.ACQUISTI -> nav.vai("ricevuta/${r.id}")
-                                ParteInvoice.PREVENTIVI -> nav.vai("preventivo/${r.id}")
-                                else -> nav.vai("fattura/${r.id}")
+                                ParteInvoice.PREVENTIVI -> nav.vai("anteprima/preventivo/${r.id}")
+                                else -> nav.vai("anteprima/fattura/${r.id}")
                             }
                         }
                     }
@@ -175,7 +176,7 @@ fun SchermataInvoice(dati: Dati, nav: Navigatore, parte: ParteInvoice) {
         }
         if (azione != null) FondoConPulsante(Modifier.align(Alignment.BottomCenter)) {
             PulsantePrincipale(
-                parte.azione, azione, Modifier.bersaglio("invoice-azione"),
+                parte.azione, azione, Modifier.bersaglio(if (parte == ParteInvoice.PROFORMA) "nuova-proforma" else "invoice-azione"),
                 icona = when (parte) { ParteInvoice.VENDITE, ParteInvoice.ACQUISTI -> Icone.carica; ParteInvoice.PREVENTIVI -> Icone.piu; else -> Icone.fatturazione },
             )
         }
@@ -309,7 +310,9 @@ internal fun SchedaDocumento(r: RigaInvoice, parte: ParteInvoice, oggi: LocalDat
             Text(euro(r.totale), style = Testi.forte, color = c.testo, maxLines = 1)
         }
         Text(
-            listOf(listOf(r.tipoNome.takeIf { parte != ParteInvoice.PREVENTIVI && parte != ParteInvoice.PROFORMA }, r.numero).filterNotNull().filter { it.isNotBlank() }.joinToString(" "), RegoleInvoice.data(r.data))
+            // 1.10.0 (vendite.md §4.5): una fatturata in Wisper ha per numero il riferimento (W-8) finché FlexTax non dà il suo.
+            listOf(listOf(r.tipoNome.takeIf { parte != ParteInvoice.PREVENTIVI && parte != ParteInvoice.PROFORMA }, r.numero).filterNotNull().filter { it.isNotBlank() }.joinToString(" "),
+                RegoleInvoice.numeroDaFlexTax(r).orEmpty(), RegoleInvoice.data(r.data))
                 .filter { it.isNotBlank() }.joinToString(" · "),
             style = Testi.secondario.copy(fontWeight = FontWeight.SemiBold), color = c.tenue,
         )
@@ -431,7 +434,8 @@ fun SchermataImpostazioniInvoice(dati: Dati, nav: Navigatore) {
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             Testata(onIndietro = { nav.indietro() })
-            TitoloPagina("Impostazioni", sopra = "Fatturazione")
+            // 08/12/2026 (vendite.md §3): una riga di Studio e utenti, non più una voce del menu.
+            TitoloPagina("Impostazioni fatture", sopra = "Studio e utenti")
             TitoloSezione("Acquisti dalla PEC")
             val p = pec
             val m0 = modulo

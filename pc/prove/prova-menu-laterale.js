@@ -118,7 +118,7 @@ async function main() {
 
     // ------------------------------------------------------------- 1. Le voci non ci stanno: niente barra, sfuma solo sotto
     let m = await menu();
-    assert.ok(m.tutto > m.alto + 100, 'con 620 di altezza le voci del titolare non ci stanno: ' + JSON.stringify(m));
+    assert.ok(m.tutto > m.alto + 40, 'con 620 di altezza le voci del titolare non ci stanno: ' + JSON.stringify(m));
     assert.equal(m.barra, 0, 'nessuna barra di scorrimento nel menu');
     assert.match(m.maschera, /linear-gradient/, 'il bordo del menu sfuma');
     assert.equal(m.cima, 0);
@@ -143,26 +143,27 @@ async function main() {
     m = await menu();
     assert.equal(m.attiva, ultima, 'si è aperta ' + ultima);
     assert.ok(Math.abs(m.cima - prima) <= 1, 'il menu resta dov\'era (' + prima + ' → ' + m.cima + ')');
-    // 06/12/2026 (menu.md): un gruppo in fondo (Altro) si apre e si vede (il menu scorre quanto basta); la sua voce apre
-    // la pagina e il menu resta lì.
-    await cliccaVoce('nav-altro');
+    // 06/12/2026 (menu.md): un gruppo in fondo si apre e si vede (il menu scorre quanto basta); la sua voce apre la pagina e
+    // il menu resta lì. Dall'08/12 Altro non c'è più: il gruppo è Documenti, vicino al fondo (Impostazioni con 9 voci non
+    // ci sta intero in 620 di altezza).
+    await cliccaVoce('nav-documentale');
     m = await menu();
     const dopoGruppo = m.cima;
-    const diAltro = (await vociIntere()).filter(x => ['nav-clienti', 'nav-impostazioni-fatture', 'nav-documenti', 'nav-comunicazioni', 'nav-portale'].indexOf(x) >= 0);
-    assert.equal(diAltro.length, 5, 'aperto, Altro si vede tutto: ' + diAltro.join(', '));
+    const diAltro = (await vociIntere()).filter(x => ['nav-partita-iva', 'nav-immobili', 'nav-documenti'].indexOf(x) >= 0);
+    assert.equal(diAltro.length, 3, 'aperto, Documenti si vede tutto: ' + diAltro.join(', '));
     const penultima = diAltro[diAltro.length - 1];
     await cliccaVoce(penultima);
     m = await menu();
     assert.equal(m.attiva, penultima);
     assert.ok(Math.abs(m.cima - dopoGruppo) <= 1, 'la voce del gruppo apre la pagina e il menu resta dov\'era (' + dopoGruppo + ' → ' + m.cima + ')');
     await foto('in-fondo');
-    passo('Clic su ' + ultima + ', poi Altro si apre in vista e ' + penultima + ' apre la pagina: il menu resta dov\'era');
+    passo('Clic su ' + ultima + ', poi Documenti si apre in vista e ' + penultima + ' apre la pagina: il menu resta dov\'era');
 
     // ------------------------------------------------------------- 4. A metà menu, il clic tiene il punto anche lì
-    // Altro è aperto (la pagina è sua): lo richiudo. Se resta aperto, il clic su una voce fuori da Altro lo chiude, il
-    // menu diventa più corto e il browser lo fa risalire fino alla nuova fine: è giusto così, ma non è questo passo.
-    await cliccaVoce('nav-altro');
-    assert.equal(await valuta("document.querySelector('[data-visita=nav-altro]').getAttribute('aria-expanded')"), 'false', 'Altro richiuso');
+    // Documenti è aperto (la pagina è sua): lo richiudo. Se resta aperto, il clic su una voce fuori dal gruppo lo chiude,
+    // il menu diventa più corto e il browser lo fa risalire fino alla nuova fine: è giusto così, ma non è questo passo.
+    await cliccaVoce('nav-documentale');
+    assert.equal(await valuta("document.querySelector('[data-visita=nav-documentale]').getAttribute('aria-expanded')"), 'false', 'Documenti richiuso');
     await valuta("document.querySelector('#voci').scrollTop = Math.round((document.querySelector('#voci').scrollHeight - document.querySelector('#voci').clientHeight) / 2); true");
     await aspetta(300);
     m = await menu();
@@ -182,7 +183,8 @@ async function main() {
     passo('Rileggi dal server: il menu non si sposta');
 
     // ------------------------------------------------------------- 6. Con la tastiera: Invio apre la voce e il fuoco resta lì
-    const daTastiera = (await vociIntere())[1];
+    const intere = await vociIntere();
+    const daTastiera = intere[1] || intere[0]; // dall'08/12 con meno voci in alto può essercene una sola in vista
     await valuta(`document.querySelector('#voci [data-visita=${daTastiera}]').focus(); true`);
     const cimaTast = (await menu()).cima;
     for (const type of ['keyDown', 'keyUp']) await cdp('Input.dispatchKeyEvent', { type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: type === 'keyDown' ? '\r' : undefined });
@@ -196,7 +198,7 @@ async function main() {
     // ------------------------------------------------------------- 7. Una pagina aperta da fuori (Dashboard, collegamenti): la sua voce si vede
     await valuta("document.querySelector('#voci').scrollTop = 0; true");
     await aspetta(300);
-    // 06/12/2026 (menu.md): una voce in fondo, dentro un gruppo: Altro › Portale clienti (o Impostazioni › Integrazioni).
+    // Una voce in fondo, dentro un gruppo: Impostazioni › Portale clienti (o Integrazioni).
     const nascosta = (await valuta('location.hash')) === '#portale' ? { n: 'nav-integrazioni', h: '#integrazioni' } : { n: 'nav-portale', h: '#portale' };
     await valuta(`location.hash = ${JSON.stringify(nascosta.h)}; true`);
     await aspetta(1700);

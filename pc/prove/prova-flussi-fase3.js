@@ -145,9 +145,10 @@ async function main() {
     // 06/12/2026 (menu.md): Spese sta in Fatturazione (per Marco l'unica voce del gruppo), Rapportini in Project management.
     assert.ok(vociMarco.indexOf('Ore e rapportini') < 0, 'niente più Ore e rapportini: ' + vociMarco.join(', '));
     const iF = vociMarco.indexOf('Fatturazione');
-    assert.deepEqual(vociMarco.slice(iF, iF + 3), ['Fatturazione', 'Spese', 'Project management'], 'Spese in Fatturazione: ' + vociMarco.join(', '));
-    assert.ok(vociMarco.indexOf('Rapportini') > vociMarco.indexOf('Project management'), 'Rapportini in Project management');
-    passo('menu: Rapportini in Project management, Spese in Fatturazione');
+    // 08/12/2026: Project management si chiama Lavoro; in Fatturazione Marco ha anche Clienti e fornitori.
+    assert.deepEqual(vociMarco.slice(iF, iF + 2), ['Fatturazione', 'Spese'], 'Spese in Fatturazione: ' + vociMarco.join(', '));
+    assert.ok(vociMarco.indexOf('Rapportini') > vociMarco.indexOf('Lavoro') && vociMarco.indexOf('Lavoro') > iF, 'Rapportini in Lavoro: ' + vociMarco.join(', '));
+    passo('menu: Rapportini in Lavoro, Spese in Fatturazione');
     // Un rapportino di Marco: nasce da approvare (il titolare lo guarda più avanti).
     const rapMarco = (await server('salvaRapportino', { rapportino: { idLocale: 'fase3-marco-' + GIRO, data: C.oggiIso(), idCliente: 'C002', idCommessa: '26ST002',
       descrizione: 'Rapportino da approvare ' + GIRO, oreLavoro: 1, oreExtra: 0, oreViaggio: 0, km: 0, spese: 0 } })).rapportino;
@@ -245,12 +246,9 @@ async function main() {
       await aspetta(600);
       const pannello = await valuta("document.querySelector('.pannello').innerText");
       assert.match(pannello, /Da approvare: si manda al cliente e si fattura dopo l'approvazione/);
-      await valuta("document.querySelector('.pannello .piede button[aria-label=\"Altre azioni\"]').click(); true");
-      await aspetta(300);
-      const menu = await valuta("(document.querySelector('.menu') || {}).innerText || ''");
-      assert.ok(!/Invia al cliente|Segna fatturato|Segna inviato/.test(menu), 'niente invio né fattura dal menu');
-      await valuta("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); true");
-      await aspetta(300);
+      // 08/12/2026: niente menu ⋯ nel piede; da approvare niente Avviso di parcella.
+      assert.equal(await valuta("!!document.querySelector('.pannello .piede [aria-label=\"Altre azioni\"]')"), false, 'niente ⋯');
+      assert.equal(await valuta("!!document.querySelector('.pannello [data-azione=avviso-parcella]')"), false, 'niente Avviso di parcella da approvare');
       passo('rapportino da approvare: la pillola, la frase nel pannello, niente invio al cliente');
     }
 

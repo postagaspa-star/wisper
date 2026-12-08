@@ -285,6 +285,23 @@ closed group shows the sum of its entries' badges. The rules are written once (`
 same tree in `ui/Navigazione.kt`) with shared cases in `pc/prove/casi-menu.json`. Server unchanged. Details in
 `docs/gestionale/menu.md`.
 
+Version 1.10.0 with server 0.19.0 (8 December) **reshapes the sales flow**. The old invoicing page (to bill, invoices,
+received invoices, payment deadlines, summary) is gone, and every link that led there now goes to the right place. An
+open report has only Send, Edit (with a pencil), PDF, Mark as to send and **Avviso di parcella**, which turns the
+billable work into one pro-forma per client and opens the e-mail window with the document on the left. **Parcelle
+pro-forma** lists only the drafts; its yellow button opens a large window with the reports to bill, the search bar and
+the report filters (client, month, job, project), plus the other billable items (client expenses, fixed-price job
+milestones, closed tickets). In a pro-forma **Fattura** (it was "pass to the program") opens the data sheet for
+FlexTax and moves the document to **Vendite** as "to collect", with "number from FlexTax" until the issued XML is
+imported and attached to it. Quotes, pro-formas and invoices have an **eye button**: a large pop-up with the printed
+document on the left and the grouped actions on the right, like FlexTax, with only the buttons that already work. The
+menu follows Manuel's eight points: Fatturazione (Vendite, Parcelle pro-forma, Preventivi, Acquisti, Spese, Clienti e
+fornitori), **Lavoro** (Commesse, Progetti, Prodotti e servizi, Rapportini, Ticket), Fiscalità, Calendario, Documenti
+(Documenti partita IVA, Immobili, Archivio documenti), Previdenza and Impostazioni, where WhatsApp, Portale clienti and
+**Conti bancari** (the bank accounts set-up; their day-to-day use is Fiscalità › Banche) now live; invoice settings are a
+row of Studio e utenti, and "Altro" is gone. The server only widens two lists: sales include invoices billed in Wisper
+that wait for the XML, pro-formas only drafts. Details in `docs/gestionale/vendite.md`.
+
 Phase 1 (October 2026) replaces the Google Sheet with a small server on
 the home NAS (`server/`: Node.js 24 with its built-in SQLite, no npm dependencies, in
 Docker). It speaks the same protocol as the sheet script, so the phone and the office

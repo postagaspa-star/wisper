@@ -176,27 +176,26 @@ class InvoiceTest {
     @Test
     fun `il titolare vede tutte le voci di Fatturazione, nell'ordine della mappa`() {
         val g = MenuMappa.menu(Sezione.entries.toList(), esterno = false).first { it.chiave == "fatturazione" }
-        // 03/12/2026 (Andrea): Fatture è la prima voce (dal 06/12 il gruppo apre solo le sue voci). Dal 06/12 (mappa di
-        // Manuel) ci sono anche Spese e Fiscalità (Work in Progress); Clienti, Servizi e Impostazioni sono altrove.
+        // 08/12/2026 (vendite.md §3, i punti di Manuel): niente più Fatture né Fiscalità; Clienti e fornitori viene da Altro.
         assertEquals(
-            listOf("Fatture", "Vendite", "Acquisti", "Preventivi", "Parcelle pro-forma", "Spese", "Fiscalità"),
+            listOf("Vendite", "Parcelle pro-forma", "Preventivi", "Acquisti", "Spese", "Clienti e fornitori"),
             g.sotto.map { it.nome },
         )
         assertEquals("Fatturazione", g.nome)
-        // Fatture apre la prima pagina delle fatture (nessuna rotta: la pila vuota della sezione).
-        val fatture = MenuMappa.voce("fatture")!!
-        assertNull(fatture.rottaPer(Permessi.TUTTO))
-        assertEquals(Sezione.FATTURAZIONE, fatture.sezione)
+        assertNull(MenuMappa.voce("fatture"))
         assertEquals("invoice/preventivi", MenuMappa.voce("preventivi")!!.rottaPer(Permessi.TUTTO))
         assertEquals("invoice/vendite", MenuMappa.voce("vendite")!!.rottaPer(Permessi.TUTTO))
+        assertEquals("invoice/proforma", MenuMappa.voce("proforma")!!.rottaPer(Permessi.TUTTO))
         assertEquals("Fatturazione", Sezione.FATTURAZIONE.nome)
         assertEquals("Dashboard", Sezione.DASHBOARD.nome)
         assertEquals("Prodotti e servizi", Sezione.SERVIZI.nome)
-        // Clienti, Prodotti e servizi e le Impostazioni di Invoice stanno in Altro e in Project management.
-        assertEquals("altro", MenuMappa.gruppoDi("clienti"))
+        // Clienti in Fatturazione, Prodotti e servizi in Lavoro; le Impostazioni fatture non sono più una voce del menu.
+        assertEquals("fatturazione", MenuMappa.gruppoDi("clienti"))
         assertEquals("gestione", MenuMappa.gruppoDi("servizi"))
-        assertEquals("invoice/impostazioni", MenuMappa.voce("impostazioni-fatture")!!.rotta)
-        assertEquals("altro", MenuMappa.gruppoDi("impostazioni-fatture"))
+        assertNull(MenuMappa.voce("impostazioni-fatture"))
+        // Il numerino della fatturazione sta su Parcelle pro-forma, dove si prepara la parcella.
+        assertTrue(MenuMappa.voce("proforma")!!.conNumerino)
+        assertFalse(MenuMappa.voce("vendite")!!.conNumerino)
     }
 
     @Test
@@ -205,30 +204,30 @@ class InvoiceTest {
         val g = MenuMappa.voce("fatturazione")!!
         assertFalse(MenuMappa.gruppoAcceso(g, MenuMappa.attiva(Sezione.COMMESSE, emptyList(), ParteFiscalita.SPESE, SegmentoBanche.SCADENZIARIO), aperto = false))
         assertFalse(MenuMappa.gruppoAcceso(g, "dashboard", aperto = false))
-        // Sulla pagina delle fatture col gruppo aperto si accende Fatture; chiuso, Fatturazione.
-        val fatture = MenuMappa.attiva(Sezione.FATTURAZIONE, emptyList(), ParteFiscalita.SPESE, SegmentoBanche.SCADENZIARIO)
-        assertEquals("fatture", fatture)
-        assertFalse(MenuMappa.gruppoAcceso(g, fatture, aperto = true))
-        assertTrue(MenuMappa.gruppoAcceso(g, fatture, aperto = false))
-        // I Preventivi e le Spese sono pagine di Fatturazione anche se sono sezioni a sé.
+        // Su una parcella pro-forma aperta col gruppo aperto si accende Parcelle pro-forma; chiuso, Fatturazione.
+        val proforma = MenuMappa.attiva(Sezione.FATTURAZIONE, listOf("invoice/proforma", "fattura/12"), ParteFiscalita.SPESE, SegmentoBanche.SCADENZIARIO)
+        assertEquals("proforma", proforma)
+        assertFalse(MenuMappa.gruppoAcceso(g, proforma, aperto = true))
+        assertTrue(MenuMappa.gruppoAcceso(g, proforma, aperto = false))
+        // I Preventivi, le Spese e i Clienti sono pagine di Fatturazione anche se sono sezioni a sé.
         assertTrue(MenuMappa.gruppoAcceso(g, MenuMappa.attiva(Sezione.PREVENTIVI, emptyList(), ParteFiscalita.SPESE, SegmentoBanche.SCADENZIARIO), aperto = false))
         assertTrue(MenuMappa.gruppoAcceso(g, MenuMappa.attiva(Sezione.SPESE, listOf("spesa/4"), ParteFiscalita.SPESE, SegmentoBanche.SCADENZIARIO), aperto = false))
-        // Le Impostazioni fatture sono in Altro: Fatturazione non si accende.
+        assertTrue(MenuMappa.gruppoAcceso(g, MenuMappa.attiva(Sezione.CLIENTI, emptyList(), ParteFiscalita.SPESE, SegmentoBanche.SCADENZIARIO), aperto = false))
+        // Le Impostazioni fatture sono in Studio e utenti: Fatturazione non si accende.
         assertFalse(MenuMappa.gruppoAcceso(g, MenuMappa.attiva(Sezione.FATTURAZIONE, listOf("invoice/impostazioni"), ParteFiscalita.SPESE, SegmentoBanche.SCADENZIARIO), aperto = false))
     }
 
     @Test
     fun `senza fatturazione o senza soldi restano le voci che si vedono, l'esterno senza fatture`() {
-        // Un collaboratore coi preventivi e i clienti ma senza fatture: Fatturazione c'è, coi soli Preventivi; i clienti in Altro.
+        // Un collaboratore coi preventivi e i clienti ma senza fatture: Fatturazione c'è, coi Preventivi e i Clienti.
         val p = permessi(Moduli.PREVENTIVI to 2, Moduli.CLIENTI to 1)
-        assertEquals(listOf("preventivi"), fatturazione(p))
+        assertEquals(listOf("preventivi", "clienti"), fatturazione(p))
         // Senza i soldi i Preventivi di Fatturazione (riepilogo coi totali) diventano la pagina dei preventivi di sempre.
         assertNull(MenuMappa.voce("preventivi")!!.rottaPer(p))
-        // Fatture vuole il permesso delle fatture e i soldi: senza i soldi niente Fatture, Vendite, Acquisti, Pro-forma né
-        // la Fiscalità di Fatturazione (come sul computer).
+        // Vendite, Pro-forma e Acquisti vogliono il permesso delle fatture e i soldi (come sul computer).
         val senzaSoldi = permessi(Moduli.FATTURAZIONE to 2, Moduli.CLIENTI to 1, Moduli.SPESE to 2)
-        assertEquals(listOf("spese"), fatturazione(senzaSoldi))
-        assertEquals(listOf("fatture", "vendite", "acquisti", "proforma", "fiscalita-fatture"), fatturazione(permessi(Moduli.FATTURAZIONE to 2, Moduli.COSTI to 1)))
+        assertEquals(listOf("spese", "clienti"), fatturazione(senzaSoldi))
+        assertEquals(listOf("vendite", "proforma", "acquisti"), fatturazione(permessi(Moduli.FATTURAZIONE to 2, Moduli.COSTI to 1)))
         // La funzione spenta toglie le voci (le sezioni accese le dice Sezione.accesa).
         assertFalse(Sezione.FATTURAZIONE.accesa(Permessi.TUTTO, setOf(Moduli.FATTURAZIONE)))
         // L'esterno: nel suo menu solo le Spese (fatture e Work in Progress mai).
@@ -239,35 +238,62 @@ class InvoiceTest {
     fun `la voce di Fatturazione della pagina aperta`() {
         fun a(s: Sezione, vararg pila: String) = MenuMappa.attiva(s, pila.toList(), ParteFiscalita.SPESE, SegmentoBanche.SCADENZIARIO)
         assertEquals("vendite", a(Sezione.FATTURAZIONE, "invoice/vendite"))
-        assertEquals("impostazioni-fatture", a(Sezione.FATTURAZIONE, "invoice/impostazioni"))
+        assertEquals("vendite", a(Sezione.FATTURAZIONE, "invoice/vendite", "anteprima/fattura/12"))
+        assertEquals("studio", a(Sezione.FATTURAZIONE, "invoice/impostazioni"))
         assertEquals("preventivi", a(Sezione.PREVENTIVI, "invoice/preventivi"))
+        assertEquals("preventivi", a(Sezione.PREVENTIVI, "invoice/preventivi", "anteprima/preventivo/P-1"))
         assertEquals("preventivi", a(Sezione.PREVENTIVI))
         assertEquals("clienti", a(Sezione.CLIENTI, "cliente/C1"))
-        // 03/12/2026: la pagina delle fatture, e una fattura aperta da lì, è Fatture.
-        assertEquals("fatture", a(Sezione.FATTURAZIONE))
-        assertEquals("fatture", a(Sezione.FATTURAZIONE, "fattura/12"))
+        // 08/12/2026: la sezione delle fatture senza una pagina (non c'è più la pagina Fatture) è Vendite.
+        assertEquals("vendite", a(Sezione.FATTURAZIONE))
+        assertEquals("vendite", a(Sezione.FATTURAZIONE, "fattura/12"))
+        assertEquals("proforma", a(Sezione.FATTURAZIONE, "invoice/proforma", "proforma-nuova"))
         assertEquals("acquisti", a(Sezione.FATTURAZIONE, "invoice/acquisti"))
-        assertEquals("", MenuMappa.gruppoDi(a(Sezione.TICKET)))
+        assertEquals("gestione", MenuMappa.gruppoDi(a(Sezione.TICKET)))
         assertEquals("fatturazione", MenuMappa.gruppoDi(a(Sezione.SPESE)))
         assertEquals("fiscalita", MenuMappa.gruppoDi(a(Sezione.BANCHE)))
     }
 
     @Test
     fun `l'ordine del menu laterale, quello della mappa di Manuel`() {
-        // 06/12/2026 (menu.md): prende il posto dell'ordine del 03/12 (Casa, Commesse, Progetti, Invoice, Fiscalità...).
+        // 08/12/2026 (vendite.md §3): prende il posto dell'ordine del 06/12 (con Ticket da solo e Altro).
         assertEquals(
-            listOf("Dashboard", "Fatturazione", "Project management", "Ticket", "Fiscalità", "Calendario", "Documenti", "Previdenza", "Impostazioni", "Altro"),
+            listOf("Dashboard", "Fatturazione", "Lavoro", "Fiscalità", "Calendario", "Documenti", "Previdenza", "Impostazioni"),
             MenuMappa.menu(Sezione.entries.toList(), esterno = false).map { it.nome },
         )
         // Fatturazione c'è anche senza il permesso delle fatture, se si vede una sua voce (qui i Preventivi).
         assertEquals(
-            listOf("Dashboard", "Fatturazione › Preventivi · Spese", "Project management › Commesse · Rapportini", "Fiscalità › Banche", "Impostazioni › Banche"),
+            listOf("Dashboard", "Fatturazione › Preventivi · Spese", "Lavoro › Commesse · Rapportini", "Fiscalità › Banche", "Impostazioni › Conti bancari"),
             MenuMappa.righe(MenuMappa.menu(listOf(Sezione.DASHBOARD, Sezione.COMMESSE, Sezione.PREVENTIVI, Sezione.RAPPORTINI, Sezione.BANCHE, Sezione.SPESE), esterno = false)),
         )
         // L'esterno: le sue voci nei loro gruppi, Collaboratori è la sua scheda.
         assertEquals(
-            listOf("Project management › Rapportini", "Impostazioni › La tua scheda", "Altro › Clienti e fornitori"),
+            listOf("Fatturazione › Clienti e fornitori", "Lavoro › Rapportini", "Impostazioni › La tua scheda"),
             MenuMappa.righe(MenuMappa.menu(listOf(Sezione.COLLABORATORI, Sezione.RAPPORTINI, Sezione.CLIENTI), esterno = true)),
         )
+    }
+
+    // -------------------------------------------------- Vendite: le fatture in attesa dell'XML (vendite.md §4.5)
+
+    @Test
+    fun `una fattura fatturata in Wisper aspetta l'XML col riferimento come numero`() {
+        val o = vendite()
+        o.getJSONArray("righe").put(
+            JSONObject().put("id", 52).put("tipo", "TD06").put("tipoNome", "Parcella").put("numero", "W-8").put("data", "2026-12-07")
+                .put("idSoggetto", "C3").put("soggetto", "Comune di Prova").put("etichetta", "PA").put("imponibile", 500).put("iva", 110).put("totale", 610)
+                .put("fatto", 0).put("daFare", 610).put("stato", "da_incassare").put("statoTesto", "Da incassare").put("scadenza", "2027-01-06")
+                .put("annullata", false).put("email", JSONObject.NULL).put("sdi", JSONObject.NULL).put("inAttesaXml", true),
+        )
+        val p = PaginaInvoice.daJson(o, ParteInvoice.VENDITE)
+        val r = p.righe.last()
+        assertTrue(r.inAttesaXml)
+        assertEquals("W-8", r.numero)
+        assertEquals("numero da FlexTax", RegoleInvoice.numeroDaFlexTax(r))
+        assertEquals("Parcella W-8", RegoleInvoice.titolo(r))
+        // Quelle emesse hanno il loro numero: niente scritta.
+        assertFalse(p.righe[0].inAttesaXml)
+        assertNull(RegoleInvoice.numeroDaFlexTax(p.righe[0]))
+        // Nelle Parcelle pro-forma il pulsante giallo è Nuova parcella pro-forma (era Da fatturare).
+        assertEquals("Nuova parcella pro-forma", ParteInvoice.PROFORMA.azione)
     }
 }

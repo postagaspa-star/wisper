@@ -154,14 +154,13 @@ async function main() {
     await valuta("localStorage.setItem('wisper-visita-2', '1'); true");
     await entra('manuel@esempio.it');
 
-    // ------------------------------------------------------------- 1. Il menu della mappa: Fatturazione col suo gruppo
-    // 06/12/2026 (menu.md): il menu è quello della mappa "Funzionalità" di Manuel. I gruppi sono tendine (1.8.3): il clic
-    // apre e chiude le voci e non cambia pagina. Fatturazione (era Invoice) ha Fatture, Vendite, Acquisti, Preventivi,
-    // Parcelle pro-forma, Spese e Fiscalità (Work in Progress); Clienti e fornitori e Impostazioni fatture stanno in Altro,
-    // Prodotti e servizi in Project management.
+    // ------------------------------------------------------------- 1. Il menu: Fatturazione col suo gruppo
+    // 08/12/2026 (vendite.md §3, i punti di Manuel): la pagina Fatture non c'è più. Fatturazione = Vendite, Parcelle
+    // pro-forma, Preventivi, Acquisti, Spese, Clienti e fornitori; Project management si chiama Lavoro e ha anche Ticket;
+    // Altro non c'è più. I gruppi sono tendine (1.8.3): il clic apre e chiude le voci e non cambia pagina.
     let voci = await vociMenu();
-    assert.deepEqual(voci, ['Dashboard', 'Fatturazione', 'Project management', 'Ticket', 'Fiscalità', 'Calendario', 'Documenti', 'Previdenza', 'Impostazioni', 'Altro'],
-      'il menu della mappa: ' + voci.join(', '));
+    assert.deepEqual(voci, ['Dashboard', 'Fatturazione', 'Lavoro', 'Fiscalità', 'Calendario', 'Documenti', 'Previdenza', 'Impostazioni'],
+      'il menu: ' + voci.join(', '));
     assert.deepEqual(await sottoMenu(), [], 'sulla Dashboard i gruppi sono chiusi');
     const fatt = "document.querySelector('[data-visita=nav-fatturazione]')";
     const primaDiFatt = await hashOra();
@@ -171,48 +170,58 @@ async function main() {
     assert.equal(await valuta(fatt + ".getAttribute('aria-expanded')"), 'true');
     assert.equal(await valuta("getComputedStyle(" + fatt + ".querySelector('.freccia-gruppo')).transform !== 'none'"), true, 'la freccia girata in su');
     assert.equal(await valuta("document.querySelectorAll('#voci .voce-sotto.attiva').length + ' ' + " + fatt + ".classList.contains('attiva')"), '0 false', 'niente acceso nel gruppo: la pagina è fuori');
-    const VOCI_FATT = ['Fatture', 'Vendite', 'Acquisti', 'Preventivi', 'Parcelle pro-forma', 'Spese', 'Fiscalità'];
+    const VOCI_FATT = ['Vendite', 'Parcelle pro-forma', 'Preventivi', 'Acquisti', 'Spese', 'Clienti e fornitori'];
     assert.deepEqual(await sottoMenu(), VOCI_FATT);
-    // Più gruppi aperti insieme: aprire Altro non chiude Fatturazione.
-    await premi('[data-visita=nav-altro]', 800);
-    assert.deepEqual(await sottoMenu(), VOCI_FATT.concat(['Clienti e fornitori', 'Impostazioni fatture', 'Documenti', 'WhatsApp', 'Portale clienti']));
-    await premi('[data-visita=nav-altro]', 800);
+    assert.equal(await valuta("!!document.querySelector('[data-visita=nav-fatture], [data-visita=nav-altro]')"), false, 'niente Fatture né Altro');
+    // Più gruppi aperti insieme: aprire Documenti non chiude Fatturazione.
+    await premi('[data-visita=nav-documentale]', 800);
+    assert.deepEqual(await sottoMenu(), VOCI_FATT.concat(['Documenti partita IVA', 'Immobili', 'Archivio documenti']));
+    await premi('[data-visita=nav-documentale]', 800);
     await premi('[data-visita=nav-fatturazione]', 800);
     assert.deepEqual(await sottoMenu(), [], 'il secondo clic richiude');
     assert.equal(await valuta(fatt + ".getAttribute('aria-expanded')"), 'false');
     assert.equal(await hashOra(), primaDiFatt);
     await premi('[data-visita=nav-fatturazione]', 800);
-    await premi('[data-visita=nav-fatture]', 1500);
-    assert.equal(await hashOra(), '#fatturazione', 'Fatture apre Da fatturare');
-    assert.equal(await valuta("document.querySelector('#voci .voce-sotto.attiva').dataset.nome"), 'Fatture');
+    await premi('[data-visita=nav-vendite]', 1500);
+    assert.equal(await hashOra(), '#invoice/vendite', 'Vendite');
+    assert.equal(await valuta("document.querySelector('#voci .voce-sotto.attiva').dataset.nome"), 'Vendite');
     assert.equal(await valuta(fatt + ".classList.contains('attiva')"), false, 'col gruppo aperto si accende la voce, non il gruppo');
     // Richiuso su una sua pagina, si accende Fatturazione (la pagina è nascosta lì dentro).
     await premi('[data-visita=nav-fatturazione]', 800);
     assert.deepEqual(await sottoMenu(), []);
-    assert.equal(await valuta(fatt + ".classList.contains('attiva')"), true, 'chiuso su Fatture, Fatturazione accesa');
-    assert.equal(await hashOra(), '#fatturazione', 'richiudere non cambia pagina');
+    assert.equal(await valuta(fatt + ".classList.contains('attiva')"), true, 'chiuso su Vendite, Fatturazione accesa');
+    assert.equal(await hashOra(), '#invoice/vendite', 'richiudere non cambia pagina');
     await premi('[data-visita=nav-fatturazione]', 800);
     await foto('menu');
-    // Fiscalità del gruppo non c'è ancora: mostra solo "Work in Progress".
-    await premi('[data-visita=nav-fiscalita-fatture]', 1500);
-    assert.equal(await hashOra(), '#wip/fiscalita-fatture');
+    // La pagina di prima porta a Vendite o ai Rapportini da fatturare (vendite.md §5).
+    await vai('#fatturazione/fatture');
+    assert.equal(await hashOra(), '#invoice/vendite', 'il vecchio indirizzo di Fatture porta a Vendite');
+    await vai('#fatturazione');
+    assert.equal(await hashOra(), '#rapportini', 'il vecchio Da fatturare porta ai Rapportini');
+    // Documenti partita IVA non c'è ancora: mostra solo "Work in Progress".
+    await premi('[data-visita=nav-documentale]', 800);
+    await premi('[data-visita=nav-partita-iva]', 1500);
+    assert.equal(await hashOra(), '#wip/partita-iva');
     assert.equal(await valuta("document.querySelector('#principale').innerText.trim()"), 'Work in Progress', 'solo Work in Progress');
-    assert.equal(await valuta("document.querySelector('#voci .voce-sotto.attiva').dataset.nome"), 'Fiscalità');
-    // Le pagine di prima: Clienti e fornitori in Altro (si apre lui), Prodotti e servizi in Project management.
+    assert.equal(await valuta("document.querySelector('#voci .voce-sotto.attiva').dataset.nome"), 'Documenti partita IVA');
+    // Clienti e fornitori ora sta in Fatturazione, Prodotti e servizi e Ticket in Lavoro.
     await vai('#clienti');
-    assert.deepEqual(await sottoMenu(), ['Clienti e fornitori', 'Impostazioni fatture', 'Documenti', 'WhatsApp', 'Portale clienti'], 'aperto solo il gruppo della pagina');
+    assert.deepEqual(await sottoMenu(), VOCI_FATT, 'aperto solo il gruppo della pagina');
     assert.equal(await valuta("document.querySelector('#voci .voce-sotto.attiva').dataset.nome"), 'Clienti e fornitori');
     await premi('[data-visita=nav-gestione]', 800);
     await premi('[data-visita=nav-servizi]', 1500);
-    assert.equal(await titolo(), 'Prodotti e servizi', 'il nome nuovo della pagina');
-    // Su una voce sola i gruppi si richiudono da soli.
+    assert.equal(await titolo(), 'Prodotti e servizi');
+    assert.deepEqual(await sottoMenu(), ['Commesse', 'Progetti', 'Prodotti e servizi', 'Rapportini', 'Ticket'], 'Lavoro col Ticket');
     await premi('[data-visita=nav-ticket]', 1500);
     assert.equal(await hashOra(), '#ticket');
+    // Su una voce sola i gruppi si richiudono da soli.
+    await premi('[data-visita=nav-dashboard]', 1500);
     assert.deepEqual(await sottoMenu(), [], 'fuori dai gruppi le tendine si richiudono');
     // Col menu richiuso a icone le voci di un gruppo si aprono accanto, come un menu; la voce scelta apre la pagina.
+    const primaIcone = await hashOra();
     await premi('#richiudi', 800);
     await premi('[data-visita=nav-fatturazione]', 800);
-    assert.equal(await hashOra(), '#ticket', 'a icone il clic su Fatturazione non apre pagine');
+    assert.equal(await hashOra(), primaIcone, 'a icone il clic su Fatturazione non apre pagine');
     const accanto = await valuta("(() => { const m = document.querySelector('.menu'); const r = m.getBoundingClientRect(), v = " + fatt + ".getBoundingClientRect(); return [...m.querySelectorAll('button')].map(b => b.textContent).join(', ') + ' | ' + (r.left >= v.right) ; })()");
     assert.equal(accanto, VOCI_FATT.join(', ') + ' | true', 'le voci accanto alla voce');
     await foto('menu-icone');
@@ -223,7 +232,7 @@ async function main() {
     await premi('#richiudi', 800);
     assert.deepEqual(await sottoMenu(), VOCI_FATT, 'riaperto il menu, Fatturazione è aperta su Acquisti');
     assert.equal(await valuta("document.querySelector('#voci .voce-sotto.attiva').dataset.nome"), 'Acquisti');
-    passo('menu della mappa: Dashboard, Fatturazione, Project management, Ticket, Fiscalità, Calendario, Documenti, Previdenza, Impostazioni, Altro; i gruppi sono tendine (più aperti insieme, il clic non cambia pagina, richiuso sulla sua pagina si accende il gruppo); Fiscalità di Fatturazione è Work in Progress; Clienti in Altro, Prodotti e servizi in Project management; a icone le voci si aprono accanto');
+    passo('menu: Dashboard, Fatturazione (' + VOCI_FATT.join(', ') + '), Lavoro (con Ticket), Fiscalità, Calendario, Documenti, Previdenza, Impostazioni; niente Fatture né Altro; i vecchi indirizzi portano a Vendite e ai Rapportini; i gruppi sono tendine; Documenti partita IVA è Work in Progress; a icone le voci si aprono accanto');
 
     // ------------------------------------------------------------- 2. Vendite: riepilogo, elenco, filtri
     await premi('[data-visita=nav-vendite]', 1500);
@@ -242,7 +251,7 @@ async function main() {
     let righe = await righeInv();
     assert.equal(righe.length, vendite.righe.length, 'una riga per documento');
     const intestazioni = await valuta("[...document.querySelectorAll('table.elenco-inv th')].map(t => t.textContent)");
-    assert.deepEqual(intestazioni, ['Tipo', 'Numero', 'Data', 'Cliente', 'ATECO', 'Imponibile', 'IVA', 'Totale', 'Incassata', 'Scadenza', 'Email', 'SdI']);
+    assert.deepEqual(intestazioni, ['Tipo', 'Numero', 'Data', 'Cliente', 'ATECO', 'Imponibile', 'IVA', 'Totale', 'Incassata', 'Scadenza', 'Email', 'SdI', '']);
     await foto('vendite');
     // Il filtro dello stato e la ricerca vanno al server.
     const scadute = await server('invoice?parte=vendite&stato=scadute');
@@ -278,17 +287,26 @@ async function main() {
     await clicca('Chiudi', '.finestra', 500);
     assert.equal(await finestre(), 0);
     passo('Notifiche SdI · ' + conEventi.numero + ': ' + conEventi.sdi.eventi.length + ' eventi, poi Codici SdI con la legenda, Chiudi');
-    // Un clic sulla riga apre la fattura dove si apre oggi.
-    await premi('table.elenco-inv tr[data-id="' + conEventi.id + '"] td.c-numero', 1800);
-    assert.equal(await hashOra(), '#fatturazione/fatture', 'la riga apre Fatture');
-    assert.ok(await valuta("!!document.querySelector('.pannello')"), 'col pannello della fattura');
-    await valuta("document.querySelectorAll('.pannello').forEach(p => p.remove()); true");
-    passo('un clic sulla riga apre la fattura ' + conEventi.numero + ' nel suo pannello');
+    // 08/12/2026 (vendite.md §6): un clic sulla riga apre l'anteprima della fattura, una finestra sopra Vendite.
+    await premi('table.elenco-inv tr[data-id="' + conEventi.id + '"] td.c-numero', 2500);
+    assert.equal(await hashOra(), '#invoice/vendite', 'la riga non cambia pagina');
+    for (let i = 0; i < 20 && !(await valuta("!!document.querySelector('.finestra.documento .mod-grande')")); i++) await aspetta(250);
+    assert.ok(await valuta("!!document.querySelector('.finestra.documento .mod-grande')"), "l'anteprima col documento");
+    assert.ok((await testoFinestra()).indexOf('Fattura n. ' + conEventi.numero) >= 0, "il titolo dell'anteprima: " + (await testoFinestra()).slice(0, 80));
+    await premi('.finestra.documento .testa-f [aria-label=Chiudi]', 600);
+    assert.equal(await finestre(), 0);
+    // L'occhio fa lo stesso.
+    await premi('table.elenco-inv tr[data-id="' + conEventi.id + '"] [data-azione=anteprima]', 2500);
+    assert.ok(await valuta("!!document.querySelector('.finestra.documento')"), "l'occhio apre l'anteprima");
+    await premi('.finestra.documento .testa-f [aria-label=Chiudi]', 600);
+    passo("un clic sulla riga (o sull'occhio) apre l'anteprima della fattura " + conEventi.numero + ', senza cambiare pagina');
 
     // ------------------------------------------------------------- 4. Impostazioni: la PEC finta e le attività ATECO
+    // 08/12/2026: Impostazioni fatture è una riga di Impostazioni › Studio e utenti; l'indirizzo di prima porta lì.
     await vai('#invoice/impostazioni');
     for (let i = 0; i < 30 && !(await valuta("!!document.querySelector('[data-zona=pec] [data-campo=indirizzo]')")); i++) await aspetta(200);
-    assert.equal(await titolo(), 'Impostazioni');
+    assert.equal(await hashOra(), '#amministrazione/fatture');
+    assert.equal(await titolo(), 'Impostazioni fatture');
     assert.deepEqual(await gialliPagina(), ['Salva']);
     assert.ok(PEC > 0, 'serve --pec <porta della PEC finta>');
     await premi('[data-zona=pec] [data-campo=acceso]', 300);
@@ -337,8 +355,9 @@ async function main() {
     passo('Attività ATECO: "7490" rifiutato con la frase giusta, "74.90.99" salvato (' + lista.length + ' attività)');
 
     // ------------------------------------------------------------- 5. Acquisti: le fatture arrivate dalla PEC
-    // 06/12/2026 (menu.md): Impostazioni fatture sta in Altro, quindi qui la tendina Fatturazione è chiusa.
-    assert.equal(await valuta("document.querySelector('[data-visita=nav-fatturazione]').getAttribute('aria-expanded')"), 'false', 'su Impostazioni fatture è aperto Altro, non Fatturazione');
+    // 08/12/2026: Impostazioni fatture sta in Impostazioni › Studio e utenti, quindi qui la tendina Fatturazione è chiusa.
+    assert.equal(await valuta("document.querySelector('[data-visita=nav-fatturazione]').getAttribute('aria-expanded')"), 'false', 'su Impostazioni fatture è aperto Impostazioni, non Fatturazione');
+    assert.equal(await valuta("document.querySelector('#voci .voce-sotto.attiva').dataset.nome"), 'Studio e utenti');
     await premi('[data-visita=nav-fatturazione]', 800);
     await premi('[data-visita=nav-acquisti]', 1500);
     await aspettaElenco();
@@ -366,6 +385,7 @@ async function main() {
     await premi('[data-visita=nav-proforma]', 1500);
     await aspettaElenco();
     assert.equal(await titolo(), 'Parcelle pro-forma');
+    assert.deepEqual(await gialliPagina(), ['Nuova parcella pro-forma'], 'il giallo delle parcelle pro-forma');
     const pro = await server('invoice?parte=proforma');
     const righePro = await righeInv();
     assert.equal(righePro.length, pro.righe.length);
@@ -450,8 +470,8 @@ async function main() {
     const primaMarco = await hashOra();
     await premi('[data-visita=nav-fatturazione]', 1500);
     const sottoMarco = await sottoMenu();
-    // 06/12/2026 (menu.md): senza fatture né soldi, nel gruppo resta Spese (niente Work in Progress di Fiscalità).
-    assert.deepEqual(sottoMarco, ['Spese'], 'il gruppo di Marco: ' + sottoMarco.join(', '));
+    // 08/12/2026: senza fatture né soldi, nel gruppo restano Spese e Clienti e fornitori.
+    assert.deepEqual(sottoMarco, ['Spese', 'Clienti e fornitori'], 'il gruppo di Marco: ' + sottoMarco.join(', '));
     assert.equal(await hashOra(), primaMarco, 'anche per Marco il gruppo apre solo la tendina');
     await vai('#invoice/vendite');
     assert.match(await valuta("document.querySelector('#principale').innerText"), /Non hai il permesso/);

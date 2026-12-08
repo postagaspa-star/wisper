@@ -166,8 +166,9 @@
     /** Tocco su una riga dello scadenziario: la finestra Segna incassato / Segna pagato. */
     async function apriRiga(r) {
       if (r.tipo === 'scadenza') {
-        const ok = await conferma('Dal contratto', r.titolo + ': si incassa dopo averla fatturata. La trovi in Da fatturare.', 'Vai a Da fatturare');
-        if (ok) W.vai('#fatturazione');
+        // 08/12/2026: si fattura con una parcella pro-forma (la finestra "Nuova parcella pro-forma" ha anche le scadenze).
+        const ok = await conferma('Dal contratto', r.titolo + ': si incassa dopo averla fatturata. La trovi in Nuova parcella pro-forma, fra le altre cose da fatturare.', 'Apri Nuova parcella pro-forma');
+        if (ok) W.Fatture.nuovaProforma();
         return;
       }
       if (!scrive()) { avviso('Puoi solo guardare: per segnare incassi e pagamenti chiedi a ' + W.titolare()); return; }

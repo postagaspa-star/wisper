@@ -727,7 +727,7 @@ internal fun pagamentoAParole(s: ScadenzaPagamento): String =
  * firma come per il rapportino, o "Segna accettato".
  */
 @Composable
-private fun FoglioAccetta(dati: Dati, nav: Navigatore, p: Preventivo, ana: Anagrafiche, costi: Boolean, onChiudi: () -> Unit) {
+internal fun FoglioAccetta(dati: Dati, nav: Navigatore, p: Preventivo, ana: Anagrafiche, costi: Boolean, onChiudi: () -> Unit) {
     val c = W.colori
     val ctx = LocalContext.current
     val avvisi = LocalAvvisi.current
