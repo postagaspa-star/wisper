@@ -109,7 +109,8 @@ perché "è già nella parcella pro-forma W-16, per 3 lavori"; Nuova parcella pr
 un telefono vero, il tema scuro.
 
 **Versione:** [v1.10.1](https://github.com/postagaspa-star/wisper/releases/tag/v1.10.1) (telefono codice 34, computer
-1.10.1). Accordo: [docs/gestionale/vendite.md](docs/gestionale/vendite.md) §9.
+1.10.1), pubblicata alle 22:37; il NAS la annuncia alle app dalle 22:44. Server 0.19.1 sul NAS dalle 22:34. Accordo:
+[docs/gestionale/vendite.md](docs/gestionale/vendite.md) §9.
 
 ---
 
