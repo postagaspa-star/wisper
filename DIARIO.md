@@ -116,7 +116,8 @@ nuova scelta nel secondo lavoro e creata una volta sola dal server, "Come il lav
 scuro. Non provati: un telefono vero e il telefono senza rete (la coda è coperta dalle prove).
 
 **Versione:** [v1.11.0](https://github.com/postagaspa-star/wisper/releases/tag/v1.11.0) (telefono codice 35, computer
-1.11.0), pubblicata l'08/12. Accordo: [docs/gestionale/rapportino-lavori.md](docs/gestionale/rapportino-lavori.md) §10.
+1.11.0), pubblicata alle 23:45; il NAS la annuncia alle app dalle 23:51. Server 0.20.0 sul NAS dalle 23:41 (schema 18).
+Accordo: [docs/gestionale/rapportino-lavori.md](docs/gestionale/rapportino-lavori.md) §10.
 
 ---
 
