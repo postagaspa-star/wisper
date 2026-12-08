@@ -161,7 +161,7 @@ Dashboard, Impostazioni fatture. Non provati: un telefono vero; sul telefono Imp
 nota di credito dalla nuova anteprima, il tema scuro e la visita guidata cliccata.
 
 **Versione:** [v1.10.0](https://github.com/postagaspa-star/wisper/releases/tag/v1.10.0) (telefono codice 33, computer
-1.10.0), pubblicata l'8 dicembre. Server 0.19.0 sul NAS. Accordo:
+1.10.0), pubblicata alle 19:17; il NAS la annuncia alle app dalle 19:24. Server 0.19.0 sul NAS dalle 19:14. Accordo:
 [docs/gestionale/vendite.md](docs/gestionale/vendite.md).
 
 ---
