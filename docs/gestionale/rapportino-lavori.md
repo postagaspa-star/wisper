@@ -263,3 +263,48 @@ Casi condivisi: `pc/prove/casi-cliente-progetto.json` (`pc/prove/cliente-progett
 telefono). Decisioni prese costruendo: commessa e progetto restano per lavoro (Manuel ha nominato solo il cliente); un
 lavoro aggiunto non copia la commessa del lavoro prima (c'è "Copia il lavoro scelto" sul computer e "Come il lavoro
 prima" sul telefono, come oggi); cambiare cliente lo chiede solo con più di un lavoro.
+
+## 10. Cambiamenti dell'08/12/2026 (1.11.0, server 0.20.0, schema 18): la prestazione del lavoro
+
+Andrea: "nei rapportini sotto ai progetti bisogna aggiungere con lo stesso stile e modo di interagire la possibilità di
+scegliere la prestazione a cui si riferisce il rapportino, con la possibilità anche di crearne una nuova sul momento
+(come con commesse e progetti)". Le prestazioni sono le fasi della commessa che c'erano già (Commesse › Prestazioni:
+sopralluogo, progetto esecutivo, direzione lavori…, con valore e avanzamento).
+
+1. **Ogni lavoro ha la sua prestazione, facoltativa.** Sotto il progetto: etichetta **Prestazione**, le prestazioni della
+   commessa del lavoro come pillole (computer) o schede (telefono), per ultima **Senza prestazione** (dov'è "Senza
+   commessa"), sotto la barra **Cerca una prestazione** (nome e descrizione) e **Nuova prestazione**. Si vede solo con una
+   commessa scelta (anche nuova) e la funzione Commesse accesa; non dipende dalla funzione Progetti.
+2. **Tutte le prestazioni della commessa, nel loro ordine**, anche quelle segnate fatte: una commessa ne ha poche (sul
+   NAS l'08/12 sette in tutto, al più tre per commessa, e quattro sono già fatte) e il lavoro può continuare anche dopo
+   (le ore preventivate non sono un traguardo: nota dell'08/12 nel diario). Per i progetti invece si vede solo l'ultimo
+   (§9): lì ce n'erano troppi.
+3. **Mai scelta da sola**, nemmeno con una prestazione sola: "Senza prestazione" è la partenza. Cambiare cliente o
+   commessa la toglie. "Copia il lavoro scelto" la porta, se la commessa è la stessa.
+4. **Nuova prestazione**: una finestra (sul telefono un foglio) con Nome e Descrizione; il nome è già scritto se la
+   barra non trovava niente (come la descrizione del progetto nuovo). Solo per chi può cambiare le commesse (il
+   collaboratore sceglie e basta). Sul computer, su una commessa che c'è già, si crea subito (`salvaPrestazione`) e
+   resta scelta; su una commessa nuova resta nel lavoro e il server la crea con la commessa. Sul telefono, che lavora
+   anche senza rete, resta sempre nel lavoro ("Nuova, parte col rapportino") e la crea il server al salvataggio.
+5. **Server** (`server/src/azioni/rapportini.js`, `anagrafiche.js`, migrazione `018-prestazione-lavoro.sql`):
+   `rapportini.id_prestazione` e `rapportini.prestazione` (il nome di quel giorno), `prestazioni.id_locale`. Il lavoro
+   manda `idPrestazione` (numero, o null = Senza prestazione) oppure `prestazioneNuova {idLocale, nome, descrizione}`;
+   senza la chiave `idPrestazione` (le app di prima) il lavoro tiene quella che aveva, se la commessa non cambia. La
+   prestazione deve essere della commessa del lavoro. Una prestazione nuova col nome di una che c'è già nella commessa
+   usa quella; lo stesso `idLocale` non fa doppioni (la coda del telefono che riprova). Il collaboratore senza permesso
+   di scrivere le commesse non ne crea ("creare prestazioni: scegline una dall'elenco"). In lettura il nome è quello di
+   oggi; per una prestazione tolta dalla commessa resta quello scritto nel lavoro, e il lavoro la tiene finché non la si
+   cambia. Cambiare la prestazione di un lavoro inviato lo riporta Da inviare, come ogni altro cambio.
+6. **Dove si vede**: nella scheda del lavoro a sinistra (dopo il progetto), nel pannello del rapportino (riga
+   Prestazione), nel lavoro fermo. Nei PDF no: non era nella richiesta.
+7. **Sul telefono** il "Per chi" è a passi: dopo il progetto (o la commessa, senza progetti) il passo della prestazione si
+   apre da solo solo se la commessa ha prestazioni e il lavoro non ne ha già una; nel riepilogo di Per chi c'è la riga
+   Prestazione col suo Cambia (anche per crearne una su una commessa che non ne ha). Le schede dicono in piccolo "Fatta"
+   o "Nuova, parte col rapportino"; una prestazione nuova ancora in coda si può scegliere anche nel lavoro dopo (stesso
+   `idLocale`, il server la crea una volta). Un lavoro letto da una copia di prima, senza la chiave, non la manda
+   (`prestazioneNota`). La visita guidata ha il passo "La prestazione" (27 passi).
+
+Regole condivise: `RP.prestazioniDellaCommessa`, `prestazioniInVista`, `nomeNuovaPrestazione` in
+`pc/ui/regole-progetti.js` = `RegoleProgetti` sul telefono, casi `pc/prove/casi-prestazioni.json`
+(`pc/prove/prestazioni-lavoro.test.js`, `PrestazioniLavoroTest`). Prove del server in
+`server/prove/prestazione-lavoro.test.js`; giro cliccato del computer in `pc/prove/prova-flussi-progetti.js` (passi 15-17).

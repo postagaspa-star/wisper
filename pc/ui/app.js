@@ -2026,6 +2026,8 @@
       progettoDi(r) ? h('div', { class: 'riga-progetto' }, h('span', { class: 'etichetta' }, 'Progetto'),
         r.idProgetto && puo('progetti') && funzioneAccesa('progetti') ? h('button', { type: 'button', class: 'btn collegamento', onclick: () => { chiudiPannello(true); vai('#progetti/' + encodeURIComponent(r.idProgetto)); } }, progettoDi(r)) : h('span', null, progettoDi(r)),
         RP.intestatoDelRapportino(r, S.ana.progetti || []) ? h('span', { class: 't2' }, 'Intestato a ' + RP.intestatoDelRapportino(r, S.ana.progetti || [])) : null) : null,
+      // 1.11.0: la prestazione della commessa a cui si riferisce il lavoro.
+      r.prestazione ? h('div', { class: 'riga-progetto' }, h('span', { class: 'etichetta' }, 'Prestazione'), h('span', null, r.prestazione)) : null,
       h('div', { class: 'lavoro' }, r.descrizione || '—'),
       h('div', { class: 'tre-dati' },
         h('span', null, h('em', null, 'Ore'), h('b', null, C.ore(r.oreTotali))),
@@ -2523,7 +2525,7 @@
       : null;
     const el = h('div', { class: 'lavoro-fermo' },
       h('div', { class: 'banda calma' }, icona('avviso', 20), h('span', { class: 'spazio' }, perche), sblocca),
-      h('div', null, h('div', { style: { fontSize: '18px', fontWeight: '800' } }, l.cliente), h('div', { class: 't2' }, [commessaDi(l), progettoDi(l)].filter(Boolean).join(' · '))),
+      h('div', null, h('div', { style: { fontSize: '18px', fontWeight: '800' } }, l.cliente), h('div', { class: 't2' }, [commessaDi(l), progettoDi(l), l.prestazione].filter(Boolean).join(' · '))),
       dettagliFissi(l, true));
     // 11/11/2026: il conto del lavoro sta nella colonna a destra, come quello dei lavori da scrivere.
     const conto = soldi() ? h('div', { class: 'riassunto-lavoro' }, h('h3', null, 'Il conto'),
@@ -2566,6 +2568,8 @@
       idTicket: p.idTicket || null, numeroTicket: p.numeroTicket || '',
       // 03/11/2026: dal progetto il lavoro nasce già con cliente, commessa e progetto (copiato: lo stesso del lavoro scelto).
       idProgetto: c0 ? (c0.idCommessa ? c0.idProgetto || null : null) : p.idProgetto || null,
+      // 1.11.0: anche la prestazione, se la commessa è la stessa.
+      idPrestazione: c0 && c0.idCommessa ? c0.idPrestazione || null : null, prestazione: c0 && c0.idCommessa && c0.idPrestazione ? c0.prestazione || '' : '',
     };
     if (r.idCliente && !r.cliente) r.cliente = (cliente(r.idCliente) || {}).nome || '';
     if (r.idCommessa && !r.commessa) r.commessa = (commessa(r.idCommessa) || {}).descrizione || '';
@@ -2575,6 +2579,9 @@
       sceltaFatta: !!r.cliente, commessaFatta: !!esistente || !!r.idCommessa || !!r.idTicket, nuovoCliente: false,
       // 03/11/2026 (progetti.md §4.6): il progetto della commessa, scelto (idProgetto) o nuovo (progettoNuovo, per una commessa nuova).
       idProgetto: r.idProgetto !== undefined && r.idProgetto !== null && r.idProgetto !== '' ? r.idProgetto : null, progettoNuovo: null,
+      // 1.11.0 (rapportino-lavori.md §10): la prestazione della commessa, scelta (idPrestazione) o nuova (prestazioneNuova,
+      // solo per una commessa nuova: su una commessa che c'è già si crea subito).
+      idPrestazione: r.idPrestazione !== undefined && r.idPrestazione !== null && r.idPrestazione !== '' ? r.idPrestazione : null, prestazioneNuova: r.prestazioneNuova || null,
     };
     let errori = {};
     // Con la funzione Progetti accesa il lavoro chiede il progetto; con Commesse spenta non chiede la commessa.
@@ -2593,11 +2600,25 @@
       delete errori.progetto;
     }
     if (conProgetti && !esistente && !m.idProgetto && m.idCommessa) progettoDaCommessa();
+    /** Cambiati cliente o commessa: la prestazione di prima non vale più (e non se ne sceglie una da sola). */
+    function togliPrestazione() {
+      m.idPrestazione = null;
+      m.prestazioneNuova = null;
+      r.prestazione = '';
+    }
+    // La commessa a cui appartiene la prestazione scelta: cambiata la commessa (in qualunque modo), la prestazione va via.
+    const chiaveCommessa = () => (m.idCommessa ? String(m.idCommessa).toUpperCase() : m.commessa ? 'nuova:' + C.normalizza(m.commessa) : '');
+    let commessaDellaPrestazione = chiaveCommessa();
+    function controllaPrestazione() {
+      const k = chiaveCommessa();
+      if (k !== commessaDellaPrestazione) { togliPrestazione(); commessaDellaPrestazione = k; }
+    }
 
     const v = {
       ricerca: h('input', { type: 'search', placeholder: 'Scrivi il nome', 'aria-label': 'Cerca il cliente' }),
       nuovaCommessa: h('input', { type: 'text', placeholder: 'Come la chiami tu', 'aria-label': 'Il nome della commessa nuova' }),
       cercaProgetto: h('input', { type: 'search', placeholder: 'Cerca un progetto', 'aria-label': 'Cerca un progetto' }),
+      cercaPrestazione: h('input', { type: 'search', placeholder: 'Cerca una prestazione', 'aria-label': 'Cerca una prestazione' }),
       descrizione: h('textarea', { rows: 4, 'aria-label': 'Lavoro svolto', 'data-campo': 'descrizione' }),
       luogo: h('input', { type: 'text', value: r.luogo || '' }),
       ticket: h('input', { type: 'text', value: r.ticket || '' }),
@@ -2606,6 +2627,7 @@
     v.descrizione.value = r.descrizione || '';
     v.noteInterne.value = r.noteInterne || '';
     let commessaDellaBarra = null;
+    let commessaDellaBarraPrestazione = null;
 
     const clienteScelto = () => (m.idCliente && cliente(m.idCliente)) || null;
     const regoleAttuali = () => C.regoleDi(clienteScelto(), S.ana.gruppi, S.ana.impostazioni, commessa(m.idCommessa));
@@ -2688,6 +2710,7 @@
       m.codiceProposto = '';
       m.idProgetto = null;
       m.progettoNuovo = null;
+      togliPrestazione();
       delete errori.cliente;
       proponiRighe();
       disegnaPerChi();
@@ -2716,6 +2739,7 @@
     }
 
     function disegnaPerChi0() {
+      controllaPrestazione();
       if (sceltaClienteAperta()) {
         const rec = recenti(4);
         if (rec.length) {
@@ -2765,7 +2789,7 @@
             if (!n) { v.nuovaCommessa.focus(); return; }
             m.idCommessa = ''; m.commessa = n; m.codiceProposto = codiceNuovo(); m.commessaFatta = true; v.nuovaCommessa.value = ''; progettoDaCommessa(); proponiRighe(); disegnaPerChi(); aggiornaConto();
           } }, 'Commessa nuova'))]);
-      if (!conProgetti) return;
+      if (!conProgetti) { disegnaPrestazione(pill); return; }
       const commessaNuova = !!(m.commessa && !m.idCommessa);
       if (!m.idCommessa && !commessaNuova) {
         if (errori.progetto) aggiungi(zonaPerChi, [h('div', { class: 'campo' }, h('div', { class: 'errore' }, errori.progetto))]);
@@ -2812,6 +2836,94 @@
         !scelti.length && !nuovo && !puoCreare && !facoltativo ? h('p', { class: 'vuoto sinistra' }, 'Nessun progetto aperto in questa commessa.') : null,
         errori.progetto ? h('div', { class: 'campo' }, h('div', { class: 'errore' }, errori.progetto)) : null]);
       filtra();
+      disegnaPrestazione(pill);
+    }
+
+    /**
+     * 08/12/2026 (rapportino-lavori.md §10, Andrea: "nei rapportini sotto ai progetti bisogna aggiungere con lo stesso
+     * stile e modo di interagire la possibilità di scegliere la prestazione a cui si riferisce il rapportino, con la
+     * possibilità anche di crearne una nuova sul momento (come con commesse e progetti)"): le prestazioni della commessa
+     * (tutte, nel loro ordine: sono poche), per ultimo "Senza prestazione" (dov'è "Senza commessa"), poi la barra che cerca
+     * fra loro e sotto "Nuova prestazione" (per chi può cambiare le commesse). Non se ne sceglie mai una da sola.
+     */
+    function disegnaPrestazione(pill) {
+      const commessaNuova = !!(m.commessa && !m.idCommessa);
+      if (!m.idCommessa && !commessaNuova) return;
+      const lista = commessaNuova ? [] : RP.prestazioniDellaCommessa(S.ana.prestazioni || [], m.idCommessa);
+      const puoCreare = puo('commesse', 2);
+      const nuova = m.prestazioneNuova;
+      // Una prestazione tolta dalla commessa dopo il lavoro: il lavoro la tiene (col nome scritto allora) finché non si cambia.
+      const tolta = m.idPrestazione && !lista.some(x => String(x.id) === String(m.idPrestazione)) ? { id: m.idPrestazione, nome: r.prestazione || 'Prestazione tolta' } : null;
+      if (!lista.length && !puoCreare && !nuova && !tolta) return;
+      if (chiaveCommessa() !== commessaDellaBarraPrestazione) { v.cercaPrestazione.value = ''; commessaDellaBarraPrestazione = chiaveCommessa(); }
+      const scegli = x => { m.idPrestazione = x.id; m.prestazioneNuova = null; r.prestazione = x.nome; v.cercaPrestazione.value = ''; disegnaPerChi(); };
+      const pillole = lista.concat(tolta ? [tolta] : []).map(x => ({ x, el: pill(x.nome, String(m.idPrestazione) === String(x.id), () => scegli(x), { title: x.descrizione || '' }) }));
+      const nienteTrovato = h('p', { class: 'vuoto sinistra' }, 'Nessuna prestazione con questo testo.');
+      nienteTrovato.hidden = true;
+      // Come la barra dei progetti: nasconde le pillole che non c'entrano senza ridisegnare; quella scelta si vede sempre.
+      const filtra = () => {
+        const testo = v.cercaPrestazione.value;
+        const visti = new Set(RP.prestazioniInVista(lista, m.idCommessa, m.idPrestazione, testo).map(x => String(x.id)));
+        let viste = 0;
+        pillole.forEach(p => { const si = String(m.idPrestazione) === String(p.x.id) || visti.has(String(p.x.id)); p.el.hidden = !si; if (si) viste++; });
+        nienteTrovato.hidden = !(testo.trim() && pillole.length && !viste);
+      };
+      v.cercaPrestazione.oninput = filtra;
+      aggiungi(zonaPerChi, [h('div', { class: 'etichetta' }, 'Prestazione'),
+        h('div', { class: 'pillole', 'data-campo': 'prestazione' },
+          pillole.map(p => p.el),
+          nuova ? pill(nuova.nome + ' (nuova)', true, () => nuovaPrestazione()) : null,
+          pill('Senza prestazione', !m.idPrestazione && !nuova, () => { togliPrestazione(); v.cercaPrestazione.value = ''; disegnaPerChi(); })),
+        nienteTrovato,
+        lista.length || puoCreare ? h('div', { class: 'riga-nuova-commessa' },
+          h('label', { class: 'cerca', 'data-campo': 'cerca-prestazione' }, icona('cerca', 18), v.cercaPrestazione),
+          puoCreare && !nuova ? h('button', { type: 'button', class: 'btn', 'data-azione': 'nuova-prestazione', onclick: () => nuovaPrestazione() }, 'Nuova prestazione') : null) : null]);
+      filtra();
+    }
+
+    /**
+     * "Nuova prestazione" dal lavoro: nome (già scritto se la barra non trovava niente) e descrizione. Su una commessa che
+     * c'è già la prestazione si crea subito (salvaPrestazione) e resta scelta; su una commessa nuova resta nel lavoro
+     * (prestazioneNuova) e il server la crea con la commessa, quando si salva il rapportino.
+     */
+    function nuovaPrestazione() {
+      const prima = m.prestazioneNuova;
+      const nome = h('input', { type: 'text', 'aria-label': 'Nome della prestazione', value: prima ? prima.nome : RP.nomeNuovaPrestazione(S.ana.prestazioni || [], m.idCommessa, v.cercaPrestazione.value) });
+      const descrizione = h('textarea', { rows: 3, 'aria-label': 'Descrizione della prestazione' });
+      descrizione.value = prima ? prima.descrizione || '' : '';
+      const zona = h('div', { class: 'fila' });
+      let errore = '';
+      const disegna = () => aggiungi(svuota(zona), [campo('Nome', nome, errore), campo('Descrizione', descrizione)]);
+      disegna();
+      let chiudi;
+      const aggiungiLa = async () => {
+        const n = nome.value.trim().replace(/\s+/g, ' ');
+        if (!n) { errore = 'Scrivi come si chiama la prestazione'; disegna(); nome.focus(); return; }
+        const d = descrizione.value.trim();
+        if (!m.idCommessa) {
+          m.prestazioneNuova = { idLocale: (prima && prima.idLocale) || 'PR-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), nome: n, descrizione: d };
+          m.idPrestazione = null;
+          chiudi(); v.cercaPrestazione.value = ''; disegnaPerChi();
+          return;
+        }
+        const ris = await lavora('Aggiungo la prestazione', () => Rete.post('/server/salvaPrestazione', { prestazione: { idCommessa: m.idCommessa, nome: n, descrizione: d } }));
+        if (!ris || !ris.prestazione) return;
+        const x = ris.prestazione;
+        const i = (S.ana.prestazioni || []).findIndex(y => String(y.id) === String(x.id));
+        if (i >= 0) S.ana.prestazioni[i] = Object.assign({}, S.ana.prestazioni[i], x); else (S.ana.prestazioni = S.ana.prestazioni || []).push(x);
+        chiudi();
+        m.idPrestazione = x.id; m.prestazioneNuova = null; r.prestazione = x.nome; v.cercaPrestazione.value = '';
+        disegnaPerChi();
+        avviso('Prestazione aggiunta alla commessa ' + m.idCommessa);
+      };
+      nome.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); aggiungiLa(); } });
+      chiudi = finestra({
+        titolo: 'Nuova prestazione', corpo: zona,
+        pulsanti: ['spazio',
+          h('button', { type: 'button', class: 'btn testo grande', onclick: () => chiudi() }, 'Annulla'),
+          h('button', { type: 'button', class: 'btn giallo grande', 'data-azione': 'aggiungi-prestazione', onclick: aggiungiLa }, prima ? 'Salva' : 'Aggiungi')],
+      });
+      setTimeout(() => nome.focus(), 40);
     }
     /** Il testo in cui la barra del progetto cerca: codice, descrizione e a chi è intestato. */
     const testoProgetto = x => C.normalizza([x.codice, x.descrizione, x.intestatoA].filter(Boolean).join(' '));
@@ -3018,7 +3130,20 @@
         // senza idProgetto il server lo staccherebbe.
         ...(conProgetti ? (m.progettoNuovo && !m.idProgetto ? { idProgetto: null, progettoNuovo: m.progettoNuovo } : { idProgetto: m.idProgetto || null })
           : esistente && esistente.idProgetto && String(esistente.idCommessa || '').toUpperCase() === String(m.idCommessa || '').toUpperCase() ? { idProgetto: esistente.idProgetto } : {}),
+        // 1.11.0 (rapportino-lavori.md §10): la prestazione. La chiave va sempre (null = Senza prestazione): senza, il server
+        // terrebbe quella di prima. Con Commesse spenta non si manda: il lavoro tiene la sua.
+        ...(conCommesse ? (m.prestazioneNuova && !m.idPrestazione ? { idPrestazione: null, prestazioneNuova: m.prestazioneNuova } : { idPrestazione: m.idPrestazione || null }) : {}),
+        prestazione: nomePrestazione(),
       };
+    }
+
+    /** Il nome della prestazione del lavoro ('' senza): quello di oggi, o quello scritto nel lavoro se non c'è più. */
+    function nomePrestazione() {
+      controllaPrestazione();
+      if (m.prestazioneNuova && !m.idPrestazione) return m.prestazioneNuova.nome;
+      if (!m.idPrestazione) return '';
+      const x = (S.ana.prestazioni || []).find(y => String(y.id) === String(m.idPrestazione));
+      return x ? x.nome : r.prestazione || '';
     }
 
     /** I conti del lavoro dalle righe che contano, più le spese (come il server, §1.3). */
@@ -3034,7 +3159,7 @@
       const dati = leggiModulo();
       const conto = contoLavoro(dati);
       const nomeProgetto = m.progettoNuovo && !m.idProgetto ? (m.progettoNuovo.codice || m.progettoNuovo.codiceVisto || m.progettoNuovo.descrizione || 'Progetto nuovo') : progettoDi({ idProgetto: m.idProgetto });
-      return Object.assign({}, dati, conto, { stato: r.stato || 'BOZZA', commessaFatta: m.commessaFatta, nomeProgetto });
+      return Object.assign({}, dati, conto, { stato: r.stato || 'BOZZA', commessaFatta: m.commessaFatta, nomeProgetto, nomePrestazione: dati.prestazione });
     }
 
     /** Il conto nella colonna a destra: una riga per riga che conta, le spese, il totale (Tot. IE più le spese). */
@@ -3273,7 +3398,8 @@
       // 04/12/2026: col cliente in cima al rapportino la scheda del lavoro ha per titolo la commessa.
       const conCommesse = funzioneAccesa('commesse');
       const titolo = !unCliente ? x.cliente || 'Scegli il cliente' : !R.scelto ? 'Scegli il cliente' : conCommesse ? comm || 'Senza commessa' : R.cliente;
-      const sotto = unCliente ? prog : [comm, prog].filter(Boolean).join(' · ');
+      // 1.11.0: dopo il progetto la prestazione.
+      const sotto = (unCliente ? [prog, x.prestazione] : [comm, prog, x.prestazione]).filter(Boolean).join(' · ');
       return h('button', { type: 'button', class: 'card-lavoro' + (i === scelto ? ' scelta' : '') + (err ? ' sbagliata' : ''), 'aria-pressed': i === scelto ? 'true' : 'false',
         'data-lavoro': String(i + 1), onclick: () => scegli(i) },
       h('span', { class: 'num-lav' }, String(i + 1)),

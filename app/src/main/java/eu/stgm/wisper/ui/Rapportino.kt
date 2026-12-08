@@ -79,6 +79,8 @@ import eu.stgm.wisper.rapportino.Cliente
 import eu.stgm.wisper.rapportino.Immagini
 import eu.stgm.wisper.rapportino.Km
 import eu.stgm.wisper.rapportino.Numeri
+import eu.stgm.wisper.rapportino.Prestazione
+import eu.stgm.wisper.rapportino.PrestazioneNuova
 import eu.stgm.wisper.rapportino.Progetto
 import eu.stgm.wisper.rapportino.ProgettoNuovo
 import eu.stgm.wisper.rapportino.RegoleProgetti
@@ -301,7 +303,12 @@ internal fun ColumnScope.LavoroNellaPagina(
                 PulsanteTesto("Lascia com'era", { stato.annullaPerChi() }, Modifier.fillMaxWidth(), colore = c.testo)
             }
         } else if (!inCima || righePerChi(stato, commesseAccese)) {
-            PerChiScelto(stato, regole, commesseAccese, clienteInCima = inCima)
+            // 08/12/2026 (§10): le prestazioni della commessa, anche quelle nate negli altri lavori e ancora in coda.
+            val altriLavori = (giornata.lavori.filter { it.idLocale != stato.base.idLocale } + viste.map { it.rapportino }.filter { it.idLocale != stato.base.idLocale })
+                .distinctBy { it.idLocale }
+            val prestazioniCommessa = RegoleProgetti.prestazioniDellaCommessa(RegoleProgetti.tuttePrestazioni(ana, altriLavori + r), stato.chiaveCommessa)
+            PerChiScelto(stato, regole, commesseAccese, clienteInCima = inCima, prestazioni = prestazioniCommessa,
+                puoCrearePrestazioni = perm.modifica(eu.stgm.wisper.rapportino.Moduli.COMMESSE) && !dati.sessione.value.esterno)
         }
 
         if (stato.righe != null) {
@@ -419,21 +426,25 @@ private fun Modifier.vaiAllaScelta(volta: Int): Modifier = composed {
 private fun righePerChi(stato: ModuloStato, commesseAccese: Boolean): Boolean {
     val r = stato.rapportino()
     val conCommessa = r.idCommessa.isNotBlank() || r.codiceProposto.isNotBlank()
-    return commesseAccese || conCommessa || r.conProgetto || (stato.progettiAttivi && stato.progettoRichiesto) ||
+    return commesseAccese || conCommessa || r.conProgetto || r.conPrestazione || (stato.progettiAttivi && stato.progettoRichiesto) ||
         "cliente" in stato.errori || "progetto" in stato.errori
 }
 
 /**
- * Cliente, commessa e progetto scelti, ognuno col suo "Cambia" (che riapre la scelta da quel punto). La commessa col suo
- * codice (26ST047), come la conosce lo studio.
+ * Cliente, commessa, progetto e prestazione scelti, ognuno col suo "Cambia" (che riapre la scelta da quel punto). La
+ * commessa col suo codice (26ST047), come la conosce lo studio.
  */
 @Composable
 private fun PerChiScelto(
     stato: ModuloStato,
     regole: eu.stgm.wisper.rapportino.Regole,
     commesseAccese: Boolean,
-    /** 04/12/2026 (§9): il cliente sta in cima al rapportino; qui solo commessa e progetto. */
+    /** 04/12/2026 (§9): il cliente sta in cima al rapportino; qui solo commessa, progetto e prestazione. */
     clienteInCima: Boolean = false,
+    /** 08/12/2026 (§10): le prestazioni della commessa del lavoro (anche quelle ancora in coda). */
+    prestazioni: List<Prestazione> = emptyList(),
+    /** Chi puo' cambiare le commesse crea anche una prestazione nuova nel rapportino. */
+    puoCrearePrestazioni: Boolean = false,
 ) {
     val c = W.colori
     val r = stato.rapportino()
@@ -471,6 +482,18 @@ private fun PerChiScelto(
                 if (conCommessa || stato.progettoRichiesto) stato.apriPerChi(commessa = true, progetto = true)
                 else stato.apriPerChi(commessa = clienteInCima, progetto = false)
             }
+            sopra = true
+        }
+        // 08/12/2026 (rapportino-lavori.md §10): la prestazione della commessa, facoltativa. La riga c'e' con una commessa
+        // che ha prestazioni, o per chi puo' crearne una (anche su una commessa che non ne ha), o se il lavoro ne ha una.
+        if (conCommessa && (r.conPrestazione || (commesseAccese && (prestazioni.isNotEmpty() || puoCrearePrestazioni)))) {
+            if (sopra) Box(Modifier.fillMaxWidth().height(1.dp).background(c.riga))
+            RigaRiepilogo(
+                r.nomePrestazione.ifBlank { "Senza prestazione" },
+                if (r.prestazioneNuova != null && r.idPrestazione.isBlank()) "Prestazione nuova" else "Prestazione",
+                !commesseAccese,
+                Modifier.bersaglio("prestazione-riga"),
+            ) { stato.apriPerChi(commessa = true, progetto = false, prestazione = true) }
         }
     }
     (stato.errori["cliente"] ?: stato.errori["progetto"])?.let { Text(it, style = Testi.secondario, color = c.rossoTesto) }
@@ -792,10 +815,32 @@ private fun ColumnScope.PassoPerChi(
     val lavori = (giornata.lavori.filter { it.idLocale != stato.base.idLocale } + altri).distinctBy { it.idLocale }
     val inCima = giornata.unCliente
 
+    /**
+     * 08/12/2026 (rapportino-lavori.md §10): le prestazioni che il lavoro puo' scegliere, anche quelle nate negli altri
+     * lavori (di questo rapportino o in coda) e in questo: il server ne fa una sola per idLocale.
+     */
+    fun prestazioniTutte(): List<Prestazione> = RegoleProgetti.tuttePrestazioni(ana, lavori + stato.rapportino())
+
+    /**
+     * Scelti commessa e progetto (o la commessa sola, se il progetto non c'e' o non serve): la prestazione. Il passo si
+     * apre da solo solo se la commessa ne ha almeno una e il lavoro non ne ha gia' una; niente scelta automatica, nemmeno
+     * con una sola. Altrimenti il Per chi si chiude come prima (la riga Prestazione ha il suo Cambia).
+     */
+    fun dopoProgetto(azione: String) {
+        val commessa = stato.chiaveCommessa
+        if (!commesseAccese || commessa.isBlank() || stato.conPrestazione ||
+            RegoleProgetti.prestazioniDellaCommessa(prestazioniTutte(), commessa).isEmpty()
+        ) { onScelto(azione); return }
+        visita?.azione(azione)
+        stato.ricerca = ""
+        stato.sceltaCommessa = true; stato.sceltaProgetto = false; stato.sceltaPrestazione = true
+    }
+
     /** Scelto il cliente: si sceglie la commessa; con Commesse spenta si va avanti senza. */
     fun dopoCliente(azione: String) {
         stato.commessa = ""; stato.idCommessa = ""; stato.codiceProposto = ""
         stato.togliProgetto()
+        stato.togliPrestazione()
         stato.errori = stato.errori - "cliente"
         if (commesseAccese) stato.sceltaCommessa = true else onScelto(azione)
     }
@@ -826,13 +871,15 @@ private fun ColumnScope.PassoPerChi(
      */
     fun dopoCommessa(azione: String) {
         stato.togliProgetto()
-        if (!progettiAttivi) { onScelto(azione); return }
+        // 08/12/2026 (§10): un'altra commessa toglie la prestazione; la stessa scelta di nuovo la tiene.
+        stato.togliPrestazioneSeAltra()
+        if (!progettiAttivi) { dopoProgetto(azione); return }
         val obbligatorio = RegoleProgetti.progettoObbligatorio(stato.cliente)
         val commessa = stato.idCommessa.ifBlank { stato.codiceProposto }
         if (!obbligatorio && commessa.isBlank()) { onScelto(azione); return }
         val aperti = RegoleProgetti.apertiDi(ana, altri, commessa)
-        if (obbligatorio && aperti.size == 1) { stato.scegliProgetto(aperti.first()); onScelto(azione); return }
-        if (!obbligatorio && aperti.isEmpty()) { onScelto(azione); return }
+        if (obbligatorio && aperti.size == 1) { stato.scegliProgetto(aperti.first()); dopoProgetto(azione); return }
+        if (!obbligatorio && aperti.isEmpty()) { dopoProgetto(azione); return }
         stato.sceltaCommessa = true
         stato.sceltaProgetto = true
     }
@@ -844,13 +891,15 @@ private fun ColumnScope.PassoPerChi(
             nome = p.cliente,
             titolo = "Come il lavoro prima",
             sotto = p.cliente,
-            piccolo = listOf(p.idCommessa.ifBlank { p.codiceProposto }.ifBlank { p.commessa }, p.etichettaProgetto).filter { it.isNotBlank() }.joinToString(" · "),
+            piccolo = listOf(p.idCommessa.ifBlank { p.codiceProposto }.ifBlank { p.commessa }, p.etichettaProgetto, p.nomePrestazione).filter { it.isNotBlank() }.joinToString(" · "),
             modifier = Modifier.bersaglio("come-prima"),
         ) {
             stato.cliente = p.cliente; stato.idCliente = p.idCliente
             stato.commessa = p.commessa; stato.idCommessa = p.idCommessa; stato.codiceProposto = p.codiceProposto
             stato.idProgetto = p.idProgetto; stato.progetto = p.progetto; stato.progettoDescrizione = p.progettoDescrizione
             stato.progettoIntestatoA = p.progettoIntestatoA; stato.progettoNuovo = p.progettoNuovo
+            // 08/12/2026 (§10): anche la prestazione, che e' della stessa commessa.
+            stato.prestazioneDa(p)
             p.tariffa?.let { stato.tariffa = Numeri.scrivi(it); stato.tariffaToccata = true }
             stato.errori = stato.errori - "cliente" - "progetto"
             onScelto("come-prima")
@@ -881,11 +930,12 @@ private fun ColumnScope.PassoPerChi(
                 prendiCliente(rc.cliente, rc.idCliente) {
                     if (!commesseAccese) { dopoCliente("recente-$i"); return@prendiCliente }
                     stato.commessa = rc.commessa; stato.idCommessa = rc.idCommessa; stato.codiceProposto = ""
+                    stato.togliPrestazioneSeAltra()
                     stato.errori = stato.errori - "cliente"
                     when {
-                        pr != null -> { stato.scegliProgetto(pr); onScelto("recente-$i") }
+                        pr != null -> { stato.scegliProgetto(pr); dopoProgetto("recente-$i") }
                         // Un recente senza progetto di un cliente che non lo vuole: si riprende com'era, senza progetto.
-                        progettiAttivi && !RegoleProgetti.progettoObbligatorio(rc.cliente) -> onScelto("recente-$i")
+                        progettiAttivi && !RegoleProgetti.progettoObbligatorio(rc.cliente) -> dopoProgetto("recente-$i")
                         else -> dopoCommessa("recente-$i")
                     }
                 }
@@ -915,8 +965,14 @@ private fun ColumnScope.PassoPerChi(
                 }, Modifier.fillMaxWidth(), icona = Icone.piu, tratteggiato = true)
             }
         }
+    } else if (stato.sceltaPrestazione && commesseAccese && stato.chiaveCommessa.isNotBlank()) {
+        // 08/12/2026 (§10): "Cambia" torna al progetto (con i progetti accesi) o alla commessa.
+        SceltaPrestazione(stato, prestazioniTutte(), onIndietro = {
+            stato.sceltaPrestazione = false
+            stato.sceltaProgetto = progettiAttivi
+        }, onScelto = onScelto)
     } else if (stato.sceltaProgetto) {
-        SceltaProgetto(stato, dati, ana, altri, lavori, onIndietro = { stato.sceltaProgetto = false }, onScelto = { onScelto("progetto") })
+        SceltaProgetto(stato, dati, ana, altri, lavori, onIndietro = { stato.sceltaProgetto = false }, onScelto = { dopoProgetto("progetto") })
     } else {
         if (inCima) {
             // Col cliente in cima al rapportino (§9) qui solo commessa e progetto; "Come il lavoro prima" resta, per loro.
@@ -943,7 +999,7 @@ private fun ColumnScope.PassoPerChi(
         val esterno = dati.sessione.value.esterno
         // Per Elettrodinamica coi progetti accesi la commessa serve (il progetto sta sotto la commessa): "Senza commessa"
         // non c'e'. Per gli altri clienti c'e' di nuovo (06/11/2026).
-        if (!esterno && !stato.progettoRichiesto) PulsanteBordo("Senza commessa", { stato.commessa = ""; stato.idCommessa = ""; stato.codiceProposto = ""; stato.togliProgetto(); onScelto("commessa") }, Modifier.fillMaxWidth())
+        if (!esterno && !stato.progettoRichiesto) PulsanteBordo("Senza commessa", { stato.commessa = ""; stato.idCommessa = ""; stato.codiceProposto = ""; stato.togliProgetto(); stato.togliPrestazione(); onScelto("commessa") }, Modifier.fillMaxWidth())
         var nuova by remember { mutableStateOf("") }
         if (!esterno) CampoTesto(nuova, { nuova = it }, "Commessa nuova", segnaposto = "Come la chiami tu")
         if (nuova.isNotBlank() && !esterno) {
@@ -1114,6 +1170,11 @@ private fun ColumnScope.PassoRiepilogo(
             ) { onCambia(if (conCommessa || stato.progettoRichiesto) PASSO_PROGETTO else 1) }
             Box(Modifier.fillMaxWidth().height(1.dp).background(c.riga))
         }
+        // 08/12/2026 (§10): la prestazione del lavoro, se ce l'ha.
+        if (r.conPrestazione) {
+            RigaRiepilogo(r.nomePrestazione, "Prestazione", true) { onCambia(1) }
+            Box(Modifier.fillMaxWidth().height(1.dp).background(c.riga))
+        }
         RigaRiepilogo(
             listOf("${Numeri.ore(r.oreLavoro)} di lavoro", r.oreViaggio.takeIf { it > 0 }?.let { "${Numeri.ore(it)} di viaggio" },
                 r.oreExtra.takeIf { it > 0 }?.let { "${Numeri.ore(it)} extra" }).filterNotNull().joinToString(" · "),
@@ -1199,9 +1260,9 @@ private fun immagineRidotta(byte: ByteArray, lato: Int): Bitmap? {
 }
 
 @Composable
-private fun RigaRiepilogo(titolo: String, sotto: String, bloccato: Boolean, onCambia: () -> Unit) {
+private fun RigaRiepilogo(titolo: String, sotto: String, bloccato: Boolean, modifier: Modifier = Modifier, onCambia: () -> Unit) {
     val c = W.colori
-    Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier.fillMaxWidth().heightIn(min = 60.dp).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(titolo, style = Testi.forte, color = c.testo)
             Text(sotto, style = Testi.secondario.copy(fontWeight = FontWeight.Medium), color = c.tenue)
@@ -1384,5 +1445,127 @@ private fun NuovoProgettoNelRapportino(
             }
         }, Modifier.fillMaxWidth(), icona = Icone.spunta)
         PulsanteTesto("Annulla", { aperto = false; errori = emptyMap() }, Modifier.fillMaxWidth(), colore = W.colori.testo)
+    }
+}
+
+/**
+ * 08/12/2026 (rapportino-lavori.md §10, Andrea: "nei rapportini sotto ai progetti bisogna aggiungere con lo stesso stile
+ * e modo di interagire la possibilità di scegliere la prestazione a cui si riferisce il rapportino, con la possibilità
+ * anche di crearne una nuova sul momento (come con commesse e progetti)"): la scelta della prestazione, fatta come
+ * quella del progetto. Le prestazioni della commessa (tutte, anche quelle fatte, nel loro ordine, e quelle nate negli
+ * altri lavori e ancora in coda), "Senza prestazione" dov'e' "Senza progetto", la barra che cerca nel nome e nella
+ * descrizione ([RegoleProgetti.prestazioniInVista]: quella scelta resta in vista) e sotto, per chi puo' cambiare le
+ * commesse, **Nuova prestazione**: parte col rapportino, anche senza rete (`prestazioneNuova`).
+ *
+ * @param tutte le prestazioni che il lavoro puo' scegliere ([RegoleProgetti.tuttePrestazioni]).
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun ColumnScope.SceltaPrestazione(
+    stato: ModuloStato,
+    tutte: List<Prestazione>,
+    onIndietro: () -> Unit,
+    onScelto: (String) -> Unit,
+) {
+    val c = W.colori
+    val commessa = stato.chiaveCommessa
+    val elenco = RegoleProgetti.prestazioniDellaCommessa(tutte, commessa)
+    val idScelta = if (stato.conPrestazione) stato.idPrestazione.ifBlank { stato.prestazioneNuova?.idLocale.orEmpty() } else ""
+    val puoCrearla = LocalPermessi.current.modifica(eu.stgm.wisper.rapportino.Moduli.COMMESSE)
+    var foglio by remember(commessa) { mutableStateOf(false) }
+
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
+        Iniziali(stato.cliente, dimensione = 44.dp)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(stato.cliente, style = Testi.forteGrande, color = c.testo)
+            Text(listOf(commessa, stato.commessa).filter { it.isNotBlank() }.joinToString(" · "), style = Testi.secondario, color = c.tenue)
+            val progetto = Progetto.etichetta(stato.progetto, stato.progettoDescrizione)
+            if (progetto.isNotBlank()) Text(progetto, style = Testi.secondario, color = c.tenue)
+        }
+        PulsanteTesto("Cambia", onIndietro)
+    }
+    // Come per i progetti: la barra sta sotto l'elenco, e mentre si scrive la pagina scorre quel tanto che serve per
+    // tenere insieme le prestazioni trovate e la barra (quante ne stanno sopra la tastiera).
+    val richiesta = remember { BringIntoViewRequester() }
+    val misure = remember { FloatArray(3) } // dove comincia "Prestazione", dove comincia la barra, quanto e' alta
+    var scritto by remember(commessa) { mutableStateOf(0) }
+    val densita = LocalDensity.current
+    val tastiera = WindowInsets.ime
+    val finestra = LocalView.current
+    LaunchedEffect(scritto) {
+        if (scritto > 0) {
+            delay(120)
+            val libero = finestra.rootView.height - tastiera.getBottom(densita) - with(densita) { 150.dp.toPx() } - misure[2]
+            val sopra = (misure[1] - misure[0]).coerceIn(0f, libero.coerceAtLeast(0f))
+            richiesta.bringIntoView(Rect(0f, -sopra, 1f, misure[2]))
+        }
+    }
+    Etichetta("Prestazione", Modifier.padding(top = 6.dp).onGloballyPositioned { misure[0] = it.positionInRoot().y })
+    var cerca by remember(commessa) { mutableStateOf("") }
+    val trovate = RegoleProgetti.prestazioniInVista(tutte, commessa, idScelta, cerca)
+    trovate.forEach { p ->
+        val i = elenco.indexOf(p)
+        SchedaScelta(
+            nome = p.nome, titolo = p.nome, sotto = p.descrizione,
+            piccolo = when {
+                p.inAttesa -> "Nuova, parte col rapportino"
+                p.fatta -> "Fatta"
+                else -> ""
+            },
+            compatta = true, icona = Icone.lista,
+            // Nella visita guidata la pagina scorre fino alla prestazione del passo.
+            modifier = Modifier.bersaglio("prestazione-$i").portaInVista("prestazione-$i"),
+        ) {
+            stato.scegliPrestazione(p)
+            onScelto("prestazione-$i")
+        }
+    }
+    if (elenco.isNotEmpty() && trovate.isEmpty()) Text("Nessuna prestazione con questo testo.", style = Testi.testo, color = c.testo2)
+    PulsanteBordo("Senza prestazione", { stato.togliPrestazione(); onScelto("prestazione-nessuna") }, Modifier.fillMaxWidth().bersaglio("prestazione-nessuna"))
+    if (elenco.isNotEmpty() || puoCrearla) {
+        CampoTesto(
+            cerca, { cerca = it; scritto++ }, "Cerca una prestazione", segnaposto = "Nome o descrizione", iconaInizio = Icone.cerca,
+            modifier = Modifier.bersaglio("prestazione-cerca").bringIntoViewRequester(richiesta)
+                .onGloballyPositioned { misure[1] = it.positionInRoot().y; misure[2] = it.size.height.toFloat() },
+        )
+    }
+    if (puoCrearla) {
+        PulsanteBordo("Nuova prestazione", { foglio = true }, Modifier.fillMaxWidth().bersaglio("prestazione-nuova"), icona = Icone.piu, tratteggiato = true)
+    }
+    if (foglio) {
+        // Quello che si e' scritto nella barra senza trovare niente e' il nome della prestazione nuova.
+        FoglioNuovaPrestazione(
+            nomeIniziale = RegoleProgetti.nomeNuovaPrestazione(tutte, commessa, cerca),
+            onAggiungi = { nome, descrizione ->
+                // Una con lo stesso nome nella commessa c'e' gia': si sceglie quella (il server farebbe lo stesso).
+                val uguale = elenco.firstOrNull { eu.stgm.wisper.rapportino.Anagrafiche.normalizza(it.nome) == eu.stgm.wisper.rapportino.Anagrafiche.normalizza(nome) }
+                if (uguale != null) stato.scegliPrestazione(uguale)
+                else stato.nuovaPrestazione(PrestazioneNuova(PrestazioneNuova.nuovoIdLocale(), nome, descrizione))
+                foglio = false
+                onScelto("prestazione-nuova")
+            },
+            onAnnulla = { foglio = false },
+        )
+    }
+}
+
+/** Il foglio "Nuova prestazione" del rapportino: nome (obbligatorio) e descrizione, Annulla e un solo giallo, Aggiungi. */
+@Composable
+private fun FoglioNuovaPrestazione(nomeIniziale: String, onAggiungi: (String, String) -> Unit, onAnnulla: () -> Unit) {
+    val c = W.colori
+    var nome by remember { mutableStateOf(nomeIniziale) }
+    var descrizione by remember { mutableStateOf("") }
+    var errore by remember { mutableStateOf<String?>(null) }
+    FoglioDalBasso(onAnnulla) {
+        Text("Nuova prestazione", style = Testi.titoloScheda, color = c.testo)
+        CampoTesto(nome, { nome = it; errore = null }, "Nome", Modifier.fillMaxWidth().bersaglio("prestazione-nome"), segnaposto = "Per esempio Collaudo", errore = errore)
+        CampoTesto(descrizione, { descrizione = it }, "Descrizione", Modifier.fillMaxWidth(), segnaposto = "Facoltativa", righe = 2)
+        PulsantePrincipale("Aggiungi", {
+            val n = nome.trim().replace(Regex("\\s+"), " ")
+            if (n.isBlank()) errore = "Scrivi come si chiama la prestazione"
+            else onAggiungi(n, descrizione.trim())
+        }, Modifier.bersaglio("prestazione-aggiungi"), icona = Icone.spunta, altezza = 56.dp)
+        PulsanteTesto("Annulla", onAnnulla, Modifier.fillMaxWidth(), colore = c.testo)
     }
 }

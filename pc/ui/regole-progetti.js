@@ -198,8 +198,48 @@
     return p ? String(p.dove).trim() : '';
   }
 
+  /** Per la barra delle prestazioni: senza accenti, minuscole, solo lettere e cifre (come RegoleProgetti.piattoPrestazione). */
+  const piattoPrestazione = s => String(s === null || s === undefined ? '' : s).normalize('NFD').replace(/[̀-ͯ]/g, '')
+    .toLowerCase().replace(/[^a-z0-9]/g, '');
+
+  /**
+   * 08/12/2026 (rapportino-lavori.md §10, Andrea: "nei rapportini sotto ai progetti bisogna aggiungere con lo stesso
+   * stile e modo di interagire la possibilità di scegliere la prestazione a cui si riferisce il rapportino"): le
+   * prestazioni della commessa nel loro ordine (ordine, poi id), tutte, anche quelle segnate fatte: una commessa ne ha
+   * poche (sul NAS al più tre) e il lavoro può continuare anche dopo (le ore stimate non sono un traguardo).
+   */
+  function prestazioniDellaCommessa(prestazioni, idCommessa) {
+    if (!idCommessa) return [];
+    const k = String(idCommessa).toUpperCase();
+    return (prestazioni || []).filter(p => String(p.idCommessa || '').toUpperCase() === k)
+      .sort((a, b) => (Number(a.ordine) || 0) - (Number(b.ordine) || 0) || (Number(a.id) || 0) - (Number(b.id) || 0) || String(a.id).localeCompare(String(b.id)));
+  }
+
+  /**
+   * Le prestazioni in vista nella scelta del lavoro: con la barra vuota tutte quelle della commessa; con un testo quelle
+   * che lo hanno nel nome o nella descrizione, e sempre quella scelta. Casi condivisi: pc/prove/casi-prestazioni.json.
+   */
+  function prestazioniInVista(prestazioni, idCommessa, idScelta, testo) {
+    const tutte = prestazioniDellaCommessa(prestazioni, idCommessa);
+    const t = piattoPrestazione(testo);
+    if (!t) return tutte;
+    return tutte.filter(p => stessoId(p.id, idScelta) || piattoPrestazione([p.nome, p.descrizione].filter(Boolean).join(' ')).indexOf(t) >= 0);
+  }
+
+  /**
+   * Il nome che "Nuova prestazione" propone: quello scritto nella barra se non trova nessuna prestazione della commessa
+   * (come la descrizione del progetto nuovo), altrimenti ''.
+   */
+  function nomeNuovaPrestazione(prestazioni, idCommessa, testo) {
+    const scritto = String(testo === null || testo === undefined ? '' : testo).trim().replace(/\s+/g, ' ');
+    const t = piattoPrestazione(scritto);
+    if (!t) return '';
+    const trovata = prestazioniDellaCommessa(prestazioni, idCommessa).some(p => piattoPrestazione([p.nome, p.descrizione].filter(Boolean).join(' ')).indexOf(t) >= 0);
+    return trovata ? '' : scritto;
+  }
+
   const Regole = { etichetta, delRapportino, intestatoDelRapportino, conta, filtra, perRapportino, sceltoDaSolo, intestatiDelCliente, mancaProgetto, progettoObbligatorio, accesa, parolaStato, doveDiIntestato,
-    giornoDelProgetto, ultimo, inVista };
+    giornoDelProgetto, ultimo, inVista, prestazioniDellaCommessa, prestazioniInVista, nomeNuovaPrestazione };
 
   if (typeof module !== 'undefined' && module.exports) module.exports = Regole;
   else radice.WisperRegoleProgetti = Regole;

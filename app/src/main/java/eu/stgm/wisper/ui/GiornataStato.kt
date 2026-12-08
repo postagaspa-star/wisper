@@ -75,7 +75,7 @@ class GiornataStato(
         val kmDaSoli = m != null && m.kmAuto != null && (l.righe == null || m.righeAuto)
         val conQuantita = l.righe.orEmpty().filter { it.conQuantita }
         return (l.cliente.isBlank() || Giornate.chiaveCliente(l) == cliente?.chiave) &&
-            l.idCommessa.isBlank() && l.commessa.isBlank() && l.codiceProposto.isBlank() && !l.conProgetto && l.descrizione.isBlank() &&
+            l.idCommessa.isBlank() && l.commessa.isBlank() && l.codiceProposto.isBlank() && !l.conProgetto && !l.conPrestazione && l.descrizione.isBlank() &&
             l.oreLavoro + l.oreExtra + l.oreViaggio == 0.0 && (l.km == 0.0 || kmDaSoli) &&
             l.spese == 0.0 && l.noteSpese.isBlank() && l.luogo.isBlank() && l.noteInterne.isBlank() && l.idTicket.isBlank() && l.foto.isEmpty() &&
             l.indennita.isNullOrEmpty() && conQuantita.all { kmDaSoli && it.genere == eu.stgm.wisper.rapportino.Righe.KM }
@@ -207,7 +207,7 @@ class GiornataStato(
 
     /**
      * Il cliente scelto (la prima volta o dopo Cambia): vale per tutti i lavori che si possono cambiare. Quelli che
-     * avevano un altro cliente (o nessuno) lo prendono e scelgono di nuovo commessa e progetto, che erano dell'altro
+     * avevano un altro cliente (o nessuno) lo prendono e scelgono di nuovo commessa, progetto e prestazione, che erano dell'altro
      * cliente ([commesse]: la funzione Commesse e' accesa, se no il cliente basta); le righe scritte restano. Lo stesso
      * cliente di prima non cambia niente.
      */
@@ -221,6 +221,7 @@ class GiornataStato(
             m.cliente = nuovo.cliente; m.idCliente = nuovo.idCliente
             m.commessa = ""; m.idCommessa = ""; m.codiceProposto = ""
             m.togliProgetto()
+            m.togliPrestazione()
             m.errori = m.errori - "cliente" - "progetto"
             m.chiudiPerChi()
             if (commesse) { m.perChiAperto = true; m.sceltaCommessa = true }

@@ -248,6 +248,13 @@ module.exports = {
       ? (testo(l.progettoNuovo.idLocale) ? (this.db.riga('SELECT id FROM progetti WHERE id_locale = ?', testo(l.progettoNuovo.idLocale)) || {}).id : undefined)
       : (l.idProgetto === null || l.idProgetto === undefined || testo(l.idProgetto) === '' ? null : Number(l.idProgetto));
     if ((progetto === undefined ? -1 : progetto) !== (riga.id_progetto === null || riga.id_progetto === undefined ? null : riga.id_progetto)) return false;
+    // 1.11.0: la prestazione, solo se l'app la manda (le app di prima non la conoscono e la lasciano com'e').
+    if (Object.prototype.hasOwnProperty.call(l, 'idPrestazione') || (l.prestazioneNuova && typeof l.prestazioneNuova === 'object')) {
+      const pr = l.prestazioneNuova && typeof l.prestazioneNuova === 'object'
+        ? (testo(l.prestazioneNuova.idLocale) ? (this.db.riga('SELECT id FROM prestazioni WHERE id_locale = ?', testo(l.prestazioneNuova.idLocale)) || {}).id : undefined)
+        : (l.idPrestazione === null || l.idPrestazione === undefined || testo(l.idPrestazione) === '' ? null : Number(l.idPrestazione));
+      if ((pr === undefined ? -1 : pr) !== (riga.id_prestazione === null || riga.id_prestazione === undefined ? null : riga.id_prestazione)) return false;
+    }
     if (testo(l.idCommessa)) {
       if (this.codiceCommessaVero(l.idCommessa).toUpperCase() !== testo(riga.id_commessa).toUpperCase()) return false;
     } else if (testo(l.commessa) || (progetto === null && testo(riga.id_commessa))) return false;
@@ -355,6 +362,8 @@ module.exports = {
       throw new Rifiuto('Il progetto ' + sceltaProgetto.riga.codice + ' è di un altro cliente');
     }
     if (sceltaProgetto.nuovo && !commessa && !testo(r.commessa)) throw new Rifiuto('Per un progetto nuovo scegli prima la commessa');
+    // 1.11.0 (rapportino-lavori.md §10): la prestazione della commessa, scelta o nuova; senza il campo resta quella di prima.
+    const sceltaPrestazione = this.prestazionePerRapportino(r, commessa, esistente);
     this.serveCrearePerRapportino(cliente, commessa, r);
     // Fase 6: il rapportino di un esterno e' sulla commessa di un suo incarico affidato (si lega da solo).
     let incarico = null;
@@ -418,6 +427,7 @@ module.exports = {
       regole = regoleDi(cliente, this.leggiGruppi(), impostazioni, commessa);
     }
     const progetto = sceltaProgetto.riga || (sceltaProgetto.nuovo ? this.creaProgettoPerRapportino(sceltaProgetto.nuovo, commessa) : null);
+    const prestazione = sceltaPrestazione.riga || (sceltaPrestazione.nuovo ? this.creaPrestazionePerRapportino(sceltaPrestazione.nuovo, commessa) : null);
 
     // Le tariffe di un rapportino gia' scritto non cambiano se cambiano le
     // impostazioni: aggiornare l'ACI a gennaio non deve riscrivere luglio.
@@ -481,6 +491,8 @@ module.exports = {
       commessa: commessa ? commessa.id : '',
       id_progetto: progetto ? progetto.id : null,
       progetto: progetto ? testo(progetto.codice) : '',
+      id_prestazione: prestazione ? prestazione.id : sceltaPrestazione.tieni ? sceltaPrestazione.tieni.id : null,
+      prestazione: prestazione ? testo(prestazione.nome) : sceltaPrestazione.tieni ? sceltaPrestazione.tieni.nome : '',
       // Fase 5: col ticket e il campo vuoto, il server ci scrive il numero ("TK/2026/0014 · rif. 4471").
       ticket: testo(r.ticket) || (ticketRiga ? (esistente && testo(esistente.ticket) ? testo(esistente.ticket) : this.testoTicketRapportino(ticketRiga)) : ''),
       luogo: testo(r.luogo),
@@ -636,6 +648,9 @@ module.exports = {
     // 03/11/2026: codice, descrizione e intestatario dei progetti.
     const progetti = {};
     for (const p of this.db.righe('SELECT id, codice, descrizione, intestato_a FROM progetti')) progetti[p.id] = p;
+    // 1.11.0: il nome di oggi delle prestazioni (quello scritto nel lavoro resta per una prestazione tolta).
+    const prestazioni = {};
+    for (const p of this.db.righe('SELECT id, nome FROM prestazioni')) prestazioni[p.id] = p.nome;
     // Fase 3: le righe di spese del rapportino (anche quelle spostate allo studio o "Mia").
     const spese = {};
     const righeSpese = id
@@ -661,7 +676,7 @@ module.exports = {
     for (const t of this.db.righe('SELECT t.id, t.numero, t.stato, t.fatturazione, c.numero contratto FROM ticket t LEFT JOIN contratti c ON c.id = t.contratto_id')) ticket[t.id] = t;
     // Fase 6: gli strumenti usati (stato della taratura di quel giorno).
     const strumenti = this.strumentiDeiRapportini(id ? [id] : this.db.righe('SELECT DISTINCT rapportino_id r FROM strumenti_usati WHERE rapportino_id IS NOT NULL').map(x => x.r));
-    return { foto, descrizioni, spese, fatture, ticket, strumenti, progetti };
+    return { foto, descrizioni, spese, fatture, ticket, strumenti, progetti, prestazioni };
   },
 
   /** La riga come la mandava rapportinoDaRiga() dello script, piu' chi l'ha scritto. */
@@ -684,6 +699,9 @@ module.exports = {
       progetto: testo(r.progetto),
       progettoDescrizione: r.id_progetto && (aiuti.progetti || {})[r.id_progetto] ? testo(aiuti.progetti[r.id_progetto].descrizione) : '',
       progettoIntestatoA: r.id_progetto && (aiuti.progetti || {})[r.id_progetto] ? testo(aiuti.progetti[r.id_progetto].intestato_a) : '',
+      // 1.11.0 (rapportino-lavori.md §10): la prestazione della commessa a cui si riferisce il lavoro.
+      idPrestazione: r.id_prestazione === null || r.id_prestazione === undefined ? null : r.id_prestazione,
+      prestazione: r.id_prestazione && (aiuti.prestazioni || {})[r.id_prestazione] !== undefined ? testo(aiuti.prestazioni[r.id_prestazione]) : testo(r.prestazione),
       ticket: testo(r.ticket),
       luogo: testo(r.luogo),
       descrizione: testo(r.descrizione),

@@ -43,6 +43,16 @@ data class Rapportino(
     val progettoDescrizione: String = "",
     val progettoIntestatoA: String = "",
     val progettoNuovo: ProgettoNuovo? = null,
+    /**
+     * 08/12/2026 (rapportino-lavori.md §10): la prestazione della commessa a cui si riferisce il lavoro, facoltativa.
+     * [idPrestazione] l'id del server (vuoto = nessuna, o nata qui e non ancora arrivata: allora c'e' [prestazioneNuova]);
+     * [prestazione] il nome, per mostrarla. [prestazioneNota] e' falso per un lavoro letto da una copia o da un server di
+     * prima, che non sa niente della prestazione: allora non si manda, e il server tiene quella che il lavoro aveva.
+     */
+    val idPrestazione: String = "",
+    val prestazione: String = "",
+    val prestazioneNuova: PrestazioneNuova? = null,
+    val prestazioneNota: Boolean = true,
     val ticket: String = "",
     val luogo: String = "",
     val descrizione: String = "",
@@ -141,6 +151,13 @@ data class Rapportino(
     /** Ha un progetto (scelto, o nato qui e ancora in coda). */
     val conProgetto: Boolean get() = idProgetto.isNotBlank() || progettoNuovo != null
 
+    /** Ha una prestazione (scelta, o nata qui e ancora in coda). */
+    val conPrestazione: Boolean get() = idPrestazione.isNotBlank() || prestazioneNuova != null
+
+    /** Il nome della prestazione del lavoro, o vuoto senza. */
+    val nomePrestazione: String
+        get() = prestazioneNuova?.takeIf { idPrestazione.isBlank() }?.nome ?: prestazione
+
     /** "ED-003 · Quadro QE1", o vuoto senza progetto. */
     val etichettaProgetto: String
         get() = progettoNuovo?.takeIf { idProgetto.isBlank() }?.let { Progetto.etichetta(it.codice, it.descrizione) }
@@ -179,6 +196,8 @@ data class Rapportino(
         idLocale = idLocale, data = data, tecnico = tecnico, idCliente = idCliente,
         cliente = cliente, idCommessa = idCommessa, commessa = commessa, codiceProposto = codiceProposto,
         idProgetto = idProgetto, progettoNuovo = progettoNuovo?.takeIf { idProgetto.isBlank() }, ticket = ticket,
+        idPrestazione = idPrestazione, prestazione = nomePrestazione, prestazioneNuova = prestazioneNuova?.takeIf { idPrestazione.isBlank() },
+        prestazioneNota = prestazioneNota,
         luogo = luogo, descrizione = descrizione, oreLavoro = oreLavoro, oreExtra = oreExtra,
         oreViaggio = oreViaggio, km = km, spese = spese, noteSpese = noteSpese,
         tariffa = tariffa, noteInterne = noteInterne,
@@ -222,6 +241,12 @@ data class Rapportino(
             // salvato senza: per questo l'id parte sempre, anche con la funzione Progetti spenta.
             if (idProgetto.isNotBlank()) put("idProgetto", PonteServer.idJson(idProgetto))
             else progettoNuovo?.let { put("progettoNuovo", it.aJson()) }
+            // 08/12/2026 (rapportino-lavori.md §10): la prestazione parte sempre (null = Senza prestazione: il server la
+            // toglie), o quella nata qui. Solo un lavoro che non la conosce (una copia di prima) non la manda.
+            if (prestazioneNota) {
+                put("idPrestazione", if (idPrestazione.isNotBlank()) PonteServer.idJson(idPrestazione) else JSONObject.NULL)
+                if (idPrestazione.isBlank()) prestazioneNuova?.let { put("prestazioneNuova", it.aJson()) }
+            }
             // 1.4.0: l'elenco intero delle indennità, se conosciuto (anche vuoto: si sono tolte tutte).
             // 1.8.0: le righe intere, se conosciute: con le righe il server ignora ore, tariffa, km e indennità.
             if (righe != null) {
@@ -252,10 +277,12 @@ data class Rapportino(
         .put("firmaReferente", firmaReferente)
         .put("portale", JSONObject().put("pubblicato", portalePubblicato).put("daFirmare", portaleDaFirmare).put("vistoIl", portaleVistoIl).put("pubblicazione", portaleId))
         .put("progetto", progetto).put("progettoDescrizione", progettoDescrizione).put("progettoIntestatoA", progettoIntestatoA)
+        .put("prestazione", prestazione)
         .put("idGiornata", idGiornata).put("idLocaleGiornata", idLocaleGiornata).put("posizione", posizione)
         .apply {
             // Sul telefono il progetto nato qui resta anche dopo che il server l'ha creato (finché non arriva la risposta).
             progettoNuovo?.let { if (!has("progettoNuovo")) put("progettoNuovo", it.aJson()) }
+            prestazioneNuova?.let { if (!has("prestazioneNuova")) put("prestazioneNuova", it.aJson()) }
             // Sul telefono gli strumenti restano interi (nome, matricola, stato di quel giorno).
             strumenti?.let { l -> put("strumenti", JSONArray().apply { l.forEach { put(it.aJson()) } }) }
             // Sul telefono le indennità tengono anche l'importo.
@@ -331,6 +358,11 @@ data class Rapportino(
                 progettoDescrizione = o.testo("progettoDescrizione"),
                 progettoIntestatoA = o.testo("progettoIntestatoA"),
                 progettoNuovo = ProgettoNuovo.daJson(o.optJSONObject("progettoNuovo")),
+                idPrestazione = o.testo("idPrestazione"),
+                prestazione = o.testo("prestazione"),
+                prestazioneNuova = PrestazioneNuova.daJson(o.optJSONObject("prestazioneNuova")),
+                // Un server o una copia di prima non hanno il campo: allora la prestazione non e' conosciuta.
+                prestazioneNota = o.has("idPrestazione") || o.has("prestazioneNuova"),
                 ticket = o.testo("ticket"),
                 luogo = o.testo("luogo"),
                 descrizione = o.testo("descrizione"),
@@ -411,6 +443,9 @@ data class Rapportino(
         .put("progetto", progetto.ifBlank { progettoNuovo?.codice.orEmpty() })
         .put("progettoDescrizione", progettoDescrizione.ifBlank { progettoNuovo?.descrizione.orEmpty() })
         .put("progettoIntestatoA", progettoIntestatoA.ifBlank { progettoNuovo?.intestatoA.orEmpty() })
+        // 08/12/2026 (rapportino-lavori.md §10): la prestazione del lavoro, per i modelli che la vogliono.
+        .put("idPrestazione", idPrestazione.takeIf { it.isNotBlank() }?.let { PonteServer.idJson(it) } ?: JSONObject.NULL)
+        .put("prestazione", nomePrestazione)
         .put("ticket", ticket)
         .put("luogo", luogo)
         .put("descrizione", descrizione)

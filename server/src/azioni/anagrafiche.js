@@ -960,6 +960,8 @@ module.exports = {
     }
     if (v.stato === 'fatta' && v.avanzamento === undefined) v.avanzamento = 100;
     if (x.ordine !== undefined) v.ordine = Math.round(numero(x.ordine));
+    // 1.11.0: la prestazione nata col rapportino di una commessa nuova porta l'id che le ha dato l'app.
+    if (!x.id && testo(x.idLocale)) v.id_locale = testo(x.idLocale);
     if (x.id) {
       const prima = this.db.riga('SELECT * FROM prestazioni WHERE id = ?', Number(x.id));
       if (!prima) throw new Rifiuto('Prestazione ' + x.id + ' non trovata');
@@ -973,6 +975,52 @@ module.exports = {
     if (v.ordine === undefined) v.ordine = (this.db.riga('SELECT MAX(ordine) m FROM prestazioni WHERE commessa_id = ?', commessa.id).m || 0) + 1;
     const id = this.inserisci('prestazioni', Object.assign({ commessa_id: commessa.id, avanzamento: 0, stato: 'da_fare' }, v));
     return prestazioneDaRiga(this.db.riga('SELECT * FROM prestazioni WHERE id = ?', id));
+  },
+
+  /**
+   * La prestazione del lavoro di un rapportino (1.11.0, rapportino-lavori.md §10): scelta (idPrestazione, della stessa
+   * commessa) o nuova (prestazioneNuova {idLocale, nome, descrizione}: si crea dopo la commessa, se c'e' gia' una prestazione con lo
+   * stesso nome nella commessa si usa quella). Senza idPrestazione e prestazioneNuova (le app di prima) resta quella che
+   * il lavoro aveva, se la commessa non cambia: torna { tieni: {id, nome} }. Prima i controlli, poi le creazioni.
+   */
+  prestazionePerRapportino(r, commessa, esistente) {
+    const nuovo = r.prestazioneNuova && typeof r.prestazioneNuova === 'object' ? r.prestazioneNuova : null;
+    if (!Object.prototype.hasOwnProperty.call(r, 'idPrestazione') && !nuovo) {
+      const stessa = esistente && esistente.id_prestazione && commessa && testo(esistente.id_commessa).toUpperCase() === commessa.id.toUpperCase();
+      return { riga: null, nuovo: null, tieni: stessa ? { id: esistente.id_prestazione, nome: testo(esistente.prestazione) } : null };
+    }
+    const daLocale = () => (nuovo && testo(nuovo.idLocale) ? this.db.riga('SELECT * FROM prestazioni WHERE id_locale = ?', testo(nuovo.idLocale)) : null);
+    const id = r.idPrestazione === undefined || r.idPrestazione === null || testo(r.idPrestazione) === '' ? null : Number(r.idPrestazione);
+    let riga = id ? this.db.riga('SELECT * FROM prestazioni WHERE id = ?', id) : null;
+    if (id && !riga) riga = daLocale();
+    // Una prestazione tolta dalla commessa dopo il lavoro: il lavoro che la aveva già la tiene (col nome scritto allora).
+    if (id && !riga && esistente && Number(esistente.id_prestazione) === id && commessa && testo(esistente.id_commessa).toUpperCase() === commessa.id.toUpperCase()) {
+      return { riga: null, nuovo: null, tieni: { id, nome: testo(esistente.prestazione) } };
+    }
+    if (id && !riga) throw new Rifiuto('Prestazione non trovata: scegline un\'altra');
+    if (!riga && nuovo && testo(nuovo.nome)) {
+      riga = daLocale();
+      if (!riga) {
+        if (!commessa && !testo(r.commessa)) throw new Rifiuto('Per una prestazione nuova scegli prima la commessa');
+        if (this.livello('commesse') < 2) throw senzaPermesso('creare prestazioni: scegline una dall\'elenco');
+        return { riga: null, nuovo, tieni: null };
+      }
+    }
+    if (!riga) return { riga: null, nuovo: null, tieni: null };
+    if (!commessa || testo(riga.commessa_id).toUpperCase() !== commessa.id.toUpperCase()) {
+      throw new Rifiuto('La prestazione «' + riga.nome + '» è della commessa ' + riga.commessa_id + (commessa ? ', non della ' + commessa.id : ': scegli quella commessa'));
+    }
+    return { riga, nuovo: null, tieni: null };
+  },
+
+  /** Crea la prestazione nuova di un rapportino sotto la sua commessa (che ormai c'e'), o usa quella con lo stesso nome. */
+  creaPrestazionePerRapportino(nuovo, commessa) {
+    if (!commessa) throw new Rifiuto('Per una prestazione nuova serve la commessa');
+    const nome = testo(nuovo.nome);
+    const uguale = this.db.righe('SELECT * FROM prestazioni WHERE commessa_id = ? ORDER BY ordine, id', commessa.id).find(p => normalizza(p.nome) === normalizza(nome));
+    if (uguale) return uguale;
+    const p = this.salvaPrestazione({ idCommessa: commessa.id, nome, descrizione: testo(nuovo.descrizione), idLocale: testo(nuovo.idLocale) });
+    return this.db.riga('SELECT * FROM prestazioni WHERE id = ?', p.id);
   },
 
   togliPrestazione(id) {

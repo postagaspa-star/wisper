@@ -761,7 +761,28 @@ class DatiEsempio(oggi: LocalDate = LocalDate.now(), private val cartella: File?
     }
 
     /** Un progetto nato nel rapportino diventa un progetto vero, come quando il server riceve il rapportino (progetti.md §2). */
-    private fun conProgettoCreato(r: Rapportino): Rapportino {
+    private fun conProgettoCreato(r: Rapportino): Rapportino = conPrestazioneCreata(conProgettoDelRapportino(r))
+
+    /**
+     * 08/12/2026 (rapportino-lavori.md §10): una prestazione nata nel rapportino diventa una prestazione vera della commessa
+     * (o quella con lo stesso nome), come quando il server riceve il rapportino; con lo stesso idLocale una volta sola.
+     */
+    private fun conPrestazioneCreata(r: Rapportino): Rapportino {
+        val nuova = r.prestazioneNuova ?: return r
+        if (r.idPrestazione.isNotBlank() || r.idCommessa.isBlank()) return r
+        val p = ana.prestazioni.firstOrNull { it.idLocale.isNotBlank() && it.idLocale == nuova.idLocale }
+            ?: ana.prestazioniDi(r.idCommessa).firstOrNull { Anagrafiche.normalizza(it.nome) == Anagrafiche.normalizza(nuova.nome) }
+            ?: run {
+                val n = (ana.prestazioni.mapNotNull { it.id.removePrefix("P").toIntOrNull() }.maxOrNull() ?: 0) + 1
+                val ordine = (ana.prestazioniDi(r.idCommessa).maxOfOrNull { it.ordine } ?: 0) + 1
+                Prestazione("P$n", r.idCommessa, nuova.nome, nuova.descrizione, ordine = ordine, idLocale = nuova.idLocale).also {
+                    _ana.value = ana.copy(prestazioni = ana.prestazioni + it)
+                }
+            }
+        return r.copy(idPrestazione = p.id, prestazione = p.nome, prestazioneNuova = null)
+    }
+
+    private fun conProgettoDelRapportino(r: Rapportino): Rapportino {
         val nuovo = r.progettoNuovo ?: return r
         if (r.idProgetto.isNotBlank() || r.idCommessa.isBlank()) return r
         val p = ana.progetti.firstOrNull { it.idLocale.isNotBlank() && it.idLocale == nuovo.idLocale } ?: run {

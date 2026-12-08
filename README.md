@@ -310,6 +310,15 @@ in a pro-forma, or the job is fixed-price" even when no pro-forma existed. Now, 
 says why each skipped report cannot be billed (already in pro-forma W-12, already invoiced, waiting for its ticket…)
 instead of the apps guessing. Dashboard and job totals are unchanged. Details in `docs/gestionale/vendite.md` §9.
 
+Version 1.11.0 with server 0.20.0 (schema 18, 8 December, night) adds the **service phase of each work entry**. Under the
+project, a report now asks which of the job's phases (Commesse › Prestazioni: survey, design, works supervision…) the
+work belongs to, with the same pattern as jobs and projects: the job's phases as chips, "Senza prestazione" last, a
+search bar, and "Nuova prestazione" to create one on the spot (only for people who can edit jobs; on the phone it is
+created by the server when the report is saved, so it works offline). It is never picked automatically, and changing
+client or job clears it. The server stores the phase id and its name on the work entry, checks that it belongs to the
+entry's job, never duplicates a phase created twice by the phone's queue, and leaves the phase alone when an older app
+saves without the field. Details in `docs/gestionale/rapportino-lavori.md` §10.
+
 Phase 1 (October 2026) replaces the Google Sheet with a small server on
 the home NAS (`server/`: Node.js 24 with its built-in SQLite, no npm dependencies, in
 Docker). It speaks the same protocol as the sheet script, so the phone and the office

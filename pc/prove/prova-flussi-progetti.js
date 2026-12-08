@@ -484,7 +484,9 @@ async function main() {
     await aspetta(400);
     await clicca('Elettrodinamica', '.finestra', 500);
     testo = await testoFinestra();
-    assert.ok(!/Progetto/.test(testo), 'il campo Progetto non c\'è');
+    // 1.11.0: "Progetto esecutivo" può esserci (è una prestazione): si guarda che non ci sia il campo.
+    assert.ok(!/Progetto/.test(testo.replace(/Progetto esecutivo/g, '')), 'il campo Progetto non c\'è');
+    assert.equal(await valuta("!![...document.querySelectorAll('.finestra')].pop().querySelector('[data-campo=progetto], [data-campo=cerca-progetto], [data-azione=nuovo-progetto]')"), false, 'niente scelta del progetto');
     assert.match(testo, /Senza commessa/);
     await valuta("[...document.querySelectorAll('.velo')].pop().chiudi(); true");
     await aspetta(300);
@@ -595,6 +597,95 @@ async function main() {
     assert.ok(rap && rap.idCommessa && rap.idProgetto, 'rapportino salvato con commessa e progetto nuovi: ' + JSON.stringify(rap && { c: rap.idCommessa, p: rap.idProgetto }));
     assert.equal(rap.progetto, propostoNuova, 'il server ha dato lo stesso codice proposto');
     passo('Commessa nuova + progetto nuovo dal rapportino: codice proposto (' + propostoNuova + ') e lo stesso sul server, rapportino sotto di lui');
+
+    // ------------------------------------------------------------- 14. La prestazione del lavoro (1.11.0, rapportino-lavori.md §10)
+    // Andrea, 08/12/2026: "sotto ai progetti [...] con lo stesso stile e modo di interagire la possibilità di scegliere la
+    // prestazione [...] con la possibilità anche di crearne una nuova sul momento (come con commesse e progetti)".
+    const pillolePrestazione = () => valuta("[...[...document.querySelectorAll('.finestra')].pop().querySelectorAll('[data-campo=prestazione] .pillola')].filter(b => !b.hidden).map(b => b.textContent.trim() + (b.classList.contains('scelta') ? ' *' : ''))");
+    const cercaPrestazione = async t => { await valuta("(() => { const i = [...document.querySelectorAll('.finestra')].pop().querySelector('[data-campo=cerca-prestazione] input'); i.value = " + JSON.stringify(t) + "; i.dispatchEvent(new Event('input', { bubbles: true })); return true; })()"); await aspetta(200); };
+    const ordinePerChi = () => valuta("(() => { const f = [...document.querySelectorAll('.finestra')].pop(); const pezzi = [['progetti', f.querySelector('[data-campo=progetto]')], ['cerca progetto', f.querySelector('[data-campo=cerca-progetto]')], ['prestazioni', f.querySelector('[data-campo=prestazione]')], ['cerca prestazione', f.querySelector('[data-campo=cerca-prestazione]')], ['Nuova prestazione', f.querySelector('[data-azione=nuova-prestazione]')]]; return pezzi.filter(p => p[1] && p[1].offsetParent !== null).sort((a, b) => a[1].getBoundingClientRect().top - b[1].getBoundingClientRect().top).map(p => p[0]); })()");
+    const apriRossi = async () => {
+      await vai('#rapportini/elenco');
+      await clicca('Nuovo rapportino', '#principale', 800);
+      await valuta("(() => { const i = document.querySelector('.finestra input[type=search]'); i.value = 'Rossi'; i.dispatchEvent(new Event('input', { bubbles: true })); return true; })()");
+      await aspetta(400);
+      await clicca('Rossi Impianti Srl', '.finestra', 500);
+    };
+    await apriRossi();
+    await clicca('26ST002 · ', '.finestra', 500);
+    assert.deepEqual(await pillolePrestazione(), ['Sopralluogo', 'Progetto esecutivo', 'Direzione lavori', 'Senza prestazione *'], 'le prestazioni della commessa, nessuna scelta da sola, "Senza prestazione" per ultima');
+    assert.deepEqual(await ordinePerChi(), ['progetti', 'cerca progetto', 'prestazioni', 'cerca prestazione', 'Nuova prestazione'], 'sotto il progetto, nello stesso ordine: pillole, barra, Nuova prestazione');
+    await cercaPrestazione('dir');
+    assert.deepEqual(await pillolePrestazione(), ['Direzione lavori', 'Senza prestazione *'], 'la barra cerca fra le prestazioni');
+    await clicca('Direzione lavori', '.finestra [data-campo=prestazione]', 300);
+    assert.deepEqual(await pillolePrestazione(), ['Sopralluogo', 'Progetto esecutivo', 'Direzione lavori *', 'Senza prestazione'], 'scelta, la barra si svuota');
+    await valuta("[...document.querySelectorAll('.finestra')].pop().querySelector('[data-campo=prestazione]').scrollIntoView({ block: 'center' }); true");
+    await foto('prestazione-scelta');
+    // Cambiata la commessa, la prestazione di prima non vale più.
+    await clicca('26ST005 · ', '.finestra', 400);
+    await clicca('26ST002 · ', '.finestra', 400);
+    assert.deepEqual((await pillolePrestazione()).filter(t => /\*$/.test(t)), ['Senza prestazione *'], 'cambiata la commessa, niente prestazione');
+    // Quello che si scrive senza trovare niente è il nome della prestazione nuova; su questa commessa si crea subito.
+    await cercaPrestazione('Collaudo finale');
+    assert.match(await testoFinestra(), /Nessuna prestazione con questo testo/);
+    await clicca('Nuova prestazione', '.finestra', 600);
+    assert.equal(await valoreCampo('Nome'), 'Collaudo finale', 'il nome viene dalla barra');
+    await foto('prestazione-nuova');
+    await unGiallo('Nuova prestazione');
+    await clicca('Aggiungi', '.finestra', 1500);
+    assert.deepEqual(await pillolePrestazione(), ['Sopralluogo', 'Progetto esecutivo', 'Direzione lavori', 'Collaudo finale *', 'Senza prestazione'], 'creata nella commessa e scelta');
+    const collaudo = (await server('anagrafiche')).prestazioni.find(p => p.nome === 'Collaudo finale');
+    assert.ok(collaudo && collaudo.idCommessa === '26ST002', 'la prestazione c\'è sul server, nella 26ST002');
+    assert.equal(await valuta(scriviInRiga('ore', 'quantita', 2)), true, 'le ore nella riga delle ore'); await aspetta(300);
+    await scrivi('Lavoro svolto', 'Prove finali del quadro');
+    assert.match(await valuta("document.querySelector('.card-lavoro.scelta').innerText"), /Collaudo finale/, 'la scheda del lavoro la dice');
+    await clicca('Salva', '.finestra', 2200);
+    rap = (await server('rapportini')).rapportini.find(r => r.descrizione === 'Prove finali del quadro');
+    assert.deepEqual(rap && [rap.idPrestazione, rap.prestazione], [collaudo.id, 'Collaudo finale'], 'il lavoro salvato ha la prestazione');
+    // Si riapre con quella scelta; "Senza prestazione" la toglie.
+    await valuta(`(() => { const r = [...document.querySelectorAll('.tab .r[data-chiave]')].find(x => x.textContent.includes('Prove finali del quadro')); r.click(); return true; })()`);
+    await aspetta(1200);
+    assert.match(await testoPannello('.pannello'), /Prestazione\s*Collaudo finale/i, 'il pannello del rapportino la dice');
+    await clicca('Modifica', '.pannello', 900);
+    assert.ok((await pillolePrestazione()).includes('Collaudo finale *'), 'riaperto, la prestazione è scelta');
+    await clicca('Senza prestazione', '.finestra', 300);
+    await clicca('Salva', '.finestra', 2200);
+    rap = (await server('rapportini')).rapportini.find(r => r.descrizione === 'Prove finali del quadro');
+    assert.deepEqual([rap.idPrestazione, rap.prestazione], [null, ''], '"Senza prestazione" la toglie');
+    passo('Prestazione: le tre della 26ST002 sotto il progetto con "Senza prestazione" per ultima, la barra cerca, cambiare commessa la toglie, "Nuova prestazione" col nome dalla barra la crea nella commessa e la sceglie, salvata, riaperta, tolta');
+
+    // Commessa nuova: la prestazione nuova resta nel lavoro e il server la crea con la commessa.
+    await apriRossi();
+    await valuta(`(() => { const i = [...[...document.querySelectorAll('.finestra')].pop().querySelectorAll('input')].find(x => x.placeholder === 'Come la chiami tu'); i.value = 'Ampliamento magazzino'; return true; })()`);
+    await clicca('Commessa nuova', '.finestra', 600);
+    assert.deepEqual(await pillolePrestazione(), ['Senza prestazione *'], 'commessa nuova: nessuna prestazione da scegliere');
+    await clicca('Nuova prestazione', '.finestra', 600);
+    await scrivi('Nome', 'Rilievo');
+    await clicca('Aggiungi', '.finestra', 600);
+    assert.deepEqual(await pillolePrestazione(), ['Rilievo (nuova) *', 'Senza prestazione'], 'resta nel lavoro finché non si salva');
+    assert.equal((await server('anagrafiche')).prestazioni.filter(p => p.nome === 'Rilievo').length, 0, 'sul server non c\'è ancora');
+    assert.equal(await valuta(scriviInRiga('ore', 'quantita', 3)), true, 'le ore nella riga delle ore'); await aspetta(300);
+    await scrivi('Lavoro svolto', 'Rilievo del magazzino');
+    await clicca('Salva', '.finestra', 2500);
+    rap = (await server('rapportini')).rapportini.find(r => r.descrizione === 'Rilievo del magazzino');
+    const rilievo = (await server('anagrafiche')).prestazioni.filter(p => p.nome === 'Rilievo');
+    assert.ok(rap && rap.idCommessa && rilievo.length === 1 && rilievo[0].idCommessa === rap.idCommessa && rap.idPrestazione === rilievo[0].id, 'commessa e prestazione nuove insieme: ' + JSON.stringify(rap && { c: rap.idCommessa, p: rap.idPrestazione, r: rilievo }));
+    passo('Prestazione nuova su una commessa nuova: resta nel lavoro ("Rilievo (nuova)"), il server la crea con la commessa (' + rap.idCommessa + ') e il lavoro la tiene');
+
+    // Il collaboratore sceglie fra le prestazioni ma non ne crea.
+    await entra('marco@esempio.it');
+    await vai('#rapportini/elenco');
+    await clicca('Nuovo rapportino', '#principale', 800);
+    await valuta("(() => { const i = document.querySelector('.finestra input[type=search]'); i.value = 'Elettro'; i.dispatchEvent(new Event('input', { bubbles: true })); return true; })()");
+    await aspetta(400);
+    await clicca('Elettrodinamica', '.finestra', 500);
+    await clicca('26ST001 · ', '.finestra', 500);
+    pill = await pillolePrestazione();
+    assert.ok(pill.includes('Sopralluogo') && pill[pill.length - 1] === 'Senza prestazione *', 'Marco vede le prestazioni della sua commessa: ' + pill.join(' | '));
+    assert.equal(await valuta("!![...document.querySelectorAll('.finestra')].pop().querySelector('[data-azione=nuova-prestazione]')"), false, 'Marco non ha "Nuova prestazione"');
+    await valuta("[...document.querySelectorAll('.velo')].pop().chiudi(); true");
+    await aspetta(400);
+    passo('Collaboratore (Marco): sceglie fra le prestazioni della sua commessa, niente "Nuova prestazione"');
 
     assert.deepEqual(errori, [], 'nessun errore JavaScript nella pagina');
     console.log('\n' + passi + ' passi, tutti a posto');

@@ -125,6 +125,38 @@ data class ProgettoNuovo(
 }
 
 /**
+ * 08/12/2026 (rapportino-lavori.md §10, Andrea: "con la possibilità anche di crearne una nuova sul momento (come con
+ * commesse e progetti)"): una prestazione nata sul telefono dentro un lavoro, anche senza rete. Parte col rapportino come
+ * `prestazioneNuova` e il server la crea sotto la commessa del lavoro (anche una commessa che nasce col rapportino); con
+ * lo stesso [idLocale] (la coda che riprova, o un secondo lavoro che l'ha scelta) non ne fa una seconda, e una con lo
+ * stesso nome nella commessa la riusa.
+ */
+data class PrestazioneNuova(
+    val idLocale: String,
+    val nome: String,
+    val descrizione: String = "",
+) {
+    fun aJson(): JSONObject = JSONObject().put("idLocale", idLocale).put("nome", nome).put("descrizione", descrizione)
+
+    /** Come una prestazione (in attesa) della commessa [idCommessa]: per la scelta degli altri lavori. In fondo all'elenco. */
+    fun comePrestazione(idCommessa: String): Prestazione =
+        Prestazione(id = "", idCommessa = idCommessa, nome = nome, descrizione = descrizione, ordine = Int.MAX_VALUE, idLocale = idLocale)
+
+    companion object {
+        fun nuovoIdLocale(): String = "PR-" + UUID.randomUUID().toString().replace("-", "").take(16)
+
+        fun daJson(o: JSONObject?): PrestazioneNuova? {
+            if (o == null) return null
+            val idLocale = o.testo("idLocale")
+            if (idLocale.isBlank() && o.testo("nome").isBlank()) return null
+            return PrestazioneNuova(idLocale, o.testo("nome"), o.testo("descrizione"))
+        }
+
+        fun da(p: Prestazione): PrestazioneNuova = PrestazioneNuova(p.idLocale, p.nome, p.descrizione)
+    }
+}
+
+/**
  * Il codice proposto per un progetto nuovo: la regola di server/src/codici-progetto.js portata riga per riga, con gli
  * stessi casi di prova (server/prove/casi-codici-progetto.json, CodiciProgettoTest). Telefono e server devono proporre
  * lo stesso codice anche senza rete.
@@ -413,6 +445,79 @@ object RegoleProgetti {
         tutti(ana, rapportini).firstOrNull { p ->
             p.codice.trim().equals(codice.trim(), ignoreCase = true) && p.idCliente == idCliente && (tranneId.isBlank() || p.id != tranneId)
         }
+
+    // ---- 08/12/2026 (rapportino-lavori.md §10, Andrea: "nei rapportini sotto ai progetti bisogna aggiungere con lo
+    // stesso stile e modo di interagire la possibilità di scegliere la prestazione a cui si riferisce il rapportino"): la
+    // prestazione del lavoro. Gli stessi casi del computer (pc/prove/casi-prestazioni.json, regole-progetti.js).
+
+    /** Per la barra delle prestazioni: senza accenti, minuscole, solo lettere e cifre (come `piattoPrestazione` del computer). */
+    fun piattoPrestazione(s: String?): String =
+        java.text.Normalizer.normalize(s.orEmpty(), java.text.Normalizer.Form.NFD)
+            .replace(Regex("\\p{M}+"), "")
+            .lowercase()
+            .replace(Regex("[^a-z0-9]"), "")
+
+    /** Come si riconosce una prestazione: l'id del server, o l'idLocale finche' e' in attesa sul telefono (id vuoto). */
+    fun chiavePrestazione(p: Prestazione): String = p.id.ifBlank { p.idLocale }
+
+    /** La prestazione di un lavoro: l'id del server, o l'idLocale di quella nata nel lavoro e ancora in coda. */
+    fun chiavePrestazioneDi(l: Rapportino): String = l.idPrestazione.ifBlank { l.prestazioneNuova?.idLocale.orEmpty() }
+
+    /**
+     * Tutte le prestazioni della commessa nel loro ordine (ordine, poi id), anche quelle segnate fatte: una commessa ne
+     * ha poche e il lavoro può continuare anche dopo. Il codice della commessa si confronta senza maiuscole.
+     */
+    fun prestazioniDellaCommessa(prestazioni: List<Prestazione>, idCommessa: String): List<Prestazione> =
+        if (idCommessa.isBlank()) emptyList()
+        else prestazioni.filter { it.idCommessa.equals(idCommessa, ignoreCase = true) }
+            .sortedWith(compareBy<Prestazione> { it.ordine }.thenBy { it.id.toLongOrNull() ?: 0L }.thenBy { it.id })
+
+    /**
+     * Le prestazioni in vista nella scelta del lavoro: con la barra vuota tutte quelle della commessa; con un testo quelle
+     * che lo hanno nel nome o nella descrizione ([piattoPrestazione]), e sempre quella scelta ([idScelta] come
+     * [chiavePrestazione]).
+     */
+    fun prestazioniInVista(prestazioni: List<Prestazione>, idCommessa: String, idScelta: String?, testo: String): List<Prestazione> {
+        val tutte = prestazioniDellaCommessa(prestazioni, idCommessa)
+        val t = piattoPrestazione(testo)
+        if (t.isEmpty()) return tutte
+        val scelta = idScelta.orEmpty()
+        return tutte.filter { p ->
+            (scelta.isNotBlank() && chiavePrestazione(p) == scelta) || piattoPrestazione(listOf(p.nome, p.descrizione).filter { it.isNotBlank() }.joinToString(" ")).contains(t)
+        }
+    }
+
+    /**
+     * Il nome che "Nuova prestazione" propone: quello scritto nella barra (spazi ripuliti) se non trova nessuna prestazione
+     * della commessa, come la descrizione del progetto nuovo; altrimenti vuoto.
+     */
+    fun nomeNuovaPrestazione(prestazioni: List<Prestazione>, idCommessa: String, testo: String): String {
+        val scritto = testo.trim().replace(Regex("\\s+"), " ")
+        val t = piattoPrestazione(scritto)
+        if (t.isEmpty()) return ""
+        val trovata = prestazioniDellaCommessa(prestazioni, idCommessa)
+            .any { p -> piattoPrestazione(listOf(p.nome, p.descrizione).filter { it.isNotBlank() }.joinToString(" ")).contains(t) }
+        return if (trovata) "" else scritto
+    }
+
+    /**
+     * Le prestazioni nate sul telefono e ancora in coda (dentro i lavori non ancora arrivati al server), una per idLocale:
+     * un secondo lavoro dello stesso rapportino (o di un altro in coda) sceglie la stessa, e il server ne fa una sola. Non
+     * c'e' piu' se la commessa ne ha gia' una con lo stesso nome (il server, ricevuto il lavoro, l'ha creata o riusata).
+     */
+    fun prestazioniInAttesa(ana: Anagrafiche, rapportini: List<Rapportino>): List<Prestazione> {
+        val note = ana.prestazioni.map { it.idLocale }.filter { it.isNotBlank() }.toSet()
+        return rapportini.mapNotNull { r ->
+            val n = r.prestazioneNuova ?: return@mapNotNull null
+            val commessa = r.idCommessa.ifBlank { r.codiceProposto }
+            if (r.idPrestazione.isNotBlank() || n.idLocale.isBlank() || n.idLocale in note || commessa.isBlank() || n.nome.isBlank()) return@mapNotNull null
+            if (ana.prestazioniDi(commessa).any { Anagrafiche.normalizza(it.nome) == Anagrafiche.normalizza(n.nome) }) return@mapNotNull null
+            n.comePrestazione(commessa)
+        }.distinctBy { it.idLocale }
+    }
+
+    /** Tutte: anagrafiche + in attesa. */
+    fun tuttePrestazioni(ana: Anagrafiche, rapportini: List<Rapportino>): List<Prestazione> = ana.prestazioni + prestazioniInAttesa(ana, rapportini)
 }
 
 /**

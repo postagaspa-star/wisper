@@ -88,6 +88,8 @@ class Visita {
         Passo("altre", "Da sistemare", "Le prossime cose da fare: il resto e i numeri sono in Vedi tutto.", false, "dashboard"),
         Passo("scrivi", "Cosa vuoi fare?", "Le cose che fai più spesso, a un tocco. Tocca Scrivi un rapportino.", true, "dashboard"),
         Passo("recente-0", "Per chi", "I clienti di questi giorni sono già qui. Tocca Elettrodinamica.", true, "rapportino"),
+        // 08/12/2026 (rapportino-lavori.md §10): la prestazione della commessa, sotto il progetto (la commessa d'esempio ne ha quattro).
+        Passo("prestazione-1", "La prestazione", "La fase della commessa a cui si riferisce il lavoro. Tocca Progetto esecutivo.", true, "rapportino"),
         // 1.8.0 (invoice.md §1): le ore e i km sono righe del lavoro, arrivate da sole col cliente.
         Passo("ore-6", "Le ore", "Le ore sono una riga del lavoro: tocca 6 h, o tocca la riga per cambiarla.", true, "rapportino"),
         // 12/11/2026: i km li scrive Wisper da soli (l'ultima volta qui o la strada dallo studio); la pillola li conferma.

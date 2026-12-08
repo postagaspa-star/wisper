@@ -489,14 +489,22 @@ data class Prestazione(
     /** Da 0 a 100. */
     val avanzamento: Int = 0,
     val ordine: Int = 0,
+    /**
+     * 08/12/2026 (rapportino-lavori.md §10): quella nata sul telefono dentro un rapportino ("PR-..."). Una prestazione
+     * con l'[id] vuoto e' ancora in coda dentro un lavoro ([PrestazioneNuova]): si sceglie anche in un altro lavoro.
+     */
+    val idLocale: String = "",
 ) {
+    /** Nata sul telefono, ancora in coda dentro un rapportino. */
+    val inAttesa: Boolean get() = id.isBlank()
+
     /** Lo stato segue l'avanzamento: 0 da fare, 1-99 in corso, 100 fatta. */
     val stato: String get() = statoDi(avanzamento)
     val fatta: Boolean get() = avanzamento >= 100
 
     fun aJson(): JSONObject = JSONObject().put("id", id).put("commessaId", idCommessa).put("nome", nome)
         .put("descrizione", descrizione).put("valore", valore ?: JSONObject.NULL).put("avanzamento", avanzamento)
-        .put("stato", stato).put("ordine", ordine)
+        .put("stato", stato).put("ordine", ordine).apply { if (idLocale.isNotBlank()) put("idLocale", idLocale) }
 
     companion object {
         const val DA_FARE = "da_fare"
@@ -517,6 +525,7 @@ data class Prestazione(
             valore = o.numero("valore"),
             avanzamento = (o.numero("avanzamento") ?: 0.0).toInt().coerceIn(0, 100),
             ordine = o.optInt("ordine", 0),
+            idLocale = o.testo("idLocale"),
         )
     }
 }

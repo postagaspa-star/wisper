@@ -1,0 +1,39 @@
+{
+  "descrizione": "La prestazione del lavoro nel rapportino (08/12/2026, docs/gestionale/rapportino-lavori.md §10). prestazioniDellaCommessa: tutte le prestazioni della commessa (anche quelle fatte), nel loro ordine (ordine, poi id); il codice della commessa si confronta senza maiuscole. prestazioniInVista: barra vuota = tutte quelle della commessa; con un testo quelle che lo hanno nel nome o nella descrizione, e sempre quella scelta; il testo si confronta senza accenti, in minuscolo e con le sole lettere e cifre. nomeNuovaPrestazione: il testo della barra (spazi ripuliti) se non trova nessuna prestazione della commessa, altrimenti vuoto. Si confronta l'ordine. Computer: pc/ui/regole-progetti.js (pc/prove/prestazioni-lavoro.test.js). Telefono: RegoleProgetti.prestazioniDellaCommessa, prestazioniInVista, nomeNuovaPrestazione.",
+  "prestazioni": [
+    { "id": 1, "idCommessa": "26ST001", "nome": "Sopralluogo", "descrizione": "", "ordine": 1, "stato": "fatta" },
+    { "id": 2, "idCommessa": "26ST001", "nome": "Progetto esecutivo", "descrizione": "Tavole e relazione tecnica", "ordine": 2, "stato": "in_corso" },
+    { "id": 7, "idCommessa": "26ST001", "nome": "Relazione di sicurezza (D.Lgs. 81)", "descrizione": "", "ordine": 2, "stato": "da_fare" },
+    { "id": 3, "idCommessa": "26ST001", "nome": "Direzione lavori", "descrizione": "", "ordine": 3, "stato": "da_fare" },
+    { "id": 5, "idCommessa": "26ST002", "nome": "Attività di collaudo", "descrizione": "Prove e verbale", "ordine": 1, "stato": "da_fare" },
+    { "id": 4, "idCommessa": "26ST002", "nome": "Sopralluogo", "descrizione": "", "ordine": 2, "stato": "da_fare" },
+    { "id": 6, "idCommessa": "26ST003", "nome": "Pratica di connessione", "descrizione": "", "ordine": 0, "stato": "da_fare" }
+  ],
+  "prestazioniDellaCommessa": [
+    { "nome": "nessuna commessa: nessuna prestazione", "idCommessa": "", "attese": [] },
+    { "nome": "tutte quelle della commessa, anche la fatta, per ordine e poi per id", "idCommessa": "26ST001", "attese": [1, 2, 7, 3] },
+    { "nome": "il codice della commessa senza maiuscole", "idCommessa": "26st002", "attese": [5, 4] },
+    { "nome": "una commessa senza prestazioni", "idCommessa": "26ST004", "attese": [] }
+  ],
+  "prestazioniInVista": [
+    { "nome": "barra vuota: tutte quelle della commessa", "idCommessa": "26ST001", "idScelta": null, "testo": "", "inVista": [1, 2, 7, 3] },
+    { "nome": "barra di soli spazi: come vuota", "idCommessa": "26ST001", "idScelta": 3, "testo": "   ", "inVista": [1, 2, 7, 3] },
+    { "nome": "un pezzo del nome", "idCommessa": "26ST001", "idScelta": null, "testo": "prog", "inVista": [2] },
+    { "nome": "un pezzo della descrizione", "idCommessa": "26ST001", "idScelta": null, "testo": "tavole", "inVista": [2] },
+    { "nome": "maiuscole e spazi non contano", "idCommessa": "26ST001", "idScelta": null, "testo": "PROGETTO   esecutivo", "inVista": [2] },
+    { "nome": "punti e parentesi non contano", "idCommessa": "26ST001", "idScelta": null, "testo": "dlgs 81", "inVista": [7] },
+    { "nome": "gli accenti non contano", "idCommessa": "26ST002", "idScelta": null, "testo": "attivita", "inVista": [5] },
+    { "nome": "quella scelta si vede sempre", "idCommessa": "26ST001", "idScelta": 1, "testo": "direzione", "inVista": [1, 3] },
+    { "nome": "niente che c'entri: solo quella scelta", "idCommessa": "26ST001", "idScelta": 2, "testo": "collaudo", "inVista": [2] },
+    { "nome": "niente che c'entri e niente scelto: nessuna", "idCommessa": "26ST001", "idScelta": null, "testo": "collaudo", "inVista": [] },
+    { "nome": "si cerca solo nella commessa del lavoro", "idCommessa": "26ST002", "idScelta": null, "testo": "sopral", "inVista": [4] },
+    { "nome": "senza commessa nessuna", "idCommessa": "", "idScelta": null, "testo": "sopral", "inVista": [] }
+  ],
+  "nomeNuovaPrestazione": [
+    { "nome": "barra vuota: niente", "idCommessa": "26ST001", "testo": "", "nomeNuova": "" },
+    { "nome": "un testo che non trova niente diventa il nome", "idCommessa": "26ST001", "testo": "  Collaudo   finale ", "nomeNuova": "Collaudo finale" },
+    { "nome": "un testo che trova una prestazione: niente", "idCommessa": "26ST001", "testo": "sopral", "nomeNuova": "" },
+    { "nome": "trova solo in un'altra commessa: diventa il nome", "idCommessa": "26ST003", "testo": "Sopralluogo", "nomeNuova": "Sopralluogo" },
+    { "nome": "trova nella descrizione: niente", "idCommessa": "26ST002", "testo": "verbale", "nomeNuova": "" }
+  ]
+}

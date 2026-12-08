@@ -7,6 +7,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import eu.stgm.wisper.rapportino.Indennita
 import eu.stgm.wisper.rapportino.Numeri
+import eu.stgm.wisper.rapportino.Prestazione
+import eu.stgm.wisper.rapportino.PrestazioneNuova
 import eu.stgm.wisper.rapportino.Progetto
 import eu.stgm.wisper.rapportino.ProgettoNuovo
 import eu.stgm.wisper.rapportino.Rapportino
@@ -41,6 +43,8 @@ class ModuloStato(
     var sceltaCommessa by mutableStateOf(false)
     /** Al passo 1, dopo la commessa: si sceglie il suo progetto (progetti.md §4.5). */
     var sceltaProgetto by mutableStateOf(false)
+    /** 08/12/2026 (rapportino-lavori.md §10): dopo il progetto (o la commessa) si sceglie la prestazione della commessa. */
+    var sceltaPrestazione by mutableStateOf(false)
     /**
      * La funzione Progetti e' accesa: il rapportino vuole il progetto. La mette la schermata a ogni composizione (dalla
      * sessione): un valore semplice, non uno stato, cosi' scriverlo mentre si disegna non fa ridisegnare niente.
@@ -64,16 +68,16 @@ class ModuloStato(
     private var perChiTariffaToccata = false
     val perChiAnnullabile: Boolean get() = perChiPrima != null
 
-    /** "Cambia" su cliente, commessa o progetto: si riapre la scelta da quel punto. */
-    fun apriPerChi(commessa: Boolean, progetto: Boolean) {
+    /** "Cambia" su cliente, commessa, progetto o prestazione: si riapre la scelta da quel punto. */
+    fun apriPerChi(commessa: Boolean, progetto: Boolean, prestazione: Boolean = false) {
         if (!perChiAperto || perChiPrima == null) { perChiPrima = rapportino().copy(tariffa = Numeri.leggi(tariffa)); perChiTariffaToccata = tariffaToccata }
-        sceltaCommessa = commessa; sceltaProgetto = progetto; ricerca = ""
+        sceltaCommessa = commessa || prestazione; sceltaProgetto = progetto && !prestazione; sceltaPrestazione = prestazione; ricerca = ""
         perChiAperto = true
     }
 
-    /** Scelti cliente, commessa e progetto: restano le righe con "Cambia". */
+    /** Scelti cliente, commessa, progetto e prestazione: restano le righe con "Cambia". */
     fun chiudiPerChi() {
-        perChiPrima = null; perChiAperto = false; sceltaCommessa = false; sceltaProgetto = false; ricerca = ""
+        perChiPrima = null; perChiAperto = false; sceltaCommessa = false; sceltaProgetto = false; sceltaPrestazione = false; ricerca = ""
     }
 
     fun annullaPerChi() {
@@ -81,6 +85,8 @@ class ModuloStato(
             cliente = p.cliente; idCliente = p.idCliente; commessa = p.commessa; idCommessa = p.idCommessa; codiceProposto = p.codiceProposto
             idProgetto = p.idProgetto; progetto = p.progetto; progettoDescrizione = p.progettoDescrizione
             progettoIntestatoA = p.progettoIntestatoA; progettoNuovo = p.progettoNuovo
+            idPrestazione = p.idPrestazione; prestazione = p.prestazione; prestazioneNuova = p.prestazioneNuova
+            prestazioneNota = p.prestazioneNota; commessaPrestazione = chiaveCommessa
             tariffa = Numeri.scrivi(p.tariffa); tariffaToccata = perChiTariffaToccata
         }
         chiudiPerChi()
@@ -104,6 +110,16 @@ class ModuloStato(
     var progettoDescrizione by mutableStateOf(base.progettoDescrizione)
     var progettoIntestatoA by mutableStateOf(base.progettoIntestatoA)
     var progettoNuovo by mutableStateOf(base.progettoNuovo)
+    /**
+     * 08/12/2026 (rapportino-lavori.md §10): la prestazione scelta (id del server) oppure quella nata qui
+     * ([prestazioneNuova]), col nome. [prestazioneNota] falso finche' un lavoro di una copia di prima non la tocca.
+     */
+    var idPrestazione by mutableStateOf(base.idPrestazione)
+    var prestazione by mutableStateOf(base.nomePrestazione)
+    var prestazioneNuova by mutableStateOf(base.prestazioneNuova?.takeIf { base.idPrestazione.isBlank() })
+    var prestazioneNota by mutableStateOf(base.prestazioneNota)
+    /** La commessa (codice, o quello proposto di una nuova) della prestazione: se quella del lavoro cambia, la prestazione non vale. */
+    private var commessaPrestazione by mutableStateOf(base.idCommessa.ifBlank { if (base.commessa.isNotBlank()) base.codiceProposto else "" })
     var ticket by mutableStateOf(base.ticket)
     var luogo by mutableStateOf(base.luogo)
     var descrizione by mutableStateOf(base.descrizione)
@@ -332,6 +348,67 @@ class ModuloStato(
         idProgetto = ""; progettoNuovo = null; progetto = ""; progettoDescrizione = ""; progettoIntestatoA = ""
     }
 
+    /** La commessa del lavoro (il codice, o quello proposto per una commessa nuova), vuota senza. */
+    val chiaveCommessa: String get() = idCommessa.ifBlank { if (commessa.isNotBlank()) codiceProposto else "" }
+
+    /** La prestazione scritta nel modulo, anche se nel frattempo e' cambiata la commessa. */
+    private val prestazioneScritta: Boolean get() = idPrestazione.isNotBlank() || prestazioneNuova != null
+
+    /** La prestazione e' della commessa che il lavoro ha adesso (senza commessa niente prestazione). */
+    val prestazioneValida: Boolean
+        get() = chiaveCommessa.isNotBlank() && chiaveCommessa.equals(commessaPrestazione, ignoreCase = true)
+
+    /** Ha una prestazione della sua commessa (scelta, o nata qui). */
+    val conPrestazione: Boolean get() = prestazioneScritta && prestazioneValida
+
+    /**
+     * Scelta di nuovo la commessa: se e' un'altra, la prestazione di prima non vale piu' (Andrea: cambiare cliente o
+     * commessa toglie la prestazione); la stessa commessa la tiene.
+     */
+    fun togliPrestazioneSeAltra() {
+        if (!prestazioneValida && (prestazioneScritta || prestazione.isNotBlank())) togliPrestazione()
+    }
+
+    /**
+     * Una prestazione scelta dall'elenco della commessa (anche una nata sul telefono e ancora in coda: allora resta
+     * "nuova", con lo stesso idLocale, e il server ne fa una sola).
+     */
+    fun scegliPrestazione(p: Prestazione) {
+        if (p.inAttesa) {
+            idPrestazione = ""; prestazioneNuova = PrestazioneNuova.da(p)
+        } else {
+            idPrestazione = p.id; prestazioneNuova = null
+        }
+        prestazione = p.nome; prestazioneNota = true; commessaPrestazione = chiaveCommessa
+    }
+
+    /** La prestazione nata qui, anche senza rete: parte col rapportino e il server la crea sotto la commessa. */
+    fun nuovaPrestazione(n: PrestazioneNuova) {
+        idPrestazione = ""; prestazioneNuova = n; prestazione = n.nome; prestazioneNota = true; commessaPrestazione = chiaveCommessa
+    }
+
+    /**
+     * "Come il lavoro prima" (e le altre copie di un lavoro): la prestazione dell'altro lavoro, solo se e' della stessa
+     * commessa; se no il lavoro resta senza. Da chiamare con la commessa gia' messa.
+     */
+    fun prestazioneDa(l: Rapportino) {
+        val sua = l.idCommessa.ifBlank { if (l.commessa.isNotBlank()) l.codiceProposto else "" }
+        val nuova = l.prestazioneNuova
+        when {
+            chiaveCommessa.isBlank() || !chiaveCommessa.equals(sua, ignoreCase = true) || !l.conPrestazione -> togliPrestazione()
+            l.idPrestazione.isNotBlank() -> {
+                idPrestazione = l.idPrestazione; prestazioneNuova = null; prestazione = l.nomePrestazione
+                prestazioneNota = true; commessaPrestazione = chiaveCommessa
+            }
+            nuova != null -> nuovaPrestazione(nuova)
+        }
+    }
+
+    /** "Senza prestazione", o cambiati cliente o commessa: la prestazione di prima non vale piu' (e il server la toglie). */
+    fun togliPrestazione() {
+        idPrestazione = ""; prestazioneNuova = null; prestazione = ""; prestazioneNota = true; commessaPrestazione = chiaveCommessa
+    }
+
     /** Il cliente e' nuovo se non ha ancora un codice del foglio. */
     val clienteNuovo: Boolean get() = idCliente.isBlank() && cliente.isNotBlank()
 
@@ -347,6 +424,12 @@ class ModuloStato(
         progettoDescrizione = progettoDescrizione,
         progettoIntestatoA = progettoIntestatoA,
         progettoNuovo = if (idProgetto.isBlank()) progettoNuovo else null,
+        // Senza commessa, o con una commessa diversa da quella in cui la si era scelta, niente prestazione: il server
+        // rifiuterebbe il rapportino.
+        idPrestazione = if (prestazioneValida) idPrestazione else "",
+        prestazione = if (prestazioneValida) prestazione else "",
+        prestazioneNuova = if (prestazioneValida && idPrestazione.isBlank()) prestazioneNuova else null,
+        prestazioneNota = prestazioneNota || (prestazioneScritta && !prestazioneValida),
         ticket = ticket.trim(),
         luogo = luogo.trim(),
         descrizione = descrizione.trim(),

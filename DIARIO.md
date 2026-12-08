@@ -11,6 +11,8 @@ mai dati veri di clienti.
 
 | Data | Versione | In breve |
 |------|----------|----------|
+| 08/12/2026 | 1.11.0, server 0.20.0 | [La prestazione nel rapportino: sotto il progetto, con la ricerca e Nuova prestazione](#v1-11-0) |
+| 08/12/2026 | nota, niente da cambiare | [Come lavora Manuel coi preventivi: le ore stimate non sono un traguardo](#nota-ore-preventivate) |
 | 08/12/2026 | 1.10.1, server 0.19.1 | [I rapportini delle commesse a corpo entrano nella parcella pro-forma dopo una domanda; il perché di un no lo dice il server](#v1-10-1) |
 | 08/12/2026 | 1.10.0, server 0.19.0 | [Le vendite dal rapportino: via la pagina Fatture, la parcella pro-forma dai rapportini, l'anteprima come FlexTax, il menu di Manuel](#v1-10-0) |
 | 06/12/2026 | 1.9.0 | [Il menu laterale come la mappa di Manuel: le voci che non ci sono ancora dicono Work in Progress, il resto in Altro](#v1-9-0) |
@@ -65,6 +67,77 @@ mai dati veri di clienti.
 | 26/09–14/10/2026 | 0.1 | [Un rapportino confermato non si perde più](#coda) |
 | 7–9/08/2026 | 0.1.0 | [Hackathon NGN Hacks: la versione a voce, senza mani](#v0-1-0) |
 | marzo–giugno 2026 | prima del repository | [Le prime versioni](#prima) |
+
+---
+
+<a id="v1-11-0"></a>
+## 8 dicembre 2026 · 1.11.0, server 0.20.0 · La prestazione nel rapportino: sotto il progetto, con la ricerca e Nuova prestazione
+
+**Perché.** Andrea: "nei rapportini sotto ai progetti bisogna aggiungere con lo stesso stile e modo di interagire la
+possibilità di scegliere la prestazione a cui si riferisce il rapportino, con la possibilità anche di crearne una nuova sul
+momento (come con commesse e progetti)". Le prestazioni sono le fasi della commessa che Wisper aveva già (Commesse ›
+Prestazioni: sopralluogo, progetto esecutivo, direzione lavori…), ma un lavoro non poteva dire a quale si riferiva.
+
+**Cosa cambia.**
+- Nel rapportino, in Per chi, sotto il progetto c'è **Prestazione**: le prestazioni della commessa del lavoro, nel loro
+  ordine, poi **Senza prestazione** (dove sta "Senza commessa"), la barra **Cerca una prestazione** (nome e descrizione)
+  e sotto **Nuova prestazione**. Stesse pillole e stesso ordine del progetto; sul telefono le schede e i pulsanti del
+  progetto.
+- Si vedono tutte le prestazioni della commessa, anche quelle segnate fatte: una commessa ne ha poche (sul server dello
+  studio al più tre) e il lavoro può continuare anche dopo. Nessuna si sceglie da sola; cambiare cliente o commessa la
+  toglie; "Copia il lavoro scelto" la porta, se la commessa è la stessa.
+- **Nuova prestazione** apre una finestra con Nome e Descrizione; quello che si era scritto nella barra senza trovare niente
+  è già nel Nome. Sul computer, su una commessa che c'è già, la prestazione nasce subito nella commessa e resta scelta; su
+  una commessa nuova (e sempre sul telefono, che lavora anche senza rete) nasce col rapportino, quando lo si salva. Il
+  collaboratore sceglie fra le prestazioni ma non ne crea.
+- La prestazione si legge nella scheda del lavoro a sinistra, nel pannello del rapportino e nel lavoro già fatturato.
+  Cambiarla in un lavoro inviato lo riporta Da inviare, come ogni altro cambio. Nei PDF non c'è: non era nella richiesta.
+- Il server tiene la prestazione e il suo nome in ogni lavoro (schema 18), controlla che sia della commessa del lavoro,
+  non crea doppioni quando la coda del telefono rimanda lo stesso rapportino e usa quella che c'è se il nome è uguale. Le
+  app di prima, che non la conoscono, non la cancellano.
+
+**Dove guardare.** Rapportini › Nuovo rapportino › cliente e commessa › Prestazione.
+
+![Il computer: la prestazione sotto il progetto, Direzione lavori scelta](docs/diario/2026-12-08-prestazione-scelta.png)
+![Il computer: Nuova prestazione col nome scritto nella barra](docs/diario/2026-12-08-prestazione-nuova.png)
+![Il telefono: le prestazioni della commessa, Senza prestazione, la barra e Nuova prestazione](docs/diario/2026-12-08-telefono-prestazione-scelta.png)
+![Il telefono: Nuova prestazione col nome scritto nella barra](docs/diario/2026-12-08-telefono-prestazione-nuova.png)
+![Il telefono: Per chi con commessa, progetto e prestazione, ognuno col suo Cambia](docs/diario/2026-12-08-telefono-prestazione-riepilogo.png)
+![Il telefono: la scelta della prestazione in tema scuro](docs/diario/2026-12-08-telefono-prestazione-scuro.png)
+
+**Provato.** Prove: server 774 (sette nuove: scelta col nome, prestazione di un'altra commessa o senza commessa, app di
+prima che non la mandano, nuova con una commessa nuova e senza doppioni, il collaboratore che non ne crea, il lavoro
+inviato che torna da inviare, la prestazione tolta), computer 457 (tre sui casi condivisi), telefono 592 (quattordici
+nuove, una contro il server di prova), script 93, portale 22. I tredici giri cliccati del computer; quello dei progetti ha
+tre passi nuovi (scelta, ricerca, cambio di commessa, Nuova prestazione su una commessa che c'è e su una nuova, Senza
+prestazione, il collaboratore senza Nuova prestazione). Sul computer anche a mano contro un server di prova. Sul telefono
+dell'emulatore contro un server di prova: scelta, barra, Nuova prestazione col nome dalla barra, la stessa prestazione
+nuova scelta nel secondo lavoro e creata una volta sola dal server, "Come il lavoro prima", la visita guidata, il tema
+scuro. Non provati: un telefono vero e il telefono senza rete (la coda è coperta dalle prove).
+
+**Versione:** [v1.11.0](https://github.com/postagaspa-star/wisper/releases/tag/v1.11.0) (telefono codice 35, computer
+1.11.0), pubblicata l'08/12. Accordo: [docs/gestionale/rapportino-lavori.md](docs/gestionale/rapportino-lavori.md) §10.
+
+---
+
+<a id="nota-ore-preventivate"></a>
+## 8 dicembre 2026 · nota, niente da cambiare · Come lavora Manuel coi preventivi: le ore stimate non sono un traguardo
+
+**Perché.** Andrea, dopo la 1.10.1: "spesso mio padre «inizia i lavori» inviando un preventivo e stimando un tot di ore ad
+una determinata tariffa, a volte a corpo a volte no [...] ma spesso non raggiunge mai le ore preventivate, e può andare sia
+un eccesso che in difetto, ma questo non significa che non ha finito il lavoro, solamente che l'ha completato prima; non
+devi modificare nulla per ora, però salvatelo".
+
+**Cosa vuol dire per Wisper.**
+
+- Le ore del preventivo (e quindi il budget della commessa: ore previste × prezzo) sono una stima, non un traguardo.
+- Le ore fatte, sopra o sotto la stima, non dicono se un lavoro è finito: niente "percentuale di completamento" o avvisi di
+  lavoro incompleto calcolati dalle sole ore, e niente stato "finito" che scatta da solo.
+- Il budget e il margine della commessa restano come sono; qualunque cambio a budget, avanzamento delle prestazioni o
+  fatturazione a corpo si chiede prima ad Andrea.
+
+Questa voce non cambia niente nelle app: è scritta qui, nella memoria di lavoro e nel foglio della conoscenza perché nessuno
+la dimentichi.
 
 ---
 
