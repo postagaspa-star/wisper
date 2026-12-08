@@ -521,6 +521,31 @@ class Avvisi {
     fun chiudi() {
         corrente = null
     }
+
+    /**
+     * 1.10.1: una domanda col sì e Annulla per chi non sta dentro una schermata (l'Avviso di parcella dei lavori di una
+     * commessa a corpo). La mostra [StratoDomande], una volta sola nella pagina principale.
+     */
+    var domanda by mutableStateOf<Domanda?>(null)
+        private set
+
+    fun chiedi(titolo: String, testo: String, azione: String, siFa: () -> Unit) {
+        domanda = Domanda(titolo, testo, azione, siFa)
+    }
+
+    fun chiudiDomanda() {
+        domanda = null
+    }
+}
+
+/** La domanda di [Avvisi.chiedi]. */
+class Domanda(val titolo: String, val testo: String, val azione: String, val siFa: () -> Unit, val id: Long = System.nanoTime())
+
+/** Il foglio della domanda di [Avvisi.chiedi] (1.10.1). */
+@Composable
+fun StratoDomande(avvisi: Avvisi) {
+    val d = avvisi.domanda ?: return
+    FoglioConferma(d.titolo, d.testo, d.azione, onConferma = { avvisi.chiudiDomanda(); d.siFa() }, onAnnulla = { avvisi.chiudiDomanda() })
 }
 
 val LocalAvvisi = staticCompositionLocalOf { Avvisi() }

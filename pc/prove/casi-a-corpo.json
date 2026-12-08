@@ -1,0 +1,84 @@
+{
+  "nota": "1.10.1 (08/12/2026, Andrea: \"Sempre, se li scegli\"): la conferma prima di mettere in una parcella pro-forma i lavori di una commessa a corpo. Gli stessi casi per pc/ui/regole-fatture.js (confermaACorpo, pc/prove/a-corpo.test.js) e per rapportino/Vendite.kt (RegoleProforma.confermaACorpo, VenditeTest). La chiave saltati: l'elenco dei lavori che non entrano, con quelli uguali in una riga sola (RF.elencoSaltati = AvvisoParcella.elencoSaltati).",
+  "casi": [
+    {
+      "nome": "un lavoro di una commessa",
+      "commesse": [
+        "26ST003"
+      ],
+      "lavori": 1,
+      "titolo": "Commessa a corpo",
+      "testo": "La commessa 26ST003 è a corpo: di solito si fattura con le scadenze del contratto, non coi rapportini. Metto lo stesso questo lavoro nella parcella pro-forma?",
+      "si": "Mettilo lo stesso"
+    },
+    {
+      "nome": "tre lavori della stessa commessa",
+      "commesse": [
+        "26ST003",
+        "26ST003",
+        "26ST003"
+      ],
+      "lavori": 3,
+      "titolo": "Commessa a corpo",
+      "testo": "La commessa 26ST003 è a corpo: di solito si fattura con le scadenze del contratto, non coi rapportini. Metto lo stesso questi 3 lavori nella parcella pro-forma?",
+      "si": "Mettili lo stesso"
+    },
+    {
+      "nome": "due commesse",
+      "commesse": [
+        "26ST005",
+        "26ST003"
+      ],
+      "lavori": 5,
+      "titolo": "Commesse a corpo",
+      "testo": "Le commesse 26ST005 e 26ST003 sono a corpo: di solito si fattura con le scadenze del contratto, non coi rapportini. Metto lo stesso questi 5 lavori nella parcella pro-forma?",
+      "si": "Mettili lo stesso"
+    },
+    {
+      "nome": "tre commesse, in ordine e senza vuoti",
+      "commesse": [
+        "26ST003",
+        "",
+        "26ST007",
+        "26ST005",
+        "26ST007"
+      ],
+      "lavori": 4,
+      "titolo": "Commesse a corpo",
+      "testo": "Le commesse 26ST003, 26ST007 e 26ST005 sono a corpo: di solito si fattura con le scadenze del contratto, non coi rapportini. Metto lo stesso questi 4 lavori nella parcella pro-forma?",
+      "si": "Mettili lo stesso"
+    }
+  ],
+  "saltati": [
+    {
+      "nome": "uno solo",
+      "testi": [
+        "Verdi Srl (è già fatturato)"
+      ],
+      "frase": "Verdi Srl (è già fatturato)"
+    },
+    {
+      "nome": "tre uguali",
+      "testi": [
+        "Rossi Impianti Srl (è già nella parcella pro-forma W-16)",
+        "Rossi Impianti Srl (è già nella parcella pro-forma W-16)",
+        "Rossi Impianti Srl (è già nella parcella pro-forma W-16)"
+      ],
+      "frase": "Rossi Impianti Srl (è già nella parcella pro-forma W-16, per 3 lavori)"
+    },
+    {
+      "nome": "due uguali e uno diverso, nell'ordine del primo",
+      "testi": [
+        "Rossi Impianti Srl (è già nella parcella pro-forma W-16)",
+        "Verdi Srl (aspetta l'approvazione)",
+        "Rossi Impianti Srl (è già nella parcella pro-forma W-16)"
+      ],
+      "frase": "Rossi Impianti Srl (è già nella parcella pro-forma W-16, per 2 lavori); Verdi Srl (aspetta l'approvazione)"
+    },
+    {
+      "nome": "niente",
+      "testi": [],
+      "frase": ""
+    }
+  ]
+}

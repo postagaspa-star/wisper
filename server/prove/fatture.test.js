@@ -110,6 +110,36 @@ test('commessa a corpo: i suoi rapportini non compaiono mai; a "misto" si', asyn
   assert.equal((await manuel('anagrafiche')).commesse.find(m => m.id === '26ST003').modoFatturazione, 'corpo');
 });
 
+test('1.10.1: i lavori di una commessa a corpo con ancheACorpo, e il perché dei lavori fuori', async () => {
+  // Andrea, 08/12/2026: "Nessuno di questi lavori si può mettere in una parcella pro-forma: [...] (è già in una parcella
+  // pro-forma, o la sua commessa si fattura a corpo)", e una parcella pro-forma non c'era. Scelta: "Sempre, se li scegli".
+  const ok = r => { assert.equal(r.ok, true, r.errore); return r; };
+  const id = await firmato({ idCliente: 'C002', idCommessa: '26ST003', descrizione: 'Ore a corpo scelte apposta', tariffa: 50 });
+  const senza = ok(await manuel('daFatturare', { idCliente: 'C002', perche: id }));
+  assert.equal(vociDi(senza, 'C002').some(v => v.id === id), false, 'senza ancheACorpo resta fuori, come prima');
+  assert.deepEqual(senza.fuori, { [id]: 'la commessa 26ST003 è a corpo' });
+  const con = ok(await manuel('daFatturare', { idCliente: 'C002', ancheACorpo: 'si', perche: [id] }));
+  const v = vociDi(con, 'C002').find(x => x.id === id);
+  assert.ok(v, 'con ancheACorpo c\'è');
+  assert.equal(v.commessaACorpo, true);
+  assert.equal(v.importo, 100);
+  assert.deepEqual(con.fuori, {}, 'nessuno fuori');
+  assert.equal(vociDi(con, 'C002').filter(x => x.tipo === 'rapportino' && x.id !== id).every(x => !x.commessaACorpo || x.idCommessa === '26ST003'), true);
+  // La Dashboard e la pagina della commessa non cambiano: il lavoro non è fra i soldi da fatturare della commessa.
+  const fc = ok(await manuel('fatturazioneCommessa', { id: '26ST003' }));
+  const daPrima = fc.daFatturare;
+  assert.equal(typeof daPrima, 'number');
+  // Senza ancheACorpo preparaFattura non lo trova; con, lo mette nella parcella pro-forma.
+  assert.match((await manuel('preparaFattura', { idCliente: 'C002', voci: [{ tipo: 'rapportino', id }] })).errore, /non è più da fatturare/);
+  const bozza = ok(await manuel('preparaFattura', { idCliente: 'C002', voci: [{ tipo: 'rapportino', id }], ancheACorpo: true })).fattura;
+  assert.equal(bozza.stato, 'bozza');
+  const dopo = ok(await manuel('daFatturare', { idCliente: 'C002', ancheACorpo: true, perche: id + ',NON-C-E' }));
+  assert.equal(vociDi(dopo, 'C002').some(x => x.id === id), false);
+  assert.deepEqual(dopo.fuori, { [id]: 'è già nella parcella pro-forma ' + bozza.riferimento, 'NON-C-E': 'non c\'è più' });
+  assert.equal(ok(await manuel('fatturazioneCommessa', { id: '26ST003' })).daFatturare, daPrima);
+  ok(await manuel('scartaFattura', { id: bozza.id }));
+});
+
 // ------------------------------------------------------------------ la bozza
 
 let bozzaSettembre;

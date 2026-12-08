@@ -3,7 +3,9 @@ package eu.stgm.wisper.rapportino
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.json.JSONObject
 import org.junit.Test
+import java.io.File
 import java.time.LocalDate
 
 /**
@@ -97,5 +99,62 @@ class VenditeTest {
         assertEquals("Preparate 2 parcelle pro-forma, una per cliente · saltato Verdi (è già fatturato)",
             AvvisoParcella.fraseFatte(listOf("W-12", "W-13"), esito.saltati.take(1)))
         assertEquals("Questo lavoro non si può mettere in una parcella pro-forma: Verdi (è già fatturato)", AvvisoParcella.fraseNessuna(esito.saltati.take(1)))
+    }
+
+    @Test
+    fun `1_10_1 il perché lo dice il server, e i lavori a corpo entrano dopo la domanda`() {
+        // La foto di Andrea dell'08/12/2026: tre lavori Da inviare di una commessa a corpo, "è già in una parcella pro-forma,
+        // o la sua commessa si fattura a corpo" anche senza nessuna parcella.
+        val a = lavoro("RAP-5", "Neri", "G-5", stato = Stato.BOZZA)
+        val b = lavoro("RAP-6", "Neri", "G-6", stato = Stato.BOZZA)
+        val fuori = lavoro("RAP-7", "Neri", "G-7", stato = Stato.BOZZA)
+        val tutte = listOf(voce("RAP-5", "Neri", commessa = "26ST003").copy(commessaACorpo = true), voce("RAP-6", "Neri", commessa = "26ST003").copy(commessaACorpo = true))
+        val esito = AvvisoParcella.dividi(listOf(a, b, fuori), tutte, mapOf("RAP-7" to "è già nella parcella pro-forma W-12"))
+        assertEquals(listOf("26ST003", "26ST003"), esito.aCorpo)
+        assertEquals(listOf("rapportino:RAP-5", "rapportino:RAP-6"), esito.perCliente["c-Neri"]!!.map { it.chiave })
+        assertEquals(listOf("Neri (è già nella parcella pro-forma W-12)"), esito.saltati.map { it.testo })
+        // Senza la frase del server non si inventa più "a corpo".
+        assertEquals("non è fra le cose da fatturare", AvvisoParcella.perche(fuori, false))
+        val q = RegoleProforma.confermaACorpo(esito.aCorpo, esito.aCorpo.size)
+        assertEquals("Mettili lo stesso", q.si)
+        // Nella pagina Nuova parcella pro-forma: la riga sa quali lavori sono a corpo.
+        val e = RegoleProforma.elenco(DaFatturare(gruppi = listOf(GruppoDaFatturare("c-Neri", "Neri", false, emptyList(), 200.0, tutte))), mapOf("RAP-5" to a, "RAP-6" to b))
+        assertEquals(listOf(listOf("26ST003"), listOf("26ST003")), e.rapportini.sortedBy { it.numero }.map { it.aCorpo })
+        assertEquals(listOf("26ST003"), RegoleProforma.aCorpoScelti(e.rapportini, setOf("G-5|c-Neri")))
+        assertEquals(emptyList<String>(), RegoleProforma.aCorpoScelti(e.rapportini, emptySet()))
+    }
+
+    @Test
+    fun `1_10_1 la domanda per le commesse a corpo, gli stessi casi del computer`() {
+        val file = listOf(File("../pc/prove/casi-a-corpo.json"), File("pc/prove/casi-a-corpo.json")).first { it.exists() }
+        val casi = JSONObject(file.readText(Charsets.UTF_8)).getJSONArray("casi")
+        for (i in 0 until casi.length()) {
+            val c = casi.getJSONObject(i)
+            val commesse = c.getJSONArray("commesse").let { a -> (0 until a.length()).map { a.getString(it) } }
+            assertEquals(c.getString("nome"), RegoleProforma.Conferma(c.getString("titolo"), c.getString("testo"), c.getString("si")),
+                RegoleProforma.confermaACorpo(commesse, c.getInt("lavori")))
+        }
+    }
+
+    @Test
+    fun `1_10_1 i saltati uguali in una riga sola, gli stessi casi del computer`() {
+        val file = listOf(File("../pc/prove/casi-a-corpo.json"), File("pc/prove/casi-a-corpo.json")).first { it.exists() }
+        val casi = JSONObject(file.readText(Charsets.UTF_8)).getJSONArray("saltati")
+        for (i in 0 until casi.length()) {
+            val c = casi.getJSONObject(i)
+            val testi = c.getJSONArray("testi").let { a -> (0 until a.length()).map { a.getString(it) } }
+            assertEquals(c.getString("nome"), c.getString("frase"), AvvisoParcella.elencoSaltati(testi))
+        }
+    }
+
+    @Test
+    fun `1_10_1 la risposta del server col perché e commessaACorpo`() {
+        val o = JSONObject().put("gruppi", org.json.JSONArray().put(JSONObject().put("idCliente", "c-Neri").put("cliente", "Neri")
+            .put("voci", org.json.JSONArray().put(JSONObject().put("tipo", "rapportino").put("id", "RAP-5").put("commessaACorpo", true)).put(JSONObject().put("tipo", "rapportino").put("id", "RAP-8")))))
+            .put("fuori", JSONObject().put("RAP-7", "la commessa 26ST003 è a corpo"))
+        val d = DaFatturare.daJson(o)
+        assertEquals(listOf(true, false), d.tutte.map { it.commessaACorpo })
+        assertEquals(mapOf("RAP-7" to "la commessa 26ST003 è a corpo"), d.fuori)
+        assertEquals(emptyMap<String, String>(), DaFatturare.daJson(JSONObject()).fuori)
     }
 }

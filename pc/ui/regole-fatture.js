@@ -305,7 +305,36 @@
     return isNaN(n) ? null : n;
   }
 
+  /**
+   * 1.10.1 (08/12/2026, Andrea: "Sempre, se li scegli"): la domanda prima di mettere in una parcella pro-forma i lavori di
+   * una commessa a corpo. commesse = i codici delle commesse dei lavori (in ordine, i doppioni e i vuoti non contano),
+   * lavori = quanti sono. Casi condivisi col telefono: pc/prove/casi-a-corpo.json.
+   */
+  function confermaACorpo(commesse, lavori) {
+    const cc = Array.from(new Set((commesse || []).map(c => String(c || '').trim()).filter(Boolean)));
+    const elenco = cc.length <= 1 ? cc[0] || '' : cc.slice(0, -1).join(', ') + ' e ' + cc[cc.length - 1];
+    const chi = cc.length <= 1 ? 'La commessa ' + elenco + ' è a corpo' : 'Le commesse ' + elenco + ' sono a corpo';
+    const n = Number(lavori) || 0;
+    return {
+      titolo: cc.length <= 1 ? 'Commessa a corpo' : 'Commesse a corpo',
+      testo: chi + ': di solito si fattura con le scadenze del contratto, non coi rapportini. ' +
+        (n === 1 ? 'Metto lo stesso questo lavoro nella parcella pro-forma?' : 'Metto lo stesso questi ' + n + ' lavori nella parcella pro-forma?'),
+      si: n === 1 ? 'Mettilo lo stesso' : 'Mettili lo stesso',
+    };
+  }
+
+  /**
+   * 1.10.1: i lavori che non entrano in una parcella pro-forma ("Cliente (perché)"), quelli uguali in una riga sola
+   * ("Rossi Impianti Srl (è già nella parcella pro-forma W-16, per 3 lavori)"), nell'ordine in cui compaiono la prima volta.
+   */
+  function elencoSaltati(testi) {
+    const conta = new Map();
+    (testi || []).forEach(t => conta.set(t, (conta.get(t) || 0) + 1));
+    return Array.from(conta).map(([t, n]) => (n > 1 ? String(t).replace(/\)$/, '') + ', per ' + n + ' lavori)' : t)).join('; ');
+  }
+
   const RegoleFatture = {
+    confermaACorpo, elencoSaltati,
     importoRiga, contiFattura, parametriDi, righeConti,
     coloreStato, parolaScadenziario, parolaScadenzaPagamento, pillolaCertezza, sceltaIniziale,
     ibanCoperto, ibanAGruppi, ibanValido,

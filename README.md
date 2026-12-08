@@ -302,6 +302,14 @@ fornitori), **Lavoro** (Commesse, Progetti, Prodotti e servizi, Rapportini, Tick
 row of Studio e utenti, and "Altro" is gone. The server only widens two lists: sales include invoices billed in Wisper
 that wait for the XML, pro-formas only drafts. Details in `docs/gestionale/vendite.md`.
 
+Version 1.10.1 with server 0.19.1 (8 December, evening) fixes **reports of fixed-price jobs**. A job set to "A corpo"
+is billed through its contract milestones, so its reports were never billable, and the phone said they were "already
+in a pro-forma, or the job is fixed-price" even when no pro-forma existed. Now, when the reports are picked on purpose
+(Avviso di parcella, or the Nuova parcella pro-forma window, where they carry an "A corpo" tag), Wisper asks once
+("The job 26ST003 is fixed-price: … put these 3 reports in the pro-forma anyway?") and then bills them. The server also
+says why each skipped report cannot be billed (already in pro-forma W-12, already invoiced, waiting for its ticket…)
+instead of the apps guessing. Dashboard and job totals are unchanged. Details in `docs/gestionale/vendite.md` §9.
+
 Phase 1 (October 2026) replaces the Google Sheet with a small server on
 the home NAS (`server/`: Node.js 24 with its built-in SQLite, no npm dependencies, in
 Docker). It speaks the same protocol as the sheet script, so the phone and the office

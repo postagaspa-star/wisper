@@ -76,11 +76,21 @@ private val ambitoProforma = kotlinx.coroutines.MainScope()
 internal fun avvisoDiParcella(dati: Dati, nav: Navigatore, avvisi: Avvisi, lavori: List<Rapportino>, onFatto: () -> Unit = {}) {
     avvisi.mostra("Preparo l'avviso di parcella…")
     ambitoProforma.launch {
-        dati.fase4.daFatturare().onSuccess { d ->
+        // 1.10.1: anche i lavori delle commesse a corpo (si chiede prima), e il perché di quelli fuori lo dice il server.
+        dati.fase4.daFatturare(ancheACorpo = true, perche = lavori.map { it.id }.filter { it.isNotBlank() }).onSuccess { d ->
             val inCoda = dati.viste.value.filter { it.inCoda }.map { it.rapportino.idLocale }.toSet()
-            val e = AvvisoParcella.dividi(lavori, d.tutte) { it.idLocale in inCoda }
-            if (e.perCliente.isEmpty()) avvisi.mostra(AvvisoParcella.fraseNessuna(e.saltati))
-            else if (preparaProforma(dati, nav, avvisi, e.perCliente, e.saltati)) onFatto()
+            val e = AvvisoParcella.dividi(lavori, d.tutte, d.fuori) { it.idLocale in inCoda }
+            when {
+                e.perCliente.isEmpty() -> avvisi.mostra(AvvisoParcella.fraseNessuna(e.saltati))
+                e.aCorpo.isNotEmpty() -> {
+                    val q = RegoleProforma.confermaACorpo(e.aCorpo, e.aCorpo.size)
+                    avvisi.chiudi()
+                    avvisi.chiedi(q.titolo, q.testo, q.si) {
+                        ambitoProforma.launch { if (preparaProforma(dati, nav, avvisi, e.perCliente, e.saltati)) onFatto() }
+                    }
+                }
+                preparaProforma(dati, nav, avvisi, e.perCliente, e.saltati) -> onFatto()
+            }
         }.onFailure { avvisi.mostra(spiegaErrore2(it, "L'avviso di parcella non si è preparato: riprova")) }
     }
 }
@@ -98,7 +108,7 @@ internal suspend fun preparaProforma(
 ): Boolean {
     val fatte = mutableListOf<Fattura>()
     for ((idCliente, voci) in per) {
-        val f = dati.fase4.preparaFattura(idCliente, voci, null).getOrElse {
+        val f = dati.fase4.preparaFattura(idCliente, voci, null, ancheACorpo = true).getOrElse {
             avvisi.mostra(spiegaErrore2(it, "La parcella pro-forma non si è preparata: riprova"))
             null
         } ?: break
@@ -128,7 +138,7 @@ fun SchermataNuovaProforma(dati: Dati, nav: Navigatore) {
     val visita = LocalVisita.current
     val scrive = scriveFatture()
     var giro by remember { mutableIntStateOf(0) }
-    val lettura = rememberLettura(Unit, giro + RicordoFatture.giro * 1000) { dati.fase4.daFatturare() }
+    val lettura = rememberLettura(Unit, giro + RicordoFatture.giro * 1000) { dati.fase4.daFatturare(ancheACorpo = true) }
     val viste by dati.viste.collectAsStateWithLifecycle()
     val storico by dati.storico.collectAsStateWithLifecycle()
     var filtri by remember { mutableStateOf(FiltriProforma()) }
@@ -136,6 +146,8 @@ fun SchermataNuovaProforma(dati: Dati, nav: Navigatore) {
     var sceltiAltri by remember { mutableStateOf(setOf<String>()) }
     var foglio by remember { mutableStateOf<String?>(null) }
     var preparo by remember { mutableStateOf(false) }
+    // 1.10.1: la domanda prima di mettere i lavori di una commessa a corpo.
+    var chiediCorpo by remember { mutableStateOf<RegoleProforma.Conferma?>(null) }
     val d = (lettura as? Lettura.Pronta)?.dato
     val lavori = remember(viste, storico) {
         (storico + viste).map { it.rapportino }.filter { it.id.isNotBlank() }.associateBy { it.id }
@@ -240,6 +252,8 @@ fun SchermataNuovaProforma(dati: Dati, nav: Navigatore) {
                 {
                     if (preparo) return@PulsantePrincipale
                     if (per.isEmpty()) { avvisi.mostra("Scegli almeno un rapportino"); return@PulsantePrincipale }
+                    val aCorpo = RegoleProforma.aCorpoScelti(rapportini, scelti)
+                    if (aCorpo.isNotEmpty()) { chiediCorpo = RegoleProforma.confermaACorpo(aCorpo, aCorpo.size); return@PulsantePrincipale }
                     preparo = true
                     visita?.azione("prepara-bozza")
                     ambitoProforma.launch {
@@ -250,6 +264,18 @@ fun SchermataNuovaProforma(dati: Dati, nav: Navigatore) {
                 Modifier.bersaglio("prepara-proforma"), abilitato = quante > 0 && !preparo, icona = Icone.fatturazione,
             )
         }
+    }
+
+    chiediCorpo?.let { q ->
+        FoglioConferma(q.titolo, q.testo, q.si, onConferma = {
+            chiediCorpo = null
+            preparo = true
+            visita?.azione("prepara-bozza")
+            ambitoProforma.launch {
+                preparaProforma(dati, nav, avvisi, per)
+                preparo = false
+            }
+        }, onAnnulla = { chiediCorpo = null })
     }
 
     foglio?.let { quale ->
@@ -333,6 +359,8 @@ private fun RigaRapportinoDaFatturare(x: RapportinoDaFatturare, scelta: Boolean,
             RigaAPezzi(listOf(x.numero, dataBreve(x.data), Giornate.lavori(x.voci.size)), Testi.secondario, c.tenue)
             val cp = (x.commesse + x.progetti).joinToString(" · ")
             if (cp.isNotBlank()) Text(cp, style = Testi.secondario, color = c.testo2, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            // 1.10.1: un lavoro di una commessa a corpo (prima di prepararla si chiede).
+            if (x.aCorpo.isNotEmpty()) Pillolina("A corpo", c.fatturatoTesto, c.fatturatoFondo, Modifier.padding(top = 2.dp))
         }
         Text(euro(x.importo), style = Testi.secondarioGrande.copy(fontWeight = FontWeight.ExtraBold), color = c.testo)
     }

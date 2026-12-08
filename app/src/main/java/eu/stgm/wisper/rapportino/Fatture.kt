@@ -186,6 +186,8 @@ data class VoceDaFatturare(
     val senzaPrezzo: Boolean = false,
     val idCliente: String = "",
     val cliente: String = "",
+    /** 1.10.1: il lavoro di una commessa a corpo (c'è solo se lo si chiede con ancheACorpo): entra dopo una conferma. */
+    val commessaACorpo: Boolean = false,
 ) {
     val chiave: String get() = "$tipo:$id"
 
@@ -210,6 +212,7 @@ data class VoceDaFatturare(
             senzaPrezzo = o.vero("senzaPrezzo"),
             idCliente = o.testo("idCliente").ifBlank { idCliente },
             cliente = o.testo("cliente").ifBlank { cliente },
+            commessaACorpo = o.vero("commessaACorpo"),
         )
     }
 }
@@ -239,6 +242,8 @@ data class DaFatturare(
     val riepiloghi: List<RiepilogoInviato> = emptyList(),
     val raggruppa: Map<String, String> = emptyMap(),
     val daFirmare: List<RapportinoDaFirmare> = emptyList(),
+    /** 1.10.1: perché i lavori chiesti con perche non sono da fatturare, detto dal server (id del lavoro → frase). */
+    val fuori: Map<String, String> = emptyMap(),
 ) {
     /** Tutte le voci, anche quelle di Più avanti (si possono fatturare lo stesso). */
     val tutte: List<VoceDaFatturare> get() = gruppi.flatMap { it.voci } + piuAvanti
@@ -267,6 +272,7 @@ data class DaFatturare(
                 daFirmare = o.optJSONArray("daFirmare").oggetti().map {
                     RapportinoDaFirmare(it.testo("id"), it.testo("idCliente"), it.testo("cliente"), it.testo("idCommessa"), it.testo("data"), it.testo("descrizione"), it.numero("ore") ?: 0.0)
                 },
+                fuori = o.optJSONObject("fuori")?.let { f -> f.keys().asSequence().associateWith { f.testo(it) } }.orEmpty(),
             )
         }
     }

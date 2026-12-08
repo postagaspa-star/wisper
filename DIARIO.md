@@ -11,6 +11,7 @@ mai dati veri di clienti.
 
 | Data | Versione | In breve |
 |------|----------|----------|
+| 08/12/2026 | 1.10.1, server 0.19.1 | [I rapportini delle commesse a corpo entrano nella parcella pro-forma dopo una domanda; il perché di un no lo dice il server](#v1-10-1) |
 | 08/12/2026 | 1.10.0, server 0.19.0 | [Le vendite dal rapportino: via la pagina Fatture, la parcella pro-forma dai rapportini, l'anteprima come FlexTax, il menu di Manuel](#v1-10-0) |
 | 06/12/2026 | 1.9.0 | [Il menu laterale come la mappa di Manuel: le voci che non ci sono ancora dicono Work in Progress, il resto in Altro](#v1-9-0) |
 | 06/12/2026 | 1.8.3 | [Invoice nel menu è una tendina: la freccia a destra, il clic apre solo le sue voci](#v1-8-3) |
@@ -64,6 +65,51 @@ mai dati veri di clienti.
 | 26/09–14/10/2026 | 0.1 | [Un rapportino confermato non si perde più](#coda) |
 | 7–9/08/2026 | 0.1.0 | [Hackathon NGN Hacks: la versione a voce, senza mani](#v0-1-0) |
 | marzo–giugno 2026 | prima del repository | [Le prime versioni](#prima) |
+
+---
+
+<a id="v1-10-1"></a>
+## 8 dicembre 2026 · 1.10.1, server 0.19.1 · I rapportini delle commesse a corpo entrano nella parcella pro-forma dopo una domanda
+
+**Perché.** Andrea, con la foto del telefono: tre rapportini Da inviare dello stesso cliente, tutti scelti, Avviso di
+parcella, e la risposta "Nessuno di questi lavori si può mettere in una parcella pro-forma: [...] (è già in una parcella
+pro-forma, o la sua commessa si fattura a corpo)". "Che significa che non puoi fare una parcella pro-forma perché ce n'è
+un'altra? Ed il bello è che non c'è neanche una parcella pro-forma [...] E cosa significa che la commessa si fattura a
+corpo". La parcella non c'era: la commessa di quei lavori era stata creata con "Come si fattura: A corpo", e per Wisper
+una commessa a corpo si fattura con le scadenze del contratto (acconto, saldo), mai coi rapportini. Il telefono non
+sapeva quale dei due motivi fosse e li scriveva insieme. Sul server dello studio metà delle commesse erano a corpo, quasi
+tutte senza scadenze: su quelle non si poteva fatturare niente. Fra tre strade Andrea ha scelto "Sempre, se li scegli".
+
+**Cosa cambia.**
+- Con **Avviso di parcella** (dal rapportino, dalla barra dei scelti, dalla commessa) e nella finestra **Nuova parcella
+  pro-forma**, i lavori di una commessa a corpo entrano dopo una domanda: "La commessa 26ST003 è a corpo: di solito si
+  fattura con le scadenze del contratto, non coi rapportini. Metto lo stesso questi 3 lavori nella parcella pro-forma?"
+  · Annulla · **Mettili lo stesso**. Vale anche per le commesse che hanno le scadenze: decide chi sceglie.
+- Nella finestra Nuova parcella pro-forma quei rapportini ci sono, con la pillola grigia **A corpo** accanto alla commessa.
+- **Il perché lo dice il server**: per ogni lavoro che non entra arriva la frase vera ("è già nella parcella pro-forma
+  W-16", "è già nella fattura n. 34", "è già fatturato", "aspetta l'approvazione", "si fattura quando il ticket è
+  chiuso"…), e i lavori uguali stanno in una riga sola ("Rossi Impianti Srl (è già nella parcella pro-forma W-16, per 3
+  lavori)"). Le app non indovinano più.
+- La Dashboard e la pagina della commessa contano come prima: i lavori a corpo non diventano soldi "da fatturare".
+
+**Dove guardare.** Rapportini › scegli i rapportini di una commessa a corpo › Avviso di parcella; Fatturazione ›
+Parcelle pro-forma › Nuova parcella pro-forma.
+
+![Il computer: Nuova parcella pro-forma, il rapportino con A corpo e la domanda](docs/diario/2026-12-08-a-corpo-domanda.png)
+![Il telefono: la domanda dopo Avviso di parcella con tre lavori di una commessa a corpo](docs/diario/2026-12-08-telefono-a-corpo-domanda.png)
+![Il telefono: Nuova parcella pro-forma coi rapportini A corpo](docs/diario/2026-12-08-telefono-a-corpo-nuova-proforma.png)
+![Il telefono: il perché vero, in una riga sola per tre lavori](docs/diario/2026-12-08-telefono-a-corpo-perche.png)
+
+**Provato.** Prove: server 767 (una nuova: i lavori a corpo con e senza la richiesta, il perché, la parcella), computer
+454 (otto sui casi condivisi della domanda e dei saltati), telefono 578, script 93, portale 22. I tredici giri cliccati del
+computer; quello della fatturazione ha tre passi nuovi (il rapportino a corpo con la pillola e la domanda, il perché dal
+server, l'Avviso di parcella con la domanda). Sul telefono dell'emulatore contro un server di prova: tre lavori di una
+commessa a corpo scelti, Avviso di parcella, la domanda, la parcella pro-forma coi 7 ore; di nuovo Avviso di parcella e il
+perché "è già nella parcella pro-forma W-16, per 3 lavori"; Nuova parcella pro-forma con A corpo e la domanda. Non provati:
+un telefono vero, il tema scuro.
+
+**Versione:** [v1.10.1](https://github.com/postagaspa-star/wisper/releases/tag/v1.10.1) (telefono codice 34, computer
+1.10.1). Accordo: [docs/gestionale/vendite.md](docs/gestionale/vendite.md) §9.
 
 ---
 

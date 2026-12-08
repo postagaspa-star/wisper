@@ -31,15 +31,22 @@ class Fase4(private val t: TrasportoFase4) {
 
     // -------------------------------------------------- fatturazione
 
-    suspend fun daFatturare(idCliente: String = "", idCommessa: String = ""): DaFatturare =
+    /**
+     * 1.10.1: [ancheACorpo] mette anche i lavori delle commesse a corpo (dove si scelgono: Avviso di parcella, Nuova
+     * parcella pro-forma); [perche] = gli id dei lavori di cui il server dice perché non sono da fatturare ([DaFatturare.fuori]).
+     */
+    suspend fun daFatturare(idCliente: String = "", idCommessa: String = "", ancheACorpo: Boolean = false, perche: List<String> = emptyList()): DaFatturare =
         DaFatturare.daJson(t.leggiAzione("daFatturare", buildList {
             if (idCliente.isNotBlank()) add("idCliente" to idCliente)
             if (idCommessa.isNotBlank()) add("idCommessa" to idCommessa)
+            if (ancheACorpo) add("ancheACorpo" to "si")
+            if (perche.isNotEmpty()) add("perche" to perche.joinToString(","))
         }))
 
-    suspend fun preparaFattura(idCliente: String, voci: List<VoceDaFatturare>, raggruppa: String? = null): Fattura {
+    suspend fun preparaFattura(idCliente: String, voci: List<VoceDaFatturare>, raggruppa: String? = null, ancheACorpo: Boolean = false): Fattura {
         val c = corpo("preparaFattura").put("idCliente", idCliente).put("voci", JSONArray().apply { voci.forEach { put(it.perServer()) } })
         if (!raggruppa.isNullOrBlank()) c.put("raggruppa", raggruppa)
+        if (ancheACorpo) c.put("ancheACorpo", true)
         return fattura(t.scriviAzione(c))
     }
 
@@ -263,8 +270,10 @@ class ServizioFase4(
     private suspend fun <T> leggi(lavoro: suspend Fase4.() -> T): Result<T> = esecutore.esegui { f.lavoro() }
     private suspend fun <T> scrivi(lavoro: suspend Fase4.() -> T): Result<T> = esecutore.esegui { f.lavoro() }.also { if (it.isSuccess) dopoScrittura() }
 
-    suspend fun daFatturare(idCliente: String = "", idCommessa: String = "") = leggi { daFatturare(idCliente, idCommessa) }
-    suspend fun preparaFattura(idCliente: String, voci: List<VoceDaFatturare>, raggruppa: String?) = scrivi { preparaFattura(idCliente, voci, raggruppa) }
+    suspend fun daFatturare(idCliente: String = "", idCommessa: String = "", ancheACorpo: Boolean = false, perche: List<String> = emptyList()) =
+        leggi { daFatturare(idCliente, idCommessa, ancheACorpo, perche) }
+    suspend fun preparaFattura(idCliente: String, voci: List<VoceDaFatturare>, raggruppa: String?, ancheACorpo: Boolean = false) =
+        scrivi { preparaFattura(idCliente, voci, raggruppa, ancheACorpo) }
     suspend fun nuovaFattura(idCliente: String) = scrivi { nuovaFattura(idCliente) }
     suspend fun fatture(filtro: FiltroFatture) = leggi { fatture(filtro) }
     suspend fun fattura(id: String) = leggi { fattura(id) }

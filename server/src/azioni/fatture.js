@@ -19,7 +19,7 @@
 'use strict';
 
 const {
-  Rifiuto, senzaPermesso, testo, numero, numeroONull, centesimi, adesso, oggi, dataIso, dataDaIso, dataOraIso,
+  Rifiuto, senzaPermesso, testo, numero, numeroONull, centesimi, adesso, oggi, dataIso, dataDaIso, dataOraIso, siNoONull,
 } = require('../utili');
 const C = require('../conti');
 const passaggio = require('../passaggio');
@@ -255,6 +255,10 @@ module.exports = {
 
     // I lavori dei rapportini Da inviare (BOZZA, e il FIRMATO di prima) o inviati, approvati se serviva, non di una commessa
     // a corpo. 06/11/2026: niente firma, un lavoro si fattura anche prima di mandarlo al cliente.
+    // 1.10.1 (08/12/2026, Andrea: "Sempre, se li scegli"): con f.ancheACorpo ci sono anche quelli di una commessa a corpo,
+    // segnati commessaACorpo: le app li mostrano e li mettono in una parcella pro-forma dopo una conferma. Senza (Dashboard,
+    // pagina della commessa, app di prima) restano fuori come prima.
+    const ancheACorpo = f.ancheACorpo === true;
     const rapportini = {};
     for (const r of this.db.righe("SELECT * FROM rapportini WHERE UPPER(stato) IN ('BOZZA', 'FIRMATO', 'INVIATO') AND stato_approvazione IN ('', 'approvato')")) {
       rapportini[r.id] = r;
@@ -265,7 +269,8 @@ module.exports = {
     const elencati = {};
     for (const r of Object.values(rapportini)) {
       const m = commessaDi(r.id_commessa);
-      if (!testo(r.id_cliente) || !fattura_a_ore(m) || !libera('rapportino', r.id)) continue;
+      const aCorpo = !fattura_a_ore(m);
+      if (!testo(r.id_cliente) || (aCorpo && !ancheACorpo) || !libera('rapportino', r.id)) continue;
       if (fuoriPerTicket(r.ticket_id, 'rapportino')) continue;
       // Un rapportino di prima della fase 3 con spese e nessuna riga di spese le porta nel suo importo (§5.1).
       const speseSenzaRighe = numero(r.spese) > 0 && !speseDeiRapportini[r.id] ? centesimi(numero(r.spese)) : 0;
@@ -282,6 +287,7 @@ module.exports = {
           : centesimi(numero(r.compenso_ore) + numero(r.rimborso_km) + speseSenzaRighe + numero(r.importo_indennita)),
         anticipazione: false, gruppo: 'rapportini:' + r.id_cliente + ':' + String(dataIso(r.data)).slice(0, 7), riga: r, speseSenzaRighe, spese: [],
       };
+      if (aCorpo) v.commessaACorpo = true;
       elencati[r.id] = v;
       voci.push(v);
     }
@@ -372,9 +378,48 @@ module.exports = {
     return m;
   },
 
-  /** daFatturare {idCliente?, idCommessa?} (§11.1). */
+  /**
+   * Perché il lavoro [id] di un rapportino non è fra le cose da fatturare (1.10.1, 08/12/2026: prima le app indovinavano e
+   * il telefono scriveva "è già in una parcella pro-forma, o la sua commessa si fattura a corpo" anche quando non c'era
+   * nessuna parcella). Una frase corta da mettere dopo il nome del cliente: "è già nella parcella pro-forma W-12".
+   */
+  motivoFuori(id, ancheACorpo) {
+    const r = this.db.riga('SELECT * FROM rapportini WHERE id = ?', String(id));
+    if (!r) return 'non c\'è più';
+    const a = this.sorgenteAttiva('rapportino', r.id);
+    if (a) {
+      if (a.stato === 'bozza') return 'è già nella parcella pro-forma ' + a.riferimento;
+      if (a.stato === 'pronta') return 'è già nella fattura ' + a.riferimento + ', in Vendite';
+      return 'è già nella fattura n. ' + (a.numero || a.riferimento);
+    }
+    const stato = testo(r.stato).toUpperCase() || 'BOZZA';
+    if (stato === 'FATTURATO') return 'è già fatturato';
+    if (stato === 'ANNULLATO') return 'è annullato';
+    if (r.stato_approvazione === 'da_approvare') return 'aspetta l\'approvazione';
+    if (r.stato_approvazione === 'respinto') return 'è stato respinto';
+    if (!testo(r.id_cliente)) return 'non ha il cliente';
+    if (r.ticket_id !== null && r.ticket_id !== undefined) {
+      const t = this.ticketConContratto().find(x => x.id === r.ticket_id);
+      if (t && t.stato !== 'annullato') {
+        if (t.stato !== 'chiuso') return 'si fattura quando il ticket ' + t.numero + ' è chiuso';
+        if (t.fatturazione === 'contratto') return 'è nel contratto di assistenza del ticket ' + t.numero;
+        if (t.fatturazione === 'no') return 'il ticket ' + t.numero + ' non si fattura';
+        if (t.fatturazione === 'ticket') return 'si fattura col ticket ' + t.numero;
+      }
+    }
+    const m = testo(r.id_commessa) ? this.db.riga('SELECT id, modo_fatturazione FROM commesse WHERE UPPER(id) = UPPER(?)', testo(r.id_commessa)) : null;
+    if (m && m.modo_fatturazione === 'corpo' && !ancheACorpo) return 'la commessa ' + m.id + ' è a corpo';
+    return 'non si può fatturare';
+  },
+
+  /**
+   * daFatturare {idCliente?, idCommessa?, ancheACorpo?, perche?} (§11.1). 1.10.1: ancheACorpo (sì) mette anche i lavori
+   * delle commesse a corpo; perche (gli id dei lavori, in un elenco o separati da virgole) aggiunge fuori: {id: frase}
+   * per quelli che non sono fra le cose da fatturare.
+   */
   daFatturare(d) {
-    d = d || {};
+    d = Object.assign({}, d || {});
+    d.ancheACorpo = siNoONull(d.ancheACorpo) === true;
     const voci = this.sorgentiDaFatturare(d);
     const soggetti = {};
     this.db.righe('SELECT * FROM soggetti').forEach(s => { soggetti[s.id] = s; });
@@ -433,10 +478,17 @@ module.exports = {
     for (const g of gruppi) raggruppa[g.idCliente] = this.raggruppaDi(soggetti[g.idCliente]);
     // 06/11/2026: niente piu' "Da far firmare" (i lavori Da inviare si fatturano). La chiave resta, vuota, per le app 1.1.
     const daFirmare = [];
-    return {
+    const risposta = {
       ok: true, oggi: oggi(), totale: centesimi(gruppi.reduce((t, g) => t + g.totale, 0)), clienti: gruppi.filter(g => g.totale > 0 || g.voci.some(v => v.pronta)).length,
       gruppi, piuAvanti, inBozza, riepiloghi, raggruppa, daFirmare,
     };
+    const chiesti = (Array.isArray(d.perche) ? d.perche : testo(d.perche).split(',')).map(x => testo(x)).filter(Boolean).slice(0, 500);
+    if (chiesti.length) {
+      const dentro = new Set(voci.filter(v => v.tipo === 'rapportino').map(v => String(v.id)));
+      risposta.fuori = {};
+      for (const id of chiesti) if (!dentro.has(id)) risposta.fuori[id] = this.motivoFuori(id, d.ancheACorpo);
+    }
+    return risposta;
   },
 
   /** Una voce di Da fatturare come la vedono le app. */
@@ -449,7 +501,11 @@ module.exports = {
     if (v.tipo === 'spesa' && v.idTicket) o.idTicket = v.idTicket;
     o.pronta = v.pronta;
     o.importo = v.importo;
-    if (v.tipo === 'rapportino') { o.spese = v.spese; o.totaleConSpese = v.totaleConSpese; }
+    if (v.tipo === 'rapportino') {
+      o.spese = v.spese;
+      o.totaleConSpese = v.totaleConSpese;
+      if (v.commessaACorpo) o.commessaACorpo = true;
+    }
     if (v.tipo === 'ticket') {
       o.aCorpo = v.aCorpo;
       o.dentro = v.dentro;
@@ -641,7 +697,7 @@ module.exports = {
 
     const mie = new Set(sorgenti.map(s => s.tipo + '|' + s.sorgente_id));
     for (const g of gruppi) this.liberaGruppo(f.id, g, NOTA_RIGHE_RIFATTE);
-    const voci = this.sorgentiDaFatturare({}).filter(v => mie.has(v.tipo + '|' + v.id));
+    const voci = this.sorgentiDaFatturare({ ancheACorpo: true }).filter(v => mie.has(v.tipo + '|' + v.id));
     if (voci.length !== mie.size) throw new Error('non ritrovo tutte le cose da fatturare (' + voci.length + ' su ' + mie.size + ')');
     // Prima di togliere le righe: il codice corretto a mano in questa bozza conta ancora per scegliere il servizio.
     const nuovi = this.gruppiDaVoci(voci, cliente);
@@ -744,7 +800,8 @@ module.exports = {
     const cliente = this.db.riga('SELECT * FROM soggetti WHERE id = ?', idCliente);
     if (!cliente) throw new Rifiuto('Cliente ' + (idCliente || '') + ' non trovato');
     // 14/11/2026: d.raggruppa (mese o rapportino) lo mandano ancora le app di prima della 1.4.4: non si legge piu'.
-    const tutte = this.sorgentiDaFatturare({});
+    // 1.10.1: le app nuove mandano ancheACorpo (i lavori delle commesse a corpo li hanno già confermati).
+    const tutte = this.sorgentiDaFatturare({ ancheACorpo: siNoONull(d.ancheACorpo) === true });
     const perChiave = new Map(tutte.map(v => [v.tipo + '|' + v.id, v]));
     const scelte = new Map();
     for (const x of voci) {

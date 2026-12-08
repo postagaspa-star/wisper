@@ -174,3 +174,38 @@ l'anteprima a tutto schermo (la pagina del documento come immagine, che si ingra
   di sempre di `sorgentiDaFatturare`).
 - La prova del menu laterale apre Documenti (non più Altro) come gruppo vicino al fondo: Impostazioni, con nove voci, in
   620 pixel di altezza non sta intera.
+
+## 9. 1.10.1: i lavori delle commesse a corpo (08/12/2026 sera)
+
+Andrea, con la foto del telefono (tre rapportini Da inviare dello stesso cliente, tutti scelti, Avviso di parcella):
+"Nessuno di questi lavori si può mettere in una parcella pro-forma: [...] (è già in una parcella pro-forma, o la sua
+commessa si fattura a corpo)". "Che significa che non puoi fare una parcella pro-forma perché ce n'è un'altra? Ed il bello
+è che non c'è neanche una parcella pro-forma [...] E cosa significa che la commessa si fattura a corpo".
+
+**Cosa succedeva.** La commessa di quei lavori era stata creata scegliendo "Come si fattura: A corpo". Per Wisper (fase 4,
+§15.2) una commessa a corpo si fattura con le scadenze del contratto (acconto, avanzamenti, saldo) e i suoi rapportini non
+si fatturano mai, per non far pagare due volte lo stesso lavoro. Il telefono non sapeva quale dei due motivi fosse e li
+scriveva insieme. Sul NAS l'08/12: 6 commesse a corpo su 13, 5 senza nessuna scadenza (su quelle non si poteva fatturare
+niente), 8 lavori bloccati.
+
+**Scelta di Andrea** (fra "Senza scadenze, i rapportini", "Sempre, se li scegli" e "Restano fuori, avviso chiaro"):
+**"Sempre, se li scegli"**. Con Avviso di parcella, e nella finestra Nuova parcella pro-forma, i lavori di una commessa a
+corpo entrano sempre dopo una domanda, anche se la commessa ha le scadenze (il rischio di far pagare due volte lo stesso
+lavoro lo decide chi sceglie).
+
+**Come funziona.**
+- Server 0.19.1: `daFatturare {ancheACorpo: si}` mette anche i lavori delle commesse a corpo, con `commessaACorpo: true`;
+  `preparaFattura {ancheACorpo: true}` li accetta. Senza (Dashboard, pagina della commessa, app di prima) tutto come
+  prima: i soldi da fatturare della commessa non cambiano.
+- Il perché lo dice il server: `daFatturare {perche: [id dei lavori]}` risponde `fuori: {id: frase}` per quelli che non
+  sono da fatturare ("è già nella parcella pro-forma W-12", "è già nella fattura n. 34", "è già fatturato", "è annullato",
+  "aspetta l'approvazione", "non ha il cliente", "si fattura quando il ticket T-3 è chiuso", "la commessa 26ST003 è a
+  corpo" solo senza `ancheACorpo`…). Le frasi indovinate dalle app restano solo per un server di prima; l'ultima ora è
+  "non è fra le cose da fatturare".
+- La domanda (casi condivisi `pc/prove/casi-a-corpo.json`, `RF.confermaACorpo` = `RegoleProforma.confermaACorpo`):
+  "Commessa a corpo · La commessa 26ST003 è a corpo: di solito si fattura con le scadenze del contratto, non coi
+  rapportini. Metto lo stesso questi 3 lavori nella parcella pro-forma?" · Annulla · **Mettili lo stesso** (giallo).
+- Nella finestra Nuova parcella pro-forma il rapportino con lavori a corpo ha la pillola grigia "A corpo" accanto alla
+  commessa (computer) o sotto commesse e progetti (telefono); la domanda arriva a Prepara.
+- Sul telefono l'Avviso di parcella parte da tre posti (pagina del rapportino, barra dei scelti, commessa): la domanda la
+  mostra un foglio unico della pagina principale (`Avvisi.chiedi` + `StratoDomande`).

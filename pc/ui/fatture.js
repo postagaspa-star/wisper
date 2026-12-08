@@ -99,8 +99,16 @@
 
     // ===================================================================== DA FATTURARE
 
-    async function leggiDaFatturare(filtro) {
-      const q = filtro && filtro.idCommessa ? '?idCommessa=' + encodeURIComponent(filtro.idCommessa) : '';
+    /**
+     * opz (1.10.1): ancheACorpo = anche i lavori delle commesse a corpo (la finestra Nuova parcella pro-forma e l'Avviso di
+     * parcella, dove si scelgono); perche = gli id dei lavori di cui il server dice perché non si possono fatturare.
+     */
+    async function leggiDaFatturare(filtro, opz) {
+      const p = [];
+      if (filtro && filtro.idCommessa) p.push('idCommessa=' + encodeURIComponent(filtro.idCommessa));
+      if (opz && opz.ancheACorpo) p.push('ancheACorpo=si');
+      if (opz && opz.perche && opz.perche.length) p.push('perche=' + encodeURIComponent(opz.perche.join(',')));
+      const q = p.length ? '?' + p.join('&') : '';
       await Rete.get('/server/daFatturare' + q).then(r => { M.df = r; M.dfChiave = q; });
     }
 
@@ -876,11 +884,13 @@
           const l = lavori.get(String(v.id)) || {};
           const numero = (l && RL.giornataDi(l)) || String(v.id);
           const chiave = numero + '|' + idCliente;
-          if (!rap.has(chiave)) rap.set(chiave, { chiave, numero, idCliente, cliente, data: v.data, voci: [], importo: 0, commesse: new Set(), progetti: new Set(), testi: [] });
+          if (!rap.has(chiave)) rap.set(chiave, { chiave, numero, idCliente, cliente, data: v.data, voci: [], importo: 0, commesse: new Set(), progetti: new Set(), testi: [], aCorpo: [] });
           const x = rap.get(chiave);
           x.voci.push({ tipo: 'rapportino', id: v.id });
           x.importo = Math.round((x.importo + C.num(v.totaleConSpese !== undefined ? v.totaleConSpese : v.importo)) * 100) / 100;
           if (v.idCommessa) x.commesse.add(v.idCommessa);
+          // 1.10.1: un lavoro di una commessa a corpo (le commesse, una per lavoro, per la domanda prima di prepararla).
+          if (v.commessaACorpo) x.aCorpo.push(v.idCommessa || '');
           const pr = l.progetto || '';
           if (pr) x.progetti.add(pr);
           x.testi.push([v.titolo, v.dettaglio, l.descrizione].filter(Boolean).join(' '));
@@ -897,7 +907,7 @@
 
     /** "Nuova parcella pro-forma": la finestra grande coi rapportini da fatturare, i filtri e le altre cose da fatturare. */
     async function nuovaProforma() {
-      const letti = await lavora('Cerco quello che c\'è da fatturare', () => leggiDaFatturare(null).then(() => true));
+      const letti = await lavora('Cerco quello che c\'è da fatturare', () => leggiDaFatturare(null, { ancheACorpo: true }).then(() => true));
       if (!letti) return;
       const { rapportini, altre } = daFatturarePerFinestra();
       const f = { testo: '', cliente: '', mese: '', commessa: '', progetto: '' };
@@ -956,7 +966,8 @@
             h('input', { type: 'checkbox', class: 'casella-df', checked: si, 'aria-label': 'Scegli ' + x.numero + ' di ' + x.cliente, onclick: cambia }),
             h('span', { class: 'doppia' }, h('span', null, x.numero), h('span', null, C.data(x.data) + ' · ' + RL.nLavori(x.voci.length))),
             h('span', { class: 'taglia forte' }, x.cliente),
-            h('span', { class: 'doppia' }, h('span', null, Array.from(x.commesse).join(', ') || '—'), h('span', null, Array.from(x.progetti).join(', '))),
+            h('span', { class: 'doppia' }, h('span', null, Array.from(x.commesse).join(', ') || '—', x.aCorpo.length ? pillola('A corpo', 'grigio') : null),
+              h('span', null, Array.from(x.progetti).join(', '))),
             h('span', { class: 'n forte' }, euro(x.importo)))]);
         });
       }
@@ -987,6 +998,12 @@
       async function vai() {
         const per = vociScelte();
         if (!per.size) { avviso('Scegli almeno un rapportino', true); return; }
+        // 1.10.1: i lavori delle commesse a corpo entrano se lo si conferma (Andrea: "Sempre, se li scegli").
+        const aCorpo = [].concat(...rapportini.filter(x => scelti.has(x.chiave)).map(x => x.aCorpo));
+        if (aCorpo.length) {
+          const q = RF.confermaACorpo(aCorpo, aCorpo.length);
+          if (!(await conferma(q.titolo, q.testo, q.si))) return;
+        }
         chiudi();
         W.Visita.azione('prepara-bozza');
         await preparaPerCliente(per, []);
@@ -1011,14 +1028,14 @@
     async function preparaPerCliente(per, saltati) {
       const fatte = [];
       for (const [idCliente, voci] of per) {
-        const ris = await lavora('Preparo la parcella pro-forma', () => Rete.post('/server/preparaFattura', { idCliente, voci }));
+        const ris = await lavora('Preparo la parcella pro-forma', () => Rete.post('/server/preparaFattura', { idCliente, voci, ancheACorpo: true }));
         if (!ris || !ris.fattura) break;
         fatte.push(ris.fattura);
       }
       daRileggere();
       W.caricaDashboard();
       await W.rileggiRapportini();
-      const resto = saltati.length ? ' · ' + (saltati.length === 1 ? 'saltato ' : 'saltati ') + saltati.map(s => s.testo).join('; ') : '';
+      const resto = saltati.length ? ' · ' + (saltati.length === 1 ? 'saltato ' : 'saltati ') + RF.elencoSaltati(saltati.map(s => s.testo)) : '';
       if (!fatte.length) { if (resto) avviso('Nessuna parcella pro-forma' + resto, true); return; }
       if (fatte.length === 1) {
         avviso('Parcella pro-forma ' + fatte[0].riferimento + ' pronta: controlla i conti' + resto);
@@ -1029,7 +1046,10 @@
       }
     }
 
-    /** Perché un lavoro non si può mettere in una parcella pro-forma. */
+    /**
+     * Perché un lavoro non si può mettere in una parcella pro-forma, se il server non l'ha detto (fuori di daFatturare,
+     * 1.10.1: è lui a saperlo). Prima l'ultima frase era "la sua commessa si fattura a corpo" anche quando non lo era.
+     */
     function motivoNo(l) {
       const st = RL.statoVisto(l.stato);
       if (l.fattura) return 'è già in ' + (l.fattura.etichetta || l.fattura.riferimento || 'una fattura');
@@ -1037,8 +1057,9 @@
       if (st === 'ANNULLATO') return 'è annullato';
       if (l.statoApprovazione === 'da_approvare') return 'aspetta l\'approvazione';
       if (l.statoApprovazione === 'respinto') return 'è stato respinto';
+      if (!l.idCliente) return 'non ha il cliente';
       if (l.nonSiFattura || (l.idTicket && l.ticketAperto)) return 'si fattura col suo ticket';
-      return 'la sua commessa si fattura a corpo, dalle scadenze';
+      return 'non è fra le cose da fatturare';
     }
 
     /**
@@ -1046,20 +1067,29 @@
      * fatturare diventano una parcella pro-forma per cliente; gli altri si saltano e l'avviso dice quali e perché.
      */
     async function avvisoDaRapportini(lavori) {
-      const letti = await lavora('Preparo l\'avviso di parcella', () => leggiDaFatturare(null).then(() => true));
+      const ids = (lavori || []).map(l => l.id).filter(Boolean);
+      const letti = await lavora('Preparo l\'avviso di parcella', () => leggiDaFatturare(null, { ancheACorpo: true, perche: ids }).then(() => true));
       if (!letti) return;
       const voci = tutteLeVoci();
+      const fuori = (M.df && M.df.fuori) || {};
       const per = new Map();
       const saltati = [];
+      const aCorpo = [];
       (lavori || []).forEach(l => {
         const v = voci.get('rapportino:' + l.id);
-        if (!v) { saltati.push({ testo: (l.cliente || '') + ' (' + motivoNo(l) + ')' }); return; }
+        if (!v) { saltati.push({ testo: (l.cliente || 'Senza cliente') + ' (' + (fuori[l.id] || motivoNo(l)) + ')' }); return; }
+        if (v.commessaACorpo) aCorpo.push(v.idCommessa || '');
         if (!per.has(v.idCliente)) per.set(v.idCliente, []);
         per.get(v.idCliente).push({ tipo: 'rapportino', id: v.id });
       });
       if (!per.size) {
-        avviso(saltati.length === 1 ? 'Questo lavoro non si può mettere in una parcella pro-forma: ' + saltati[0].testo : 'Nessuno di questi lavori si può mettere in una parcella pro-forma: ' + saltati.map(s => s.testo).join('; '), true);
+        avviso(saltati.length === 1 ? 'Questo lavoro non si può mettere in una parcella pro-forma: ' + saltati[0].testo : 'Nessuno di questi lavori si può mettere in una parcella pro-forma: ' + RF.elencoSaltati(saltati.map(s => s.testo)), true);
         return;
+      }
+      // 1.10.1: i lavori delle commesse a corpo entrano se lo si conferma (Andrea: "Sempre, se li scegli").
+      if (aCorpo.length) {
+        const q = RF.confermaACorpo(aCorpo, aCorpo.length);
+        if (!(await conferma(q.titolo, q.testo, q.si))) return;
       }
       await preparaPerCliente(per, saltati);
     }

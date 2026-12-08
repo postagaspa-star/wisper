@@ -351,6 +351,57 @@ async function main() {
     passo('Doppia fatturazione rifiutata: "' + avvisi.split('\n').find(x => /già nella bozza/.test(x)) + '"');
     await server('scartaFattura', { id: altra.fattura.id, motivo: 'prova' });
 
+    // ------------------------------------------------------------- 6b. 1.10.1: un lavoro di una commessa a corpo
+    // Andrea, 08/12/2026: "che significa che non puoi fare una parcella pro-forma perché ce n'è un'altra? [...] cosa
+    // significa che la commessa si fattura a corpo". Scelta: "Sempre, se li scegli". 26ST003 (Rossi Impianti) è a corpo.
+    const nuovoCorpo = await server('salvaRapportino', { rapportino: { idLocale: 'giro-corpo-' + Date.now(), data: C.oggiIso(), tecnico: 'Manuel Gasparotto',
+      idCliente: 'C002', idCommessa: '26ST003', descrizione: 'Ore in cantiere a corpo', oreLavoro: 2, tariffa: 50 } });
+    assert.ok(nuovoCorpo.ok, nuovoCorpo.errore);
+    const idCorpo = nuovoCorpo.rapportino.id;
+    const giornataCorpo = (await server('rapportini')).rapportini.find(r => r.id === idCorpo).idGiornata;
+    await vai('#invoice/proforma');
+    await clicca('Nuova parcella pro-forma', '#principale', 1500);
+    await filtra('cliente', 'C002');
+    const rigaCorpo = await valuta(`(() => { const r = document.querySelector('.finestra.nuova-pf .riga-pf[data-rapportino="${giornataCorpo}"]'); if (!r) return ''; r.querySelector('input.casella-df').click(); return r.textContent; })()`);
+    assert.match(rigaCorpo, /26ST003/, 'il lavoro a corpo c\'è: ' + rigaCorpo);
+    assert.match(rigaCorpo, /A corpo/, 'col segno A corpo');
+    await aspetta(300);
+    await clicca('Prepara la parcella pro-forma', '.finestra.nuova-pf', 800);
+    testo = await testoFinestra();
+    assert.match(testo, /Commessa a corpo/, 'la domanda: ' + testo);
+    assert.match(testo, /La commessa 26ST003 è a corpo: di solito si fattura con le scadenze del contratto, non coi rapportini\. Metto lo stesso questo lavoro nella parcella pro-forma\?/);
+    await foto('6b-domanda-a-corpo');
+    await clicca('Mettilo lo stesso', '.velo:last-child .finestra', 2500);
+    const hashCorpo = await valuta('location.hash');
+    assert.match(hashCorpo, /^#invoice\/proforma\/\d+$/, 'si apre la parcella pro-forma: ' + hashCorpo);
+    const pfCorpo = (await server('fattura?id=' + hashCorpo.split('/').pop())).fattura;
+    assert.equal(pfCorpo.idCliente, 'C002');
+    passo('Commessa a corpo: il lavoro c\'è col segno "A corpo", la domanda, poi la parcella pro-forma ' + pfCorpo.riferimento);
+    // Ora il lavoro è nella parcella: il pannello non offre più l'Avviso di parcella, e il server dice proprio quella.
+    await vai('#rapportini');
+    await valuta(`document.querySelector('.tab .r.rap[data-giornata="${giornataCorpo}"]').click(); true`);
+    await aspetta(700);
+    assert.equal(await valuta("[...document.querySelectorAll('.pannello .piede .btn')].some(b => /Avviso di parcella/.test(b.textContent))"), false, 'niente Avviso di parcella per un lavoro già in una parcella');
+    const fuoriCorpo = (await server('daFatturare?ancheACorpo=si&perche=' + encodeURIComponent(idCorpo))).fuori;
+    assert.deepEqual(fuoriCorpo, { [idCorpo]: 'è già nella parcella pro-forma ' + pfCorpo.riferimento });
+    passo('Il perché dal server: "' + fuoriCorpo[idCorpo] + '"');
+    // Tolto dalla parcella, l'Avviso di parcella chiede e la prepara.
+    await server('scartaFattura', { id: pfCorpo.id, motivo: 'prova' });
+    await vai('#rapportini');
+    await valuta('WisperVivo.giro().then(() => true)');
+    await aspetta(800);
+    await valuta(`document.querySelector('.tab .r.rap[data-giornata="${giornataCorpo}"]').click(); true`);
+    await aspetta(700);
+    await clicca('Avviso di parcella', '.pannello', 1500);
+    testo = await testoFinestra();
+    assert.match(testo, /Metto lo stesso questo lavoro nella parcella pro-forma\?/, 'la domanda anche dall\'Avviso: ' + testo);
+    await clicca('Mettilo lo stesso', '.velo:last-child .finestra', 2500);
+    const hashAvviso = await valuta('location.hash');
+    assert.match(hashAvviso, /^#invoice\/proforma\/\d+$/, 'si apre la parcella pro-forma: ' + hashAvviso);
+    const pfAvviso = (await server('fattura?id=' + hashAvviso.split('/').pop())).fattura;
+    passo('Avviso di parcella di un lavoro a corpo: la domanda, poi la parcella pro-forma ' + pfAvviso.riferimento);
+    await server('scartaFattura', { id: pfAvviso.id, motivo: 'prova' });
+
     // ------------------------------------------------------------- 7. Scadenziario sotto soglia
     await vai('#banche');
     await clicca('90 giorni', '#principale', 1800);

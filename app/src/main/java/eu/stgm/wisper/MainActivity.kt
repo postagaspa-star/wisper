@@ -791,6 +791,7 @@ private fun Wisper(archivio: Archivio, attivita: ComponentActivity) {
                                         }
                                     }
                                     StratoAvvisi(avvisi, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 8.dp))
+                                    eu.stgm.wisper.ui.StratoDomande(avvisi)
                                     if (!compito && !visita.attiva) BordoMenu({ scope.launch { cassetto.open() } }, Modifier.statusBarsPadding())
                                 }
                             }

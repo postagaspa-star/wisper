@@ -25,6 +25,8 @@ data class RapportinoDaFatturare(
     val progetti: Set<String>,
     /** Il testo in cui cerca la barra (numero, cliente, commesse, progetti, lavori). */
     val testo: String,
+    /** 1.10.1: le commesse dei suoi lavori di una commessa a corpo, una per lavoro (vuoto = nessuno a corpo). */
+    val aCorpo: List<String> = emptyList(),
 ) {
     val mese: String get() = data.take(7)
 }
@@ -51,7 +53,8 @@ object RegoleProforma {
      */
     fun elenco(d: DaFatturare, lavori: Map<String, Rapportino>): Elenco {
         data class Pezzo(val numero: String, val idCliente: String, val cliente: String, var data: String, val voci: MutableList<VoceDaFatturare> = mutableListOf(),
-                         var importo: Double = 0.0, val commesse: MutableSet<String> = linkedSetOf(), val progetti: MutableSet<String> = linkedSetOf(), val testi: MutableList<String> = mutableListOf())
+                         var importo: Double = 0.0, val commesse: MutableSet<String> = linkedSetOf(), val progetti: MutableSet<String> = linkedSetOf(), val testi: MutableList<String> = mutableListOf(),
+                         val aCorpo: MutableList<String> = mutableListOf())
         val rap = LinkedHashMap<String, Pezzo>()
         val altre = mutableListOf<VoceDaFatturare>()
         d.tutte.distinctBy { it.chiave }.forEach { v ->
@@ -65,6 +68,7 @@ object RegoleProforma {
                     x.voci.add(v)
                     x.importo = RegoleFattura.centesimi(x.importo + (v.totaleConSpese ?: v.importo))
                     if (v.idCommessa.isNotBlank()) x.commesse.add(v.idCommessa)
+                    if (v.commessaACorpo) x.aCorpo.add(v.idCommessa)
                     l?.progetto?.takeIf { it.isNotBlank() }?.let { x.progetti.add(it) }
                     x.testi.add(listOf(v.titolo, v.dettaglio, l?.descrizione.orEmpty(), l?.progettoDescrizione.orEmpty(), l?.progettoIntestatoA.orEmpty()).filter { it.isNotBlank() }.joinToString(" "))
                 }
@@ -74,7 +78,7 @@ object RegoleProforma {
         }
         val lista = rap.map { (k, x) ->
             RapportinoDaFatturare(k, x.numero, x.idCliente, x.cliente, x.data, x.voci.toList(), x.importo, x.commesse, x.progetti,
-                listOf(x.numero, x.cliente, x.commesse.joinToString(" "), x.progetti.joinToString(" "), x.testi.joinToString(" ")).joinToString(" "))
+                listOf(x.numero, x.cliente, x.commesse.joinToString(" "), x.progetti.joinToString(" "), x.testi.joinToString(" ")).joinToString(" "), x.aCorpo.toList())
         }.sortedWith(compareByDescending<RapportinoDaFatturare> { it.data }.thenBy { it.numero })
         return Elenco(lista, altre)
     }
@@ -105,6 +109,29 @@ object RegoleProforma {
     fun totale(rapportini: List<RapportinoDaFatturare>, scelti: Set<String>, altre: List<VoceDaFatturare>, sceltiAltri: Set<String>): Double =
         RegoleFattura.centesimi(rapportini.filter { it.chiave in scelti }.sumOf { it.importo } + altre.filter { it.chiave in sceltiAltri }.sumOf { it.importo })
 
+    /** La domanda prima di mettere in una parcella pro-forma i lavori di una commessa a corpo. */
+    data class Conferma(val titolo: String, val testo: String, val si: String)
+
+    /**
+     * 1.10.1 (08/12/2026, Andrea: "Sempre, se li scegli"): [commesse] = le commesse dei lavori a corpo (in ordine, i doppioni
+     * e i vuoti non contano), [lavori] = quanti sono. Casi condivisi col computer: pc/prove/casi-a-corpo.json.
+     */
+    fun confermaACorpo(commesse: List<String>, lavori: Int): Conferma {
+        val cc = commesse.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        val elenco = if (cc.size <= 1) cc.firstOrNull().orEmpty() else cc.dropLast(1).joinToString(", ") + " e " + cc.last()
+        val chi = if (cc.size <= 1) "La commessa $elenco è a corpo" else "Le commesse $elenco sono a corpo"
+        return Conferma(
+            titolo = if (cc.size <= 1) "Commessa a corpo" else "Commesse a corpo",
+            testo = "$chi: di solito si fattura con le scadenze del contratto, non coi rapportini. " +
+                if (lavori == 1) "Metto lo stesso questo lavoro nella parcella pro-forma?" else "Metto lo stesso questi $lavori lavori nella parcella pro-forma?",
+            si = if (lavori == 1) "Mettilo lo stesso" else "Mettili lo stesso",
+        )
+    }
+
+    /** Le commesse a corpo dei rapportini scelti, una per lavoro (vuoto = nessuna domanda). */
+    fun aCorpoScelti(rapportini: List<RapportinoDaFatturare>, scelti: Set<String>): List<String> =
+        rapportini.filter { it.chiave in scelti }.flatMap { it.aCorpo }
+
     /** "Prepara la parcella pro-forma", o "Prepara 3 parcelle pro-forma" con più clienti. */
     fun pulsante(clienti: Int): String = if (clienti > 1) "Prepara $clienti parcelle pro-forma" else "Prepara la parcella pro-forma"
 
@@ -129,48 +156,68 @@ object AvvisoParcella {
         val testo: String get() = lavoro.cliente.ifBlank { "Senza cliente" } + " (" + perche + ")"
     }
 
-    data class Esito(val perCliente: Map<String, List<VoceDaFatturare>>, val saltati: List<Saltato>)
+    /** [aCorpo] = le commesse dei lavori a corpo che entrano (una per lavoro): se non è vuoto si chiede prima. */
+    data class Esito(val perCliente: Map<String, List<VoceDaFatturare>>, val saltati: List<Saltato>, val aCorpo: List<String> = emptyList())
 
     /** Un lavoro che si può provare a mettere in una parcella pro-forma (il resto lo dice il server con Da fatturare). */
     fun fatturabile(l: Rapportino): Boolean =
         Conti.daFatturare(l) && l.statoApprovazione != "da_approvare" && l.statoApprovazione != "respinto" && l.nonSiFattura.isBlank()
 
-    /** Perché un lavoro non è fra quelli da fatturare del server (come motivoNo del computer). */
-    fun perche(l: Rapportino, inCoda: Boolean): String = when {
+    /**
+     * Perché un lavoro non è fra quelli da fatturare del server. 1.10.1: lo dice il server ([fuori], da DaFatturare.fuori);
+     * queste frasi servono solo se non l'ha detto. Prima l'ultima era "è già in una parcella pro-forma, o la sua commessa si
+     * fattura a corpo", anche quando la parcella non c'era (la foto di Andrea dell'08/12/2026).
+     */
+    fun perche(l: Rapportino, inCoda: Boolean, fuori: Map<String, String> = emptyMap()): String = when {
         inCoda || l.id.isBlank() -> "è ancora sul telefono"
+        !fuori[l.id].isNullOrBlank() -> fuori.getValue(l.id)
         l.stato == Stato.FATTURATO -> "è già fatturato"
         l.stato == Stato.ANNULLATO -> "è annullato"
         l.statoApprovazione == "da_approvare" -> "aspetta l'approvazione"
         l.statoApprovazione == "respinto" -> "è stato respinto"
         l.idCliente.isBlank() -> "non ha il cliente"
         l.nonSiFattura.isNotBlank() || l.conTicket -> "si fattura col suo ticket"
-        else -> "è già in una parcella pro-forma, o la sua commessa si fattura a corpo"
+        else -> "non è fra le cose da fatturare"
     }
 
-    /** Divide i [lavori] scelti per cliente con le voci di Da fatturare del server ([tutte]); [inCoda] dice chi non è partito. */
-    fun dividi(lavori: List<Rapportino>, tutte: List<VoceDaFatturare>, inCoda: (Rapportino) -> Boolean = { false }): Esito {
+    /**
+     * Divide i [lavori] scelti per cliente con le voci di Da fatturare del server ([tutte]); [inCoda] dice chi non è partito,
+     * [fuori] il perché detto dal server per quelli che non ci sono.
+     */
+    fun dividi(lavori: List<Rapportino>, tutte: List<VoceDaFatturare>, fuori: Map<String, String> = emptyMap(), inCoda: (Rapportino) -> Boolean = { false }): Esito {
         val voci = tutte.associateBy { it.chiave }
         val per = LinkedHashMap<String, MutableList<VoceDaFatturare>>()
         val saltati = mutableListOf<Saltato>()
+        val aCorpo = mutableListOf<String>()
         lavori.distinctBy { it.idLocale }.forEach { l ->
             val v = if (l.id.isBlank() || inCoda(l)) null else voci["rapportino:" + l.id]
-            if (v == null) saltati.add(Saltato(l, perche(l, inCoda(l))))
-            else per.getOrPut(v.idCliente) { mutableListOf() }.add(v)
+            if (v == null) saltati.add(Saltato(l, perche(l, inCoda(l), fuori)))
+            else {
+                if (v.commessaACorpo) aCorpo.add(v.idCommessa)
+                per.getOrPut(v.idCliente) { mutableListOf() }.add(v)
+            }
         }
-        return Esito(per, saltati)
+        return Esito(per, saltati, aCorpo)
     }
+
+    /**
+     * 1.10.1: i testi dei saltati, quelli uguali in una riga sola ("Rossi Impianti Srl (è già nella parcella pro-forma W-16,
+     * per 3 lavori)"), nell'ordine in cui compaiono la prima volta. Casi condivisi col computer: pc/prove/casi-a-corpo.json.
+     */
+    fun elencoSaltati(testi: List<String>): String =
+        testi.groupingBy { it }.eachCount().entries.joinToString("; ") { (t, n) -> if (n > 1) t.removeSuffix(")") + ", per $n lavori)" else t }
 
     /** "Saltato Rossi Impianti Srl (è già fatturato)", da aggiungere all'avviso; vuoto se non ne salta nessuno. */
     fun fraseSaltati(saltati: List<Saltato>): String = when (saltati.size) {
         0 -> ""
         1 -> "saltato " + saltati[0].testo
-        else -> "saltati " + saltati.joinToString("; ") { it.testo }
+        else -> "saltati " + elencoSaltati(saltati.map { it.testo })
     }
 
     /** L'avviso quando non si prepara niente. */
     fun fraseNessuna(saltati: List<Saltato>): String =
         if (saltati.size == 1) "Questo lavoro non si può mettere in una parcella pro-forma: " + saltati[0].testo
-        else "Nessuno di questi lavori si può mettere in una parcella pro-forma: " + saltati.joinToString("; ") { it.testo }
+        else "Nessuno di questi lavori si può mettere in una parcella pro-forma: " + elencoSaltati(saltati.map { it.testo })
 
     /** L'avviso dopo: una ("Parcella pro-forma W-12 pronta: controlla i conti") o più ("Preparate 3 parcelle pro-forma, una per cliente"). */
     fun fraseFatte(riferimenti: List<String>, saltati: List<Saltato>): String {
